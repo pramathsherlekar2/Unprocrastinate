@@ -27,6 +27,7 @@ import { HypeWallView } from '../hypeWall/HypeWallView';
 import { useHypeWall } from '../hypeWall/useHypeWall';
 import { SettingsModal } from '../integrations/SettingsModal';
 import { useWorkspaceSync } from '../integrations/useWorkspaceSync';
+import { LoreDropView } from '../loreDrop/LoreDropView';
 import { ManifestView } from '../manifest/ManifestView';
 import { ProfileModal } from '../profile/ProfileModal';
 import { useManifest } from '../manifest/useManifest';
@@ -626,6 +627,16 @@ export const AppShell: React.FC = () => {
                 onRequestNotifications={requestNotificationPermission}
                 onPinToVisionBoard={manifest.addVisionItem}
               />
+            ) : desktopSection === 'lore' ? (
+              <LoreDropView
+                tasks={tasks}
+                habits={habits}
+                habitLogs={logs}
+                events={events}
+                timezone={userTimezone}
+                displayName={profile?.name || user?.displayName || firstName}
+                loading={loading || habitsLoading || eventsLoading}
+              />
             ) : (
               <ComingSoonView
                 section={desktopSection}
@@ -869,6 +880,18 @@ export const AppShell: React.FC = () => {
             />
           )}
 
+          {activeSection === 'lore' && (
+            <LoreDropView
+              tasks={tasks}
+              habits={habits}
+              habitLogs={logs}
+              events={events}
+              timezone={userTimezone}
+              displayName={profile?.name || user?.displayName || firstName}
+              loading={loading || habitsLoading || eventsLoading}
+            />
+          )}
+
           {activeSection !== 'home' &&
             activeSection !== 'todo' &&
             activeSection !== 'habits' &&
@@ -876,7 +899,8 @@ export const AppShell: React.FC = () => {
             activeSection !== 'study' &&
             activeSection !== 'sidekick' &&
             activeSection !== 'manifest' &&
-            activeSection !== 'hype' && (
+            activeSection !== 'hype' &&
+            activeSection !== 'lore' && (
               <ComingSoonView
                 section={activeSection}
                 onBackHome={() => setActiveSection('home')}

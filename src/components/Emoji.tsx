@@ -117,6 +117,14 @@ export const FLUENT_EMOJIS = {
   siren: { path: 'Police car light/3D/police_car_light_3d.png', fallback: '🚨' },
   ice: { path: 'Ice/3D/ice_3d.png', fallback: '🧊' },
   crown: { path: 'Crown/3D/crown_3d.png', fallback: '👑' },
+  owl: { path: 'Owl/3D/owl_3d.png', fallback: '🦉' },
+  'fire-engine': { path: 'Fire engine/3D/fire_engine_3d.png', fallback: '🚒' },
+  'world-map': { path: 'World map/3D/world_map_3d.png', fallback: '🗺️' },
+  'phone-arrow': { path: 'Mobile phone with arrow/3D/mobile_phone_with_arrow_3d.png', fallback: '📲' },
+  bust: { path: 'Bust in silhouette/3D/bust_in_silhouette_3d.png', fallback: '👤' },
+  'purple-heart': { path: 'Purple heart/3D/purple_heart_3d.png', fallback: '💜' },
+  sunset: { path: 'Sunset/3D/sunset_3d.png', fallback: '🌇' },
+  'pause-button': { path: 'Pause button/3D/pause_button_3d.png', fallback: '⏸️' },
 } as const;
 
 export type EmojiName = keyof typeof FLUENT_EMOJIS;
