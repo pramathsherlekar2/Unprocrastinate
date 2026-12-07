@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// Firebase Storage rules for Unprocrastinate.
+// Paste these into Firebase Console → Storage → Rules (or deploy with the Firebase CLI).
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Deny everything by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Profile photo: only the owner can upload/replace/delete; max 5 MB images
+    match /users/{uid}/avatar/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Event certificates: only the owner; max 10 MB images or PDFs
+    match /users/{uid}/certificates/{eventId}/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size < 10 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*')
+            || request.resource.contentType == 'application/pdf');
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
