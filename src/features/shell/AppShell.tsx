@@ -29,6 +29,8 @@ import { SettingsModal } from '../integrations/SettingsModal';
 import { useWorkspaceSync } from '../integrations/useWorkspaceSync';
 import { LoreDropView } from '../loreDrop/LoreDropView';
 import { ManifestView } from '../manifest/ManifestView';
+import { NotificationBanner, NotificationSettingsPanel } from '../notifications/NotificationUI';
+import { useSmartNotifications } from '../notifications/useSmartNotifications';
 import { ProfileModal } from '../profile/ProfileModal';
 import { useManifest } from '../manifest/useManifest';
 import { computeDailyStreak } from '../rewards/progression';
@@ -196,6 +198,46 @@ export const AppShell: React.FC = () => {
   });
 
   const studyLab = useStudyLab();
+
+  const dueFlashcards = useMemo(() => {
+    const now = Date.now();
+    return studyLab.flashcards.filter((c) => c.dueAtMs <= now).length;
+  }, [studyLab.flashcards]);
+
+  const smartNotifications = useSmartNotifications({
+    tasks,
+    events,
+    habitLogs: logs,
+    dueFlashcards,
+    streak: profile?.currentStreak ?? 0,
+    timezone: userTimezone,
+    permission: notificationPermission,
+    ready: !loading && !eventsLoading && !habitsLoading && Boolean(profile),
+  });
+
+  const handleAlertDone = (taskId: string) => {
+    const task = tasks.find((t) => t.id === taskId);
+    if (task && !task.completed) void toggleTask(task);
+  };
+  const handleAlertSnooze = (taskId: string) => {
+    const task = tasks.find((t) => t.id === taskId);
+    if (task) setSnoozingTask(task);
+  };
+  const handleAlertFocus = (taskId: string) => {
+    focus.setLinkedTaskId(taskId);
+    focus.startFocus(true);
+  };
+
+  const renderSmartBanner = () => (
+    <NotificationBanner
+      alerts={smartNotifications.alerts}
+      onDismiss={smartNotifications.dismissAlert}
+      onDone={handleAlertDone}
+      onSnooze={handleAlertSnooze}
+      onFocus={handleAlertFocus}
+      onOpenSection={(section) => setActiveSection(section)}
+    />
+  );
 
   const manifest = useManifest({
     timezone: userTimezone,
@@ -419,6 +461,7 @@ export const AppShell: React.FC = () => {
           </div>
 
           <main className="flex-1 px-6 lg:px-10 pb-12 pt-2 max-w-[1200px] w-full">
+            {renderSmartBanner()}
             {(workspaceSync.importNotice || workspaceSync.needsReconnect) && (
               <div className="mb-6 rounded-[24px] border-2 border-[#3F292B] bg-[#CDBDFF] shadow-[4px_4px_0_#3F292B] px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
                 <p className="text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
@@ -660,6 +703,7 @@ export const AppShell: React.FC = () => {
 
         {/* Mobile Main View (extra bottom padding clears fixed bottom tab bar & FAB) */}
         <main className="flex-1 px-4 pt-2 pb-28">
+          {renderSmartBanner()}
           {(workspaceSync.importNotice || workspaceSync.needsReconnect) && (
             <div className="mb-4 rounded-[20px] border-2 border-[#3F292B] bg-[#CDBDFF] shadow-[4px_4px_0_#3F292B] p-3.5 flex flex-wrap items-center justify-between gap-2">
               <span className="text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-1.5">
@@ -1065,7 +1109,19 @@ export const AppShell: React.FC = () => {
       )}
 
       {/* ================= PROFILE & ACCOUNT ================= */}
-      <ProfileModal isOpen={profileOpen} onClose={() => setProfileOpen(false)} />
+      <ProfileModal
+        isOpen={profileOpen}
+        onClose={() => setProfileOpen(false)}
+        extraSection={
+          <NotificationSettingsPanel
+            settings={smartNotifications.settings}
+            permission={notificationPermission}
+            onChange={smartNotifications.updateSettings}
+            onRequestPermission={requestNotificationPermission}
+            onTest={smartNotifications.sendTestNotification}
+          />
+        }
+      />
 
       {/* ================= ADD / EDIT TASK MODAL ================= */}
       <TaskModal
