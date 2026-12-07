@@ -28,6 +28,7 @@ import { useHypeWall } from '../hypeWall/useHypeWall';
 import { SettingsModal } from '../integrations/SettingsModal';
 import { useWorkspaceSync } from '../integrations/useWorkspaceSync';
 import { ManifestView } from '../manifest/ManifestView';
+import { ProfileModal } from '../profile/ProfileModal';
 import { useManifest } from '../manifest/useManifest';
 import { computeDailyStreak } from '../rewards/progression';
 import { RewardsModal } from '../rewards/RewardsModal';
@@ -143,6 +144,7 @@ export const AppShell: React.FC = () => {
   const [snoozingTask, setSnoozingTask] = useState<TaskItem | null>(null);
   const [rewardsOpen, setRewardsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   const workspaceSync = useWorkspaceSync({
     tasks,
@@ -960,6 +962,18 @@ export const AppShell: React.FC = () => {
               </button>
             </div>
 
+            <button
+              type="button"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                setProfileOpen(true);
+              }}
+              className="neo-btn w-full bg-[#670626] text-[#FFFDD0] px-4 py-2.5 font-bold text-[0.875rem] flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Emoji name="id" size={18} />
+              <span>edit profile &amp; account</span>
+            </button>
+
             <div className="border-t-2 border-dashed border-[#3F292B]/25 pt-3 space-y-2">
               <p className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/70">
                 more spaces
@@ -1025,6 +1039,9 @@ export const AppShell: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* ================= PROFILE & ACCOUNT ================= */}
+      <ProfileModal isOpen={profileOpen} onClose={() => setProfileOpen(false)} />
 
       {/* ================= ADD / EDIT TASK MODAL ================= */}
       <TaskModal

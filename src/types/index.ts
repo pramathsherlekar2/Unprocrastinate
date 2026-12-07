@@ -51,6 +51,23 @@ export interface UserProfile {
   activeTheme?: ThemeId;
   activeSticker?: string;
   memoryEnabled?: boolean;
+  username?: string | null;
+  college?: string | null;
+  branch?: string | null;
+  year?: string | null;
+  bio?: string | null;
+  goals?: string | null;
+}
+
+export interface ProfileDetailsInput {
+  name: string;
+  username: string;
+  college: string;
+  branch: string;
+  year: string;
+  bio: string;
+  goals: string;
+  timezone: string;
 }
 
 export interface TaskItem {
