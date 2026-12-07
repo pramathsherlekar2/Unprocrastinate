@@ -1,0 +1,346 @@
+import React, { useState } from 'react';
+import { Minimize2, Pause, Play, Plus, ShieldAlert, Square, Trash2 } from 'lucide-react';
+import { TASK_FONTS, type DistractionItem, type FocusMode, type TaskItem } from '../../types';
+import type { ContextQuotePick } from '../hypeWall/hypePacks';
+import { formatClock } from './FocusCard';
+import type { FocusPhase } from './useFocus';
+
+interface FocusFullscreenModalProps {
+  isOpen: boolean;
+  mode: FocusMode;
+  focusMinutes: number;
+  breakMinutes: number;
+  phase: FocusPhase;
+  displaySeconds: number;
+  linkedTask: TaskItem | null;
+  distractions: DistractionItem[];
+  breakQuote?: ContextQuotePick;
+  onCloseMinimize: () => void;
+  onStartFocus: () => void;
+  onPauseFocus: () => void;
+  onResumeFocus: () => void;
+  onStopAndSave: () => Promise<void>;
+  onStartBreak: () => void;
+  onSkipBreak: () => void;
+  onAddDistraction: (label: string) => Promise<void>;
+  onDeleteDistraction: (id: string) => Promise<void>;
+}
+
+export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
+  isOpen,
+  mode,
+  focusMinutes,
+  breakMinutes,
+  phase,
+  displaySeconds,
+  linkedTask,
+  distractions,
+  breakQuote,
+  onCloseMinimize,
+  onStartFocus,
+  onPauseFocus,
+  onResumeFocus,
+  onStopAndSave,
+  onStartBreak,
+  onSkipBreak,
+  onAddDistraction,
+  onDeleteDistraction,
+}) => {
+  const [newSite, setNewSite] = useState('');
+  const [confirmExit, setConfirmExit] = useState(false);
+
+  if (!isOpen) return null;
+
+  const isRunning = phase === 'running' || phase === 'paused';
+
+  const handleRequestExit = () => {
+    if (isRunning) {
+      setConfirmExit(true);
+    } else {
+      onCloseMinimize();
+    }
+  };
+
+  const handleAddSite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSite.trim()) return;
+    await onAddDistraction(newSite);
+    setNewSite('');
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-[#3F292B] text-[#FFFDD0] overflow-y-auto flex flex-col justify-between p-5 sm:p-8"
+      role="dialog"
+      aria-modal="true"
+      aria-label="full screen focus mode"
+    >
+      {/* Top Bar */}
+      <div className="max-w-4xl w-full mx-auto flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3.5 py-1.5">
+            🔒 focus lock · {mode}
+          </span>
+          {phase === 'break_running' || phase === 'break_paused' ? (
+            <span className="neo-pill bg-[#CAD183] text-[#3F292B] px-3 py-1.5">
+              ☕ break ({breakMinutes}m)
+            </span>
+          ) : null}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onCloseMinimize}
+            title="minimize while keeping timer running"
+            className="min-h-[44px] px-3.5 rounded-2xl border-2 border-[#FFFDD0]/40 text-[#FFFDD0] font-mono-label text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer hover:bg-white/10"
+          >
+            <Minimize2 className="w-4 h-4" />
+            <span className="hidden sm:inline">minimize</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleRequestExit}
+            className="min-h-[44px] px-4 rounded-2xl border-2 border-[#FFBDC5] bg-[#670626] text-[#FFFDD0] font-mono-label text-xs font-bold cursor-pointer"
+          >
+            exit focus
+          </button>
+        </div>
+      </div>
+
+      {/* Center Clock + Task + Controls */}
+      <div className="max-w-3xl w-full mx-auto my-8 text-center space-y-6">
+        {linkedTask && (
+          <div className="inline-block bg-[#FEFFAF] text-[#3F292B] border-[3px] border-[#3F292B] rounded-2xl px-5 py-3 shadow-[5px_5px_0_#000000]">
+            <p className="font-mono-label text-[10px] font-bold uppercase tracking-wider opacity-70">
+              locked in on
+            </p>
+            <p className="text-base sm:text-lg font-extrabold mt-0.5">{linkedTask.title}</p>
+            {linkedTask.futureNote && (
+              <p className="font-hand text-base text-[#670626] mt-1">
+                💌 &quot;{linkedTask.futureNote}&quot;
+              </p>
+            )}
+          </div>
+        )}
+
+        <div>
+          <div className="text-7xl sm:text-[108px] font-extrabold tracking-tight tabular-nums leading-none text-[#FFFDD0]">
+            {formatClock(displaySeconds)}
+          </div>
+          <p className="font-mono-label text-xs sm:text-sm text-[#FFBDC5] mt-3">
+            {phase === 'idle'
+              ? mode === 'timer'
+                ? `ready for a ${focusMinutes}-minute deep focus sprint`
+                : 'stopwatch mode — counts up until you stop'
+              : phase === 'break_prompt'
+              ? `great work! take a ${breakMinutes}-minute break?`
+              : phase === 'break_running' || phase === 'break_paused'
+              ? 'rest your eyes, grab water, stretch 💧'
+              : 'keep this tab open — timer stays accurate even in background'}
+          </p>
+        </div>
+
+        {(phase === 'break_prompt' ||
+          phase === 'break_running' ||
+          phase === 'break_paused') &&
+          breakQuote?.quote && (
+            <div
+              className="max-w-lg mx-auto rounded-2xl border-[3px] border-[#000000] shadow-[5px_5px_0_#000000] p-4 text-left space-y-1.5"
+              style={{
+                backgroundColor: breakQuote.quote.bgHex,
+                color: breakQuote.quote.textColor,
+                fontFamily:
+                  TASK_FONTS.find((f) => f.id === breakQuote.quote?.font)?.cssFamily ||
+                  "'Bricolage Grotesque', sans-serif",
+              }}
+            >
+              <div className="flex items-center justify-between font-mono-label text-[10px] font-bold opacity-80">
+                <span>💬 hype wall · break boost</span>
+                {breakQuote.reasonLabel && <span>{breakQuote.reasonLabel}</span>}
+              </div>
+              <p className="text-lg font-extrabold leading-snug">
+                “{breakQuote.quote.text}”
+              </p>
+              {breakQuote.quote.author && (
+                <p className="font-mono-label text-[10px] opacity-80">
+                  — {breakQuote.quote.author}
+                </p>
+              )}
+            </div>
+          )}
+
+        {/* Main Controls */}
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          {phase === 'idle' && (
+            <button
+              type="button"
+              onClick={onStartFocus}
+              className="neo-btn bg-[#CDBDFF] text-[#3F292B] px-8 py-3.5 text-base font-extrabold cursor-pointer"
+            >
+              🚀 start focus
+            </button>
+          )}
+
+          {phase === 'break_prompt' && (
+            <>
+              <button
+                type="button"
+                onClick={onStartBreak}
+                className="neo-btn bg-[#CAD183] text-[#3F292B] px-6 py-3 text-sm font-extrabold cursor-pointer"
+              >
+                ☕ start {breakMinutes}m break
+              </button>
+              <button
+                type="button"
+                onClick={onSkipBreak}
+                className="neo-btn bg-white text-[#3F292B] px-6 py-3 text-sm font-extrabold cursor-pointer"
+              >
+                done for now
+              </button>
+            </>
+          )}
+
+          {(phase === 'running' || phase === 'break_running') && (
+            <button
+              type="button"
+              onClick={onPauseFocus}
+              className="neo-btn bg-[#FEFFAF] text-[#3F292B] px-6 py-3 text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Pause className="w-4 h-4" />
+              <span>pause</span>
+            </button>
+          )}
+
+          {(phase === 'paused' || phase === 'break_paused') && (
+            <button
+              type="button"
+              onClick={onResumeFocus}
+              className="neo-btn bg-[#CAD183] text-[#3F292B] px-6 py-3 text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Play className="w-4 h-4" />
+              <span>resume</span>
+            </button>
+          )}
+
+          {isRunning && (
+            <button
+              type="button"
+              onClick={() => void onStopAndSave()}
+              className="neo-btn bg-[#670626] text-[#FFFDD0] px-6 py-3 text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Square className="w-4 h-4" />
+              <span>{mode === 'stopwatch' ? 'stop & save session' : 'end & save'}</span>
+            </button>
+          )}
+
+          {(phase === 'break_running' || phase === 'break_paused') && (
+            <button
+              type="button"
+              onClick={onSkipBreak}
+              className="neo-btn bg-white text-[#3F292B] px-6 py-3 text-sm font-extrabold cursor-pointer"
+            >
+              end break
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Bottom: Distraction Blocker Commitment Card */}
+      <div className="max-w-2xl w-full mx-auto bg-[#FFFDD0] text-[#3F292B] border-[3px] border-[#000000] rounded-[24px] p-5 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="w-5 h-5 text-[#670626]" />
+            <h3 className="text-base font-extrabold">🚫 stay away from</h3>
+          </div>
+          <span className="font-mono-label text-[10px] font-bold text-[#3F292B]/70">
+            commitment list · saved to your profile
+          </span>
+        </div>
+
+        <p className="text-xs font-semibold text-[#3F292B]/75">
+          honest note: a web app cannot block other apps or sites on your device—use this lock
+          screen as your commitment check to stay off your distraction list.
+        </p>
+
+        {distractions.length === 0 ? (
+          <p className="font-mono-label text-xs text-[#3F292B]/65 py-1">
+            no distracting sites/apps listed yet — add the ones that steal your focus below.
+          </p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {distractions.map((item) => (
+              <span
+                key={item.id}
+                className="neo-pill bg-[#FFBDC5] text-[#3F292B] pl-3 pr-1.5 py-1 inline-flex items-center gap-1.5"
+              >
+                <span>🚫 {item.label}</span>
+                <button
+                  type="button"
+                  onClick={() => void onDeleteDistraction(item.id)}
+                  aria-label={`remove ${item.label}`}
+                  className="w-5 h-5 rounded-full hover:bg-[#3F292B]/15 flex items-center justify-center cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        <form onSubmit={handleAddSite} className="flex items-center gap-2">
+          <input
+            type="text"
+            value={newSite}
+            onChange={(e) => setNewSite(e.target.value)}
+            placeholder="e.g. instagram.com, youtube shorts, discord..."
+            maxLength={80}
+            className="flex-1 min-h-[44px] px-3.5 rounded-xl border-2 border-[#3F292B] bg-white text-xs sm:text-sm font-bold text-[#3F292B]"
+          />
+          <button
+            type="submit"
+            disabled={!newSite.trim()}
+            className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+          >
+            <Plus className="w-4 h-4" />
+            <span>add</span>
+          </button>
+        </form>
+      </div>
+
+      {/* Exit Confirmation Overlay */}
+      {confirmExit && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="neo-card max-w-sm w-full p-6 text-center space-y-4">
+            <div className="text-4xl">👀</div>
+            <h3 className="text-xl font-extrabold text-[#3F292B]">
+              wait — break your focus lock?
+            </h3>
+            <p className="text-xs font-semibold text-[#3F292B]/80">
+              you committed to staying off {distractions.length > 0 ? distractions.map((d) => d.label).slice(0, 3).join(', ') : 'distractions'}. stay locked in or end & save your progress so far.
+            </p>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => setConfirmExit(false)}
+                className="neo-btn w-full bg-[#004F49] text-[#FFFDD0] py-2.5 text-sm font-extrabold cursor-pointer"
+              >
+                💪 stay locked in
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmExit(false);
+                  void onStopAndSave();
+                }}
+                className="neo-btn w-full bg-[#FFBDC5] text-[#3F292B] py-2.5 text-sm font-bold cursor-pointer"
+              >
+                exit & save session
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-cream: #FFFDD0;
+    --ink-mocha: #3F292B;
+    --claret: #670626;
+    --tyrian: #66023C;
+    --lavender: #CDBDFF;
+    --pink: #FFBDC5;
+    --blush: #F4A2D0;
+    --mindaro: #FEFFAF;
+    --powder: #9ABCD7;
+    --pine-teal: #004F49;
+    --vista-blue: #78A2D2;
+    --citron: #CAD183;
+    --hunter-green: #355E3B;
+  }
+
+  html,
+  body {
+    background-color: #FFFDD0;
+    color: #3F292B;
+    font-family: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
+    font-weight: 600;
+    -webkit-font-smoothing: antialiased;
+    margin: 0;
+    padding: 0;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 3px solid #670626;
+    outline-offset: 2px;
+  }
+}
+
+.font-display {
+  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+}
+
+.font-mono-label {
+  font-family: 'Space Mono', ui-monospace, monospace;
+}
+
+.font-hand {
+  font-family: 'Caveat', cursive;
+}
+
+.neo-card {
+  background-color: #ffffff;
+  border: 3px solid #3F292B;
+  border-radius: 24px;
+  box-shadow: 6px 6px 0 #3F292B;
+}
+
+.neo-card-sm {
+  background-color: #ffffff;
+  border: 2.5px solid #3F292B;
+  border-radius: 18px;
+  box-shadow: 4px 4px 0 #3F292B;
+}
+
+.neo-btn {
+  border: 2.5px solid #3F292B;
+  border-radius: 16px;
+  box-shadow: 4px 4px 0 #3F292B;
+  min-height: 44px;
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.neo-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 #3F292B;
+}
+
+.neo-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 #3F292B;
+}
+
+.neo-pill {
+  border: 2px solid #3F292B;
+  border-radius: 9999px;
+  font-family: 'Space Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* Custom neo-brutalist scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(63, 41, 43, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(63, 41, 43, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

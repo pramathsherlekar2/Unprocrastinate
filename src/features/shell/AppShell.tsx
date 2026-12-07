@@ -1,0 +1,1071 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { LogOut, Plus, RefreshCw, Settings, X } from 'lucide-react';
+import { Logo } from '../../components/Logo';
+import {
+  DESKTOP_NAV_ITEMS,
+  THEME_REWARDS,
+  type NavSection,
+  type Quadrant,
+  type TaskItem,
+} from '../../types';
+import { useAuth } from '../auth/AuthContext';
+import { getDeviceTimezone } from '../../lib/date';
+import { EventCalendarView } from '../calendar/EventCalendarView';
+import { useEvents } from '../calendar/useEvents';
+import { useExamPlans } from '../examPlanner/useExamPlans';
+import { FocusFullscreenModal } from '../focus/FocusFullscreenModal';
+import { useFocus } from '../focus/useFocus';
+import { HabitTrackerView } from '../habits/HabitTrackerView';
+import { formatReminderTime } from '../habits/habitUtils';
+import { useHabitReminders } from '../habits/useHabitReminders';
+import { useHabits } from '../habits/useHabits';
+import { HomeView } from '../home/HomeView';
+import { computeDeadlineRisk } from '../home/deadlineRisk';
+import { useDailyPlan } from '../home/useDailyPlan';
+import { HypeWallView } from '../hypeWall/HypeWallView';
+import { useHypeWall } from '../hypeWall/useHypeWall';
+import { SettingsModal } from '../integrations/SettingsModal';
+import { useWorkspaceSync } from '../integrations/useWorkspaceSync';
+import { ManifestView } from '../manifest/ManifestView';
+import { useManifest } from '../manifest/useManifest';
+import { computeDailyStreak } from '../rewards/progression';
+import { RewardsModal } from '../rewards/RewardsModal';
+import { SidekickView } from '../sidekick/SidekickView';
+import { useSidekick } from '../sidekick/useSidekick';
+import { SnoozeModal } from '../snooze/SnoozeModal';
+import { useFutureNotes } from '../snooze/useFutureNotes';
+import { StudyLabView } from '../studyLab/StudyLabView';
+import { useStudyLab } from '../studyLab/useStudyLab';
+import { useTimetable } from '../timetable/useTimetable';
+import { MobileTodoView } from '../todos/MobileTodoView';
+import { TaskModal } from '../todos/TaskModal';
+import { TodoSidebarPanel } from '../todos/TodoSidebarPanel';
+import { useTasks, type TaskInput } from '../todos/useTasks';
+import { ComingSoonView } from './ComingSoonView';
+
+const MOBILE_TABS: { id: NavSection; emoji: string; label: string }[] = [
+  { id: 'home', emoji: '🏠', label: 'home' },
+  { id: 'todo', emoji: '✅', label: 'to-do' },
+  { id: 'habits', emoji: '🔥', label: 'habits' },
+  { id: 'calendar', emoji: '📅', label: 'calendar' },
+  { id: 'sidekick', emoji: '🤖', label: 'sidekick' },
+];
+
+const MORE_MENU_ITEMS: { id: NavSection; emoji: string; label: string }[] = [
+  { id: 'study', emoji: '🧪', label: 'Study Lab' },
+  { id: 'manifest', emoji: '✨', label: 'Manifest mode' },
+  { id: 'hype', emoji: '💬', label: 'Hype wall' },
+  { id: 'lore', emoji: '📜', label: 'Lore Drop' },
+];
+
+export const AppShell: React.FC = () => {
+  const {
+    user,
+    profile,
+    firstName,
+    signOutUser,
+    syncStreak,
+    selectReward,
+    calendarAccessToken,
+    connectGoogleCalendar,
+    clearCalendarToken,
+    setMemoryEnabled,
+  } = useAuth();
+  const {
+    tasks,
+    loading,
+    addTask,
+    toggleTask,
+    updateTask,
+    snoozeTask,
+    deleteTask,
+    reorderPair,
+    syncClassroomTasks,
+  } = useTasks();
+  const {
+    habits,
+    logs,
+    loading: habitsLoading,
+    addHabit,
+    updateHabit,
+    toggleArchiveHabit,
+    deleteHabit,
+    toggleHabitLog,
+  } = useHabits();
+  const focus = useFocus();
+  const {
+    notes: futureNotes,
+    loading: notesLoading,
+    addFutureNote,
+    deleteFutureNote,
+  } = useFutureNotes();
+  const {
+    events,
+    loading: eventsLoading,
+    addEvent,
+    updateEvent,
+    deleteEvent,
+    saveOutcome,
+    linkGoogleEventId,
+    importFromGoogleCalendar,
+  } = useEvents();
+  const {
+    slots: timetableSlots,
+    loading: timetableLoading,
+    addSlot: addTimetableSlot,
+    updateSlot: updateTimetableSlot,
+    deleteSlot: deleteTimetableSlot,
+  } = useTimetable();
+  const {
+    plans: examPlans,
+    loading: examPlansLoading,
+    savePlan: saveExamPlan,
+    markSessionsAdded,
+    deletePlan: deleteExamPlan,
+  } = useExamPlans();
+
+  const userTimezone = profile?.timezone || getDeviceTimezone();
+  const {
+    zonedNow,
+    activeReminders,
+    dismissReminder,
+    notificationPermission,
+    requestNotificationPermission,
+  } = useHabitReminders(habits, logs, userTimezone);
+
+  const [activeSection, setActiveSection] = useState<NavSection>('home');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
+  const [defaultQuadrant, setDefaultQuadrant] = useState<Quadrant>('q1');
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [snoozingTask, setSnoozingTask] = useState<TaskItem | null>(null);
+  const [rewardsOpen, setRewardsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const workspaceSync = useWorkspaceSync({
+    tasks,
+    tasksLoading: loading,
+    events,
+    eventsLoading,
+    addTask,
+    syncClassroomTasks,
+    addEvent,
+  });
+
+  const sidekick = useSidekick({
+    firstName,
+    profile,
+    timezone: userTimezone,
+    tasks,
+    events,
+    habits,
+    habitLogs: logs,
+    timetableSlots,
+    addTask,
+    toggleTask,
+    deleteTask,
+    addEvent,
+    deleteEvent,
+    addHabit,
+    deleteHabit,
+    launchFocus: ({ mode, minutes, taskId }) => {
+      focus.setMode(mode);
+      if (mode === 'timer') focus.setFocusMinutes(minutes);
+      focus.setLinkedTaskId(taskId);
+      focus.startFocus(true);
+    },
+    stopFocus: focus.stopAndSaveFocus,
+  });
+
+  const dailyPlan = useDailyPlan({
+    timezone: userTimezone,
+    tasks,
+    tasksLoading: loading,
+    habits,
+    habitLogs: logs,
+    habitsLoading,
+    events,
+    eventsLoading,
+    timetableSlots,
+    timetableLoading,
+  });
+
+  const studyLab = useStudyLab();
+
+  const manifest = useManifest({
+    timezone: userTimezone,
+    tasks,
+    habits,
+    habitLogs: logs,
+    focusSessions: focus.sessions,
+  });
+
+  const hypeWall = useHypeWall({
+    timezone: userTimezone,
+    events,
+    streak: profile?.currentStreak ?? 0,
+    firstName,
+    goals: manifest.goals,
+  });
+
+  const deadlineRisk = useMemo(
+    () =>
+      computeDeadlineRisk({
+        tasks,
+        events,
+        timetableSlots,
+        timezone: userTimezone,
+      }),
+    [tasks, events, timetableSlots, userTimezone]
+  );
+
+  const handleReplanWithSidekick = (prompt: string) => {
+    setActiveSection('sidekick');
+    void sidekick.sendMessage({
+      text: prompt,
+      modeOverride: 'study',
+      forceNewChat: true,
+    });
+  };
+
+  const handleAskSidekickFromStudy = (prompt: string) => {
+    setActiveSection('sidekick');
+    void sidekick.sendMessage({
+      text: prompt,
+      modeOverride: 'study',
+      forceNewChat: true,
+    });
+  };
+
+  // Sync computed daily streak to users/{uid}
+  useEffect(() => {
+    if (loading || habitsLoading || !profile) return;
+    const computed = computeDailyStreak(tasks, logs, userTimezone);
+    if (computed !== profile.currentStreak) {
+      void syncStreak(computed);
+    }
+  }, [tasks, logs, userTimezone, loading, habitsLoading, profile, syncStreak]);
+
+  const themeBg = useMemo(
+    () =>
+      THEME_REWARDS.find((t) => t.id === (profile?.activeTheme ?? 'cream'))?.bgHex ??
+      '#FFFDD0',
+    [profile?.activeTheme]
+  );
+
+  const linkedFocusTask = useMemo(
+    () => tasks.find((t) => t.id === focus.linkedTaskId) ?? null,
+    [tasks, focus.linkedTaskId]
+  );
+
+  const avatarPhoto = profile?.photoURL || user?.photoURL || null;
+  const avatarInitial = (profile?.name || user?.displayName || user?.email || 'U')
+    .trim()
+    .charAt(0)
+    .toUpperCase();
+
+  const openNewTaskModal = (quadrant: Quadrant = 'q1') => {
+    setEditingTask(null);
+    setDefaultQuadrant(quadrant);
+    setModalOpen(true);
+  };
+
+  const openEditTaskModal = (task: TaskItem) => {
+    setEditingTask(task);
+    setDefaultQuadrant(task.quadrant);
+    setModalOpen(true);
+  };
+
+  const handleSaveModal = async (input: TaskInput) => {
+    if (editingTask) {
+      await updateTask(editingTask.id, input);
+    } else {
+      await addTask(input);
+    }
+  };
+
+  const createMultipleTasks = async (items: TaskInput[]) => {
+    for (const item of items) {
+      await addTask(item);
+    }
+  };
+
+  const desktopSection: NavSection =
+    activeSection === 'todo' ? 'home' : activeSection;
+
+  const renderSettingsButton = () => {
+    const pendingCount = workspaceSync.pendingGmailItems.length;
+    return (
+      <button
+        type="button"
+        onClick={() => setSettingsOpen(true)}
+        aria-label="open settings and connected apps"
+        className="h-11 px-3 rounded-full border-[2.5px] border-[#3F292B] bg-white shadow-[3px_3px_0_#3F292B] inline-flex items-center gap-1.5 font-mono-label text-[11px] font-bold text-[#3F292B] cursor-pointer hover:bg-[#FEFFAF] shrink-0"
+      >
+        <Settings className="w-4 h-4" />
+        <span className="hidden sm:inline">settings</span>
+        {pendingCount > 0 && (
+          <span className="rounded-full bg-[#670626] text-[#FFFDD0] px-1.5 py-0.5 text-[10px] leading-none tabular-nums">
+            {pendingCount}
+          </span>
+        )}
+      </button>
+    );
+  };
+
+  const renderAvatarButton = () => (
+    <button
+      type="button"
+      onClick={() => setProfileMenuOpen((v) => !v)}
+      aria-label="open profile and more menu"
+      aria-expanded={profileMenuOpen}
+      className="w-11 h-11 rounded-full border-[2.5px] border-[#3F292B] bg-[#FFBDC5] shadow-[3px_3px_0_#3F292B] overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#3F292B] cursor-pointer shrink-0"
+    >
+      {avatarPhoto ? (
+        <img
+          src={avatarPhoto}
+          alt={profile?.name || 'profile'}
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover"
+        />
+      ) : (
+        <span>{avatarInitial}</span>
+      )}
+    </button>
+  );
+
+  return (
+    <div
+      className="min-h-screen text-[#3F292B] transition-colors duration-300"
+      style={{ backgroundColor: themeBg }}
+    >
+      {/* ================= DESKTOP SHELL (>=768px) ================= */}
+      <div className="hidden md:flex min-h-screen">
+        {/* Pink Sidebar */}
+        <aside className="w-[285px] lg:w-[310px] shrink-0 bg-[#FFBDC5] border-r-[3px] border-[#3F292B] h-screen sticky top-0 flex flex-col p-4">
+          <div className="mb-3 px-1">
+            <Logo size="sm" />
+          </div>
+
+          {/* Primary Nav */}
+          <nav aria-label="main navigation" className="space-y-0.5 mb-2 shrink-0">
+            {DESKTOP_NAV_ITEMS.map((item) => {
+              const active = desktopSection === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveSection(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`w-full px-3 py-1.5 rounded-xl text-left flex items-center gap-2.5 text-[13.5px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-[#3F292B] text-[#FFFDD0]'
+                      : 'text-[#3F292B] hover:bg-[#3F292B]/10'
+                  }`}
+                >
+                  <span aria-hidden="true">{item.emoji}</span>
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Embedded To-do List */}
+          <TodoSidebarPanel
+            tasks={tasks}
+            loading={loading}
+            onAdd={addTask}
+            onToggle={toggleTask}
+            onEdit={openEditTaskModal}
+            onOpenNewModal={openNewTaskModal}
+            onDelete={deleteTask}
+            onSnooze={setSnoozingTask}
+            onReorderPair={reorderPair}
+          />
+        </aside>
+
+        {/* Desktop Main Area */}
+        <div className="flex-1 min-w-0 flex flex-col">
+          {/* Compact Top-Right Account Bar */}
+          <div className="px-6 lg:px-10 pt-5 flex items-center justify-end gap-2.5">
+            {workspaceSync.integration?.connected && !workspaceSync.needsReconnect && (
+              <button
+                type="button"
+                disabled={workspaceSync.syncing}
+                onClick={() => void workspaceSync.syncNow()}
+                title="sync Google Classroom & Gmail now"
+                className="h-11 px-3 rounded-full border-[2.5px] border-[#3F292B] bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B] inline-flex items-center gap-1.5 font-mono-label text-[11px] font-bold text-[#3F292B] cursor-pointer hover:bg-[#CDBDFF] disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${workspaceSync.syncing ? 'animate-spin' : ''}`}
+                />
+                <span>{workspaceSync.syncing ? 'syncing...' : 'sync'}</span>
+              </button>
+            )}
+            {renderSettingsButton()}
+            {renderAvatarButton()}
+          </div>
+
+          <main className="flex-1 px-6 lg:px-10 pb-10 pt-1 max-w-[1200px] w-full">
+            {(workspaceSync.importNotice || workspaceSync.needsReconnect) && (
+              <div className="mb-4 rounded-2xl border-[2.5px] border-[#3F292B] bg-[#CDBDFF] shadow-[4px_4px_0_#3F292B] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-extrabold text-[#3F292B]">
+                  {workspaceSync.needsReconnect
+                    ? '🔄 Classroom & Gmail session expired — reconnect in Settings to keep syncing.'
+                    : workspaceSync.importNotice}
+                </p>
+                <div className="flex items-center gap-2">
+                  {workspaceSync.needsReconnect ? (
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen(true)}
+                      className="neo-pill bg-[#670626] text-[#FFFDD0] px-3 py-1 cursor-pointer"
+                    >
+                      reconnect
+                    </button>
+                  ) : (
+                    <>
+                      {workspaceSync.pendingGmailItems.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSettingsOpen(true)}
+                          className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 cursor-pointer"
+                        >
+                          review {workspaceSync.pendingGmailItems.length} from gmail
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={workspaceSync.dismissImportNotice}
+                        className="neo-pill bg-white text-[#3F292B] px-3 py-1 cursor-pointer"
+                      >
+                        dismiss
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+            {desktopSection !== 'habits' && activeReminders.length > 0 && (
+              <div className="mb-4 rounded-2xl border-[2.5px] border-[#3F292B] bg-[#FEFFAF] shadow-[4px_4px_0_#3F292B] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-extrabold text-[#3F292B]">
+                  🔔 habit reminder: {activeReminders[0].emoji} {activeReminders[0].name}{' '}
+                  <span className="font-mono-label font-normal">
+                    ({formatReminderTime(activeReminders[0].reminderTime)})
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void toggleHabitLog(activeReminders[0].id, zonedNow.dateKey)
+                    }
+                    className="neo-pill bg-[#004F49] text-[#FFFDD0] px-3 py-1 cursor-pointer"
+                  >
+                    ✓ mark done
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => dismissReminder(activeReminders[0].id)}
+                    className="neo-pill bg-white text-[#3F292B] px-3 py-1 cursor-pointer"
+                  >
+                    dismiss
+                  </button>
+                </div>
+              </div>
+            )}
+            {desktopSection !== 'manifest' && manifest.newlyUnlockedLetters.length > 0 && (
+              <div className="mb-4 rounded-2xl border-[2.5px] border-[#3F292B] bg-[#FFBDC5] shadow-[4px_4px_0_#3F292B] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-[#3F292B]">
+                  💌 your future-self letter &ldquo;{manifest.newlyUnlockedLetters[0].title}&rdquo; just unlocked!
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('manifest')}
+                  className="neo-pill bg-[#3F292B] text-[#FFFDD0] px-3 py-1 cursor-pointer"
+                >
+                  open letter →
+                </button>
+              </div>
+            )}
+            {hypeWall.activeHypeBanner && (
+              <div className="mb-4 rounded-2xl border-[2.5px] border-[#3F292B] bg-[#670626] text-[#FFFDD0] shadow-[4px_4px_0_#3F292B] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-extrabold">
+                  💬 hype boost: &ldquo;{hypeWall.activeHypeBanner.text}&rdquo;
+                </span>
+                <button
+                  type="button"
+                  onClick={hypeWall.dismissHypeBanner}
+                  className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 cursor-pointer"
+                >
+                  got it ✨
+                </button>
+              </div>
+            )}
+
+            {desktopSection === 'home' ? (
+              <HomeView
+                firstName={firstName}
+                profile={profile}
+                tasks={tasks}
+                loading={loading}
+                onToggleTask={toggleTask}
+                onEditTask={openEditTaskModal}
+                onSnoozeTask={setSnoozingTask}
+                onAddTaskInQuadrant={openNewTaskModal}
+                onNavigate={setActiveSection}
+                onOpenRewards={() => setRewardsOpen(true)}
+                focus={focus}
+                futureNotes={futureNotes}
+                notesLoading={notesLoading}
+                onAddFutureNote={(msg) => addFutureNote(msg)}
+                onDeleteFutureNote={deleteFutureNote}
+                events={events}
+                eventsLoading={eventsLoading}
+                workspaceSync={workspaceSync}
+                onOpenSettings={() => setSettingsOpen(true)}
+                dailyPlan={dailyPlan}
+                deadlineRisk={deadlineRisk}
+                onReplanWithSidekick={handleReplanWithSidekick}
+                hypeWall={hypeWall}
+                manifest={manifest}
+              />
+            ) : desktopSection === 'habits' ? (
+              <HabitTrackerView
+                habits={habits}
+                logs={logs}
+                loading={habitsLoading}
+                timezone={userTimezone}
+                zonedNow={zonedNow}
+                activeReminders={activeReminders}
+                notificationPermission={notificationPermission}
+                onRequestNotifications={requestNotificationPermission}
+                onDismissReminder={dismissReminder}
+                onAddHabit={addHabit}
+                onUpdateHabit={updateHabit}
+                onToggleArchiveHabit={toggleArchiveHabit}
+                onDeleteHabit={deleteHabit}
+                onToggleHabitLog={toggleHabitLog}
+              />
+            ) : desktopSection === 'calendar' ? (
+              <EventCalendarView
+                events={events}
+                eventsLoading={eventsLoading}
+                timetableSlots={timetableSlots}
+                timetableLoading={timetableLoading}
+                examPlans={examPlans}
+                examPlansLoading={examPlansLoading}
+                timezone={userTimezone}
+                calendarAccessToken={calendarAccessToken}
+                onConnectGoogle={connectGoogleCalendar}
+                onClearGoogleToken={clearCalendarToken}
+                onAddEvent={addEvent}
+                onUpdateEvent={updateEvent}
+                onDeleteEvent={deleteEvent}
+                onSaveOutcome={saveOutcome}
+                onImportGoogleEvents={importFromGoogleCalendar}
+                onLinkGoogleEventId={linkGoogleEventId}
+                onAddTimetableSlot={addTimetableSlot}
+                onUpdateTimetableSlot={updateTimetableSlot}
+                onDeleteTimetableSlot={deleteTimetableSlot}
+                onSaveExamPlan={saveExamPlan}
+                onMarkPlanSessionsAdded={markSessionsAdded}
+                onDeleteExamPlan={deleteExamPlan}
+                onCreateTasks={createMultipleTasks}
+              />
+            ) : desktopSection === 'study' ? (
+              <StudyLabView
+                studyLab={studyLab}
+                events={events}
+                onAddTask={addTask}
+                onAskSidekick={handleAskSidekickFromStudy}
+              />
+            ) : desktopSection === 'sidekick' ? (
+              <SidekickView
+                sidekick={sidekick}
+                onToggleMemoryEnabled={setMemoryEnabled}
+              />
+            ) : desktopSection === 'manifest' ? (
+              <ManifestView
+                manifest={manifest}
+                tasks={tasks}
+                habits={habits}
+                habitLogs={logs}
+                hypeQuotes={hypeWall.quotes}
+                userName={firstName}
+                themeBgHex={themeBg}
+              />
+            ) : desktopSection === 'hype' ? (
+              <HypeWallView
+                hypeWall={hypeWall}
+                notificationPermission={notificationPermission}
+                onRequestNotifications={requestNotificationPermission}
+                onPinToVisionBoard={manifest.addVisionItem}
+              />
+            ) : (
+              <ComingSoonView
+                section={desktopSection}
+                onBackHome={() => setActiveSection('home')}
+              />
+            )}
+          </main>
+        </div>
+      </div>
+
+      {/* ================= MOBILE SHELL (<768px) ================= */}
+      <div className="md:hidden min-h-screen flex flex-col">
+        {/* Mobile Top Bar */}
+        <header className="px-4 pt-4 pb-2 flex items-center justify-between gap-2">
+          <Logo size="sm" />
+          <div className="flex items-center gap-2">
+            {renderSettingsButton()}
+            {renderAvatarButton()}
+          </div>
+        </header>
+
+        {/* Mobile Main View */}
+        <main className="flex-1 px-4 pt-2">
+          {(workspaceSync.importNotice || workspaceSync.needsReconnect) && (
+            <div className="mb-3 rounded-2xl border-2 border-[#3F292B] bg-[#CDBDFF] shadow-[3px_3px_0_#3F292B] p-3 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-[#3F292B]">
+                {workspaceSync.needsReconnect
+                  ? '🔄 Classroom & Gmail reconnect needed'
+                  : workspaceSync.importNotice}
+              </span>
+              <div className="flex items-center gap-1.5">
+                {workspaceSync.needsReconnect ? (
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(true)}
+                    className="neo-pill bg-[#670626] text-[#FFFDD0] px-2.5 py-1 cursor-pointer"
+                  >
+                    reconnect
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={workspaceSync.dismissImportNotice}
+                    className="neo-pill bg-white text-[#3F292B] px-2.5 py-1 cursor-pointer"
+                  >
+                    ok
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {activeSection !== 'habits' && activeReminders.length > 0 && (
+            <div className="mb-3 rounded-2xl border-2 border-[#3F292B] bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B] p-3 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-[#3F292B]">
+                🔔 {activeReminders[0].emoji} {activeReminders[0].name}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void toggleHabitLog(activeReminders[0].id, zonedNow.dateKey)
+                  }
+                  className="neo-pill bg-[#004F49] text-[#FFFDD0] px-2.5 py-1 cursor-pointer"
+                >
+                  ✓ done
+                </button>
+                <button
+                  type="button"
+                  onClick={() => dismissReminder(activeReminders[0].id)}
+                  className="neo-pill bg-white text-[#3F292B] px-2.5 py-1 cursor-pointer"
+                >
+                  dismiss
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeSection !== 'manifest' && manifest.newlyUnlockedLetters.length > 0 && (
+            <div className="mb-3 rounded-2xl border-2 border-[#3F292B] bg-[#FFBDC5] shadow-[3px_3px_0_#3F292B] p-3 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-[#3F292B]">
+                💌 future letter &ldquo;{manifest.newlyUnlockedLetters[0].title}&rdquo; unlocked!
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveSection('manifest')}
+                className="neo-pill bg-[#3F292B] text-[#FFFDD0] px-2.5 py-1 cursor-pointer"
+              >
+                open →
+              </button>
+            </div>
+          )}
+          {hypeWall.activeHypeBanner && (
+            <div className="mb-3 rounded-2xl border-2 border-[#3F292B] bg-[#670626] text-[#FFFDD0] shadow-[3px_3px_0_#3F292B] p-3 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold">
+                💬 &ldquo;{hypeWall.activeHypeBanner.text}&rdquo;
+              </span>
+              <button
+                type="button"
+                onClick={hypeWall.dismissHypeBanner}
+                className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-2.5 py-1 cursor-pointer"
+              >
+                ok ✨
+              </button>
+            </div>
+          )}
+
+          {activeSection === 'home' && (
+            <HomeView
+              firstName={firstName}
+              profile={profile}
+              tasks={tasks}
+              loading={loading}
+              onToggleTask={toggleTask}
+              onEditTask={openEditTaskModal}
+              onSnoozeTask={setSnoozingTask}
+              onAddTaskInQuadrant={openNewTaskModal}
+              onNavigate={setActiveSection}
+              onOpenRewards={() => setRewardsOpen(true)}
+              focus={focus}
+              futureNotes={futureNotes}
+              notesLoading={notesLoading}
+              onAddFutureNote={(msg) => addFutureNote(msg)}
+              onDeleteFutureNote={deleteFutureNote}
+              events={events}
+              eventsLoading={eventsLoading}
+              workspaceSync={workspaceSync}
+              onOpenSettings={() => setSettingsOpen(true)}
+              dailyPlan={dailyPlan}
+              deadlineRisk={deadlineRisk}
+              onReplanWithSidekick={handleReplanWithSidekick}
+              hypeWall={hypeWall}
+              manifest={manifest}
+            />
+          )}
+
+          {activeSection === 'todo' && (
+            <MobileTodoView
+              tasks={tasks}
+              loading={loading}
+              onAdd={addTask}
+              onToggle={toggleTask}
+              onEdit={openEditTaskModal}
+              onOpenNewModal={openNewTaskModal}
+              onDelete={deleteTask}
+              onSnooze={setSnoozingTask}
+              onReorderPair={reorderPair}
+            />
+          )}
+
+          {activeSection === 'habits' && (
+            <HabitTrackerView
+              habits={habits}
+              logs={logs}
+              loading={habitsLoading}
+              timezone={userTimezone}
+              zonedNow={zonedNow}
+              activeReminders={activeReminders}
+              notificationPermission={notificationPermission}
+              onRequestNotifications={requestNotificationPermission}
+              onDismissReminder={dismissReminder}
+              onAddHabit={addHabit}
+              onUpdateHabit={updateHabit}
+              onToggleArchiveHabit={toggleArchiveHabit}
+              onDeleteHabit={deleteHabit}
+              onToggleHabitLog={toggleHabitLog}
+            />
+          )}
+
+          {activeSection === 'calendar' && (
+            <EventCalendarView
+              events={events}
+              eventsLoading={eventsLoading}
+              timetableSlots={timetableSlots}
+              timetableLoading={timetableLoading}
+              examPlans={examPlans}
+              examPlansLoading={examPlansLoading}
+              timezone={userTimezone}
+              calendarAccessToken={calendarAccessToken}
+              onConnectGoogle={connectGoogleCalendar}
+              onClearGoogleToken={clearCalendarToken}
+              onAddEvent={addEvent}
+              onUpdateEvent={updateEvent}
+              onDeleteEvent={deleteEvent}
+              onSaveOutcome={saveOutcome}
+              onImportGoogleEvents={importFromGoogleCalendar}
+              onLinkGoogleEventId={linkGoogleEventId}
+              onAddTimetableSlot={addTimetableSlot}
+              onUpdateTimetableSlot={updateTimetableSlot}
+              onDeleteTimetableSlot={deleteTimetableSlot}
+              onSaveExamPlan={saveExamPlan}
+              onMarkPlanSessionsAdded={markSessionsAdded}
+              onDeleteExamPlan={deleteExamPlan}
+              onCreateTasks={createMultipleTasks}
+            />
+          )}
+
+          {activeSection === 'study' && (
+            <StudyLabView
+              studyLab={studyLab}
+              events={events}
+              onAddTask={addTask}
+              onAskSidekick={handleAskSidekickFromStudy}
+            />
+          )}
+
+          {activeSection === 'sidekick' && (
+            <SidekickView
+              sidekick={sidekick}
+              onToggleMemoryEnabled={setMemoryEnabled}
+            />
+          )}
+
+          {activeSection === 'manifest' && (
+            <ManifestView
+              manifest={manifest}
+              tasks={tasks}
+              habits={habits}
+              habitLogs={logs}
+              hypeQuotes={hypeWall.quotes}
+              userName={firstName}
+              themeBgHex={themeBg}
+            />
+          )}
+
+          {activeSection === 'hype' && (
+            <HypeWallView
+              hypeWall={hypeWall}
+              notificationPermission={notificationPermission}
+              onRequestNotifications={requestNotificationPermission}
+              onPinToVisionBoard={manifest.addVisionItem}
+            />
+          )}
+
+          {activeSection !== 'home' &&
+            activeSection !== 'todo' &&
+            activeSection !== 'habits' &&
+            activeSection !== 'calendar' &&
+            activeSection !== 'study' &&
+            activeSection !== 'sidekick' &&
+            activeSection !== 'manifest' &&
+            activeSection !== 'hype' && (
+              <ComingSoonView
+                section={activeSection}
+                onBackHome={() => setActiveSection('home')}
+              />
+            )}
+        </main>
+
+        {/* Floating Pink "+" Add Button (hidden on To-do and Sidekick tabs) */}
+        {activeSection !== 'todo' && activeSection !== 'sidekick' && (
+          <button
+            type="button"
+            onClick={() => openNewTaskModal('q1')}
+            aria-label="add a new task"
+            className="fixed right-4 bottom-[92px] z-30 w-14 h-14 rounded-2xl border-[2.5px] border-[#3F292B] bg-[#F4A2D0] text-[#3F292B] shadow-[4px_4px_0_#3F292B] flex items-center justify-center cursor-pointer active:translate-y-0.5"
+          >
+            <Plus className="w-7 h-7" strokeWidth={2.75} />
+          </button>
+        )}
+
+        {/* Floating Dark Mocha Bottom Tab Bar */}
+        <nav
+          aria-label="mobile navigation"
+          className="fixed bottom-3 left-3 right-3 z-30 bg-[#3F292B] text-[#FFFDD0] rounded-[24px] p-1.5 border-2 border-[#3F292B] shadow-[0_6px_0_#241617]"
+        >
+          <div className="grid grid-cols-5 gap-1">
+            {MOBILE_TABS.map((tab) => {
+              const active = activeSection === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveSection(tab.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`min-h-[52px] rounded-[18px] flex flex-col items-center justify-center gap-0.5 px-1 transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#CDBDFF] text-[#3F292B]'
+                      : 'text-[#FFFDD0] hover:bg-white/10'
+                  }`}
+                >
+                  <span className="text-lg leading-none" aria-hidden="true">
+                    {tab.emoji}
+                  </span>
+                  <span className="font-mono-label text-[10px] font-bold leading-none">
+                    {tab.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      </div>
+
+      {/* ================= PROFILE & "MORE" DRAWER / POPOVER ================= */}
+      {profileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#3F292B]/40 flex items-start justify-end p-4 pt-16"
+          onClick={() => setProfileMenuOpen(false)}
+        >
+          <div
+            className="neo-card w-full max-w-xs p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label="account and navigation menu"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-base font-extrabold text-[#3F292B] truncate">
+                  {profile?.name || user?.displayName || firstName}
+                </p>
+                <p className="font-mono-label text-[11px] text-[#3F292B]/70 truncate">
+                  {profile?.email || user?.email}
+                </p>
+                <p className="font-mono-label text-[10px] text-[#3F292B]/60 mt-0.5">
+                  🌍 {profile?.timezone || 'local timezone'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen(false)}
+                aria-label="close menu"
+                className="w-9 h-9 rounded-xl border-2 border-[#3F292B] bg-[#FEFFAF] flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Extra sections ("more" menu for mobile, also handy on desktop) */}
+            <div className="border-t-2 border-dashed border-[#3F292B]/25 pt-3 space-y-1.5">
+              <p className="font-mono-label text-[10px] font-bold text-[#3F292B]/65">
+                more spaces
+              </p>
+              {MORE_MENU_ITEMS.map((item) => {
+                const active = activeSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveSection(item.id);
+                      setProfileMenuOpen(false);
+                    }}
+                    className={`w-full min-h-[44px] px-3 rounded-xl border-2 border-[#3F292B] flex items-center gap-2.5 text-sm font-bold cursor-pointer ${
+                      active
+                        ? 'bg-[#CDBDFF] text-[#3F292B]'
+                        : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
+                    }`}
+                  >
+                    <span>{item.emoji}</span>
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                setSettingsOpen(true);
+              }}
+              className="neo-btn w-full bg-[#FEFFAF] text-[#3F292B] px-4 py-2.5 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>⚙️ settings · Classroom &amp; Gmail</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                setRewardsOpen(true);
+              }}
+              className="neo-btn w-full bg-[#CDBDFF] text-[#3F292B] px-4 py-2.5 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>🎁 themes & rewards (lvl {profile?.level ?? 0})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                void signOutUser();
+              }}
+              className="neo-btn w-full bg-[#FFBDC5] text-[#3F292B] px-4 py-2.5 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>sign out</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ================= ADD / EDIT TASK MODAL ================= */}
+      <TaskModal
+        isOpen={modalOpen}
+        initialTask={editingTask}
+        defaultQuadrant={defaultQuadrant}
+        onClose={() => setModalOpen(false)}
+        onSave={handleSaveModal}
+        onDelete={deleteTask}
+        onSnooze={setSnoozingTask}
+      />
+
+      {/* ================= FULL-SCREEN FOCUS & DISTRACTION LOCK ================= */}
+      <FocusFullscreenModal
+        isOpen={focus.fullscreenOpen}
+        mode={focus.mode}
+        focusMinutes={focus.focusMinutes}
+        breakMinutes={focus.breakMinutes}
+        phase={focus.phase}
+        displaySeconds={focus.displaySeconds}
+        linkedTask={linkedFocusTask}
+        distractions={focus.distractions}
+        breakQuote={hypeWall.breakQuotePick}
+        onCloseMinimize={() => focus.setFullscreenOpen(false)}
+        onStartFocus={() => focus.startFocus(true)}
+        onPauseFocus={focus.pauseFocus}
+        onResumeFocus={focus.resumeFocus}
+        onStopAndSave={focus.stopAndSaveFocus}
+        onStartBreak={focus.startBreak}
+        onSkipBreak={focus.skipBreak}
+        onAddDistraction={focus.addDistraction}
+        onDeleteDistraction={focus.deleteDistraction}
+      />
+
+      {/* ================= SNOOZE & FUTURE-YOU PROMISE MODAL ================= */}
+      <SnoozeModal
+        task={snoozingTask}
+        generalNotes={futureNotes}
+        hypeQuote={hypeWall.snoozeQuotePick}
+        onClose={() => setSnoozingTask(null)}
+        onConfirmSnooze={snoozeTask}
+      />
+
+      {/* ================= XP, LEVELS & UNLOCKED REWARDS MODAL ================= */}
+      <RewardsModal
+        isOpen={rewardsOpen}
+        profile={profile}
+        onClose={() => setRewardsOpen(false)}
+        onSelectReward={selectReward}
+      />
+
+      {/* ================= SETTINGS: CLASSROOM & GMAIL SYNC ================= */}
+      <SettingsModal
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        userName={profile?.name || user?.displayName || firstName}
+        userEmail={profile?.email || user?.email || ''}
+        timezone={userTimezone}
+        integration={workspaceSync.integration}
+        needsReconnect={workspaceSync.needsReconnect}
+        connecting={workspaceSync.connecting}
+        syncing={workspaceSync.syncing}
+        disconnecting={workspaceSync.disconnecting}
+        syncError={workspaceSync.syncError}
+        pendingGmailItems={workspaceSync.pendingGmailItems}
+        inboxLoading={workspaceSync.inboxLoading}
+        onConnect={workspaceSync.connect}
+        onDisconnect={workspaceSync.disconnect}
+        onSyncNow={workspaceSync.syncNow}
+        onAcceptAsTask={workspaceSync.acceptGmailItemAsTask}
+        onAcceptAsEvent={workspaceSync.acceptGmailItemAsEvent}
+        onDismissGmail={workspaceSync.dismissGmailItem}
+      />
+    </div>
+  );
+};

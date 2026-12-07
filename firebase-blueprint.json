@@ -1,0 +1,962 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated student profile and progression metrics.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name of the student."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Student email address."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "Optional avatar URL from Firebase Auth."
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "IANA timezone identifier detected from device."
+        },
+        "xp": {
+          "type": "integer",
+          "description": "Earned experience points."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Current level derived from XP."
+        },
+        "currentStreak": {
+          "type": "integer",
+          "description": "Current daily streak count."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of user profile creation."
+        },
+        "activeTheme": {
+          "type": "string",
+          "enum": ["cream", "mint", "lavender", "peach", "mindaro"],
+          "description": "Unlocked background theme selected by the user."
+        },
+        "activeSticker": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Unlocked reward sticker badge."
+        },
+        "memoryEnabled": {
+          "type": "boolean",
+          "description": "Whether Sidekick long-term memory saving is enabled."
+        }
+      },
+      "required": ["name", "email", "timezone", "xp", "level", "currentStreak", "createdAt"]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "A user to-do task with Eisenhower quadrant, custom font, and custom dark palette color.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Task title."
+        },
+        "quadrant": {
+          "type": "string",
+          "enum": ["q1", "q2", "q3", "q4"],
+          "description": "Eisenhower quadrant (q1 urgent+important, q2 important not urgent, q3 urgent not important, q4 neither)."
+        },
+        "font": {
+          "type": "string",
+          "enum": ["Bricolage Grotesque", "Space Mono", "Caveat", "Playfair Display", "Syne", "Patrick Hand"],
+          "description": "Custom display font for this task."
+        },
+        "color": {
+          "type": "string",
+          "enum": ["#3F292B", "#670626", "#004F49", "#66023C", "#355E3B"],
+          "description": "Custom dark text hex color for this task."
+        },
+        "dueAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional due date/time."
+        },
+        "futureNote": {
+          "type": "string",
+          "maxLength": 280,
+          "description": "Optional future-you accountability message."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the task has been checked off."
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when task was completed, or null."
+        },
+        "snoozeCount": {
+          "type": "integer",
+          "description": "Number of times this task has been snoozed."
+        },
+        "order": {
+          "type": "number",
+          "description": "Manual sort order value."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["manual", "classroom", "gmail", "sidekick", "calendar", "exam_planner"],
+          "description": "Origin of the task."
+        },
+        "externalId": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Optional external identifier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["title", "quadrant", "font", "color", "completed", "snoozeCount", "order", "source", "createdAt", "updatedAt"]
+    },
+    "Habit": {
+      "title": "Habit",
+      "description": "A recurring daily or weekly student habit separate from tasks.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Habit name."
+        },
+        "emoji": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "description": "Habit icon emoji."
+        },
+        "reminderTime": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "description": "Optional HH:MM 24h local reminder time."
+        },
+        "days": {
+          "type": "array",
+          "description": "Days of week (0=Sun..6=Sat) when this habit repeats."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when habit was created."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether the habit is archived."
+        }
+      },
+      "required": ["name", "emoji", "days", "createdAt", "archived"]
+    },
+    "HabitLog": {
+      "title": "HabitLog",
+      "description": "Daily completion record for a habit keyed as habitId_YYYY-MM-DD.",
+      "type": "object",
+      "properties": {
+        "habitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Parent habit document ID."
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Date in YYYY-MM-DD in the user's timezone."
+        },
+        "done": {
+          "type": "boolean",
+          "description": "Whether the habit was completed on this date."
+        }
+      },
+      "required": ["habitId", "date", "done"]
+    },
+    "FocusSession": {
+      "title": "FocusSession",
+      "description": "Completed focus timer or stopwatch session.",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["timer", "stopwatch"],
+          "description": "Timer or stopwatch mode."
+        },
+        "taskId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional linked task ID."
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Session start timestamp."
+        },
+        "endedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Session end timestamp."
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "description": "Actual elapsed duration in seconds."
+        }
+      },
+      "required": ["mode", "startedAt", "endedAt", "durationSeconds"]
+    },
+    "SnoozeLog": {
+      "title": "SnoozeLog",
+      "description": "Record of a task snooze and optional stuck reason.",
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Snoozed task ID."
+        },
+        "option": {
+          "type": "string",
+          "enum": ["1h", "tonight", "tomorrow"],
+          "description": "Snooze preset selected."
+        },
+        "newDueAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Rescheduled due timestamp."
+        },
+        "snoozeNumber": {
+          "type": "integer",
+          "description": "Cumulative snooze count on the task."
+        },
+        "stuckReason": {
+          "type": "string",
+          "enum": ["too_big", "unclear", "boring", "other"],
+          "description": "Why the user is stuck when snoozed 3+ times."
+        },
+        "stuckNote": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Optional custom detail when stuckReason is other."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the snooze."
+        }
+      },
+      "required": ["taskId", "option", "newDueAt", "snoozeNumber", "createdAt"]
+    },
+    "FutureNote": {
+      "title": "FutureNote",
+      "description": "General future-you motivational or accountability note.",
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280,
+          "description": "Message to future you."
+        },
+        "taskId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional linked task ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of note creation."
+        }
+      },
+      "required": ["message", "createdAt"]
+    },
+    "DistractionItem": {
+      "title": "DistractionItem",
+      "description": "Distracting site or app listed by the user for focus commitment mode.",
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Site or app name to avoid during focus."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of addition."
+        }
+      },
+      "required": ["label", "createdAt"]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Student calendar event (exam, hackathon, quiz, tech event, function, custom) with optional outcome, certificate, and Google Calendar sync ID.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "type": {
+          "type": "string",
+          "enum": ["exam", "hackathon", "quiz", "tech_event", "function", "custom"]
+        },
+        "customTypeLabel": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "startAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "regDeadline": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "venueOrLink": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["none", "attended", "won", "certificate"]
+        },
+        "outcomeNotes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "certificateUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "certificateName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "source": {
+          "type": "string",
+          "enum": ["manual", "poster_scan", "google_calendar", "gmail"]
+        },
+        "externalId": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "googleEventId": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "type", "startAt", "endAt", "outcome", "source", "createdAt", "updatedAt"]
+    },
+    "TimetableSlot": {
+      "title": "TimetableSlot",
+      "description": "Recurring weekly class schedule entry used to calculate daily free hours.",
+      "type": "object",
+      "properties": {
+        "day": {
+          "type": "integer",
+          "description": "Weekday 0=Sun..6=Sat."
+        },
+        "startTime": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "endTime": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "room": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "color": {
+          "type": "string",
+          "enum": ["claret", "pine_teal", "vista_blue", "tyrian", "citron"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["day", "startTime", "endTime", "subject", "color", "createdAt", "updatedAt"]
+    },
+    "ExamPlan": {
+      "title": "ExamPlan",
+      "description": "AI-generated day-by-day revision schedule fitted into the student's timetable free hours.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "subjects": {
+          "type": "array",
+          "description": "Subjects, exam dates, and syllabus topics."
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "sessions": {
+          "type": "array",
+          "description": "Daily revision blocks scheduled within free windows."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "subjects", "summary", "sessions", "createdAt"]
+    },
+    "GoogleIntegration": {
+      "title": "GoogleIntegration",
+      "description": "Non-secret connection status and last sync metadata for Google Classroom & Gmail.",
+      "type": "object",
+      "properties": {
+        "connected": { "type": "boolean" },
+        "email": { "type": "string", "maxLength": 254 },
+        "scopes": { "type": "array" },
+        "connectedAt": { "type": "string", "format": "date-time" },
+        "lastSyncedAt": { "type": "string", "format": "date-time" },
+        "lastSyncSummary": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["connected", "scopes", "updatedAt"]
+    },
+    "GmailInboxItem": {
+      "title": "GmailInboxItem",
+      "description": "Gemini-extracted deadline, quiz, hackathon, or event invite from Gmail awaiting user review.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "itemType": {
+          "type": "string",
+          "enum": ["assignment", "deadline", "quiz", "hackathon", "exam", "event", "competition"]
+        },
+        "suggestedTarget": {
+          "type": "string",
+          "enum": ["task", "event"]
+        },
+        "subject": { "type": "string", "maxLength": 300 },
+        "sender": { "type": "string", "maxLength": 200 },
+        "eventDate": { "type": "string", "format": "date-time" },
+        "endDate": { "type": "string", "format": "date-time" },
+        "regDeadline": { "type": "string", "format": "date-time" },
+        "link": { "type": "string", "maxLength": 1000 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "dismissed", "ignored"]
+        },
+        "acceptedAs": {
+          "type": "string",
+          "enum": ["task", "event"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["messageId", "title", "itemType", "suggestedTarget", "status", "createdAt", "updatedAt"]
+    },
+    "SidekickChat": {
+      "title": "SidekickChat",
+      "description": "A conversation thread with the Sidekick AI buddy.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "emoji": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "mode": { "type": "string", "enum": ["study", "career", "personal", "code"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "emoji", "mode", "createdAt", "updatedAt"]
+    },
+    "SidekickMessage": {
+      "title": "SidekickMessage",
+      "description": "Single message inside a Sidekick conversation, with optional attachment metadata, actions, and safety flag.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "maxLength": 20000 },
+        "mode": { "type": "string", "enum": ["study", "career", "personal", "code"] },
+        "attachment": { "type": "object" },
+        "actions": { "type": "array" },
+        "isSafetyNotice": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["role", "content", "mode", "actions", "isSafetyNotice", "createdAt"]
+    },
+    "SidekickMemory": {
+      "title": "SidekickMemory",
+      "description": "Long-term personal fact saved by Sidekick or the student.",
+      "type": "object",
+      "properties": {
+        "fact": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "category": { "type": "string", "enum": ["branch", "year", "goal", "preference", "other"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fact", "category", "createdAt", "updatedAt"]
+    },
+    "DailyPlan": {
+      "title": "DailyPlan",
+      "description": "AI-generated time-blocked daily plan for a specific YYYY-MM-DD date.",
+      "type": "object",
+      "properties": {
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "summary": { "type": "string", "maxLength": 300 },
+        "blocks": { "type": "array" },
+        "generatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dateKey", "summary", "blocks", "generatedAt"]
+    },
+    "StudySubject": {
+      "title": "StudySubject",
+      "description": "Uploaded course syllabus parsed into units and topics, linked to optional calendar exam and topic performance stats.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "linkedEventId": { "type": "string", "maxLength": 128 },
+        "sourceFileName": { "type": "string", "maxLength": 200 },
+        "sourceType": { "type": "string", "enum": ["pdf", "image", "docx", "pptx", "text"] },
+        "rawExcerpt": { "type": "string", "maxLength": 4000 },
+        "units": { "type": "array" },
+        "topicStats": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "sourceType", "rawExcerpt", "units", "topicStats", "createdAt", "updatedAt"]
+    },
+    "StudyFlashcard": {
+      "title": "StudyFlashcard",
+      "description": "Spaced-repetition flashcard per topic or unit.",
+      "type": "object",
+      "properties": {
+        "subjectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "unitId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "topicId": { "type": "string", "maxLength": 128 },
+        "topicTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "front": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "back": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "ease": { "type": "number" },
+        "intervalDays": { "type": "number" },
+        "reps": { "type": "integer" },
+        "lapses": { "type": "integer" },
+        "dueAtMs": { "type": "integer" },
+        "lastRated": { "type": "string", "enum": ["hard", "good", "easy"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subjectId", "unitId", "topicTitle", "difficulty", "front", "back", "ease", "intervalDays", "reps", "lapses", "dueAtMs", "createdAt", "updatedAt"]
+    },
+    "StudyQuizSet": {
+      "title": "StudyQuizSet",
+      "description": "MCQ quiz set with instant explanations and weak-topic tracking.",
+      "type": "object",
+      "properties": {
+        "subjectId": { "type": "string" },
+        "unitId": { "type": "string" },
+        "topicId": { "type": "string" },
+        "topicTitle": { "type": "string" },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "focusedWeakTopics": { "type": "boolean" },
+        "questions": { "type": "array" },
+        "scoreCorrect": { "type": "integer" },
+        "scoreTotal": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subjectId", "unitId", "topicTitle", "difficulty", "focusedWeakTopics", "questions", "scoreCorrect", "scoreTotal", "completed", "createdAt", "updatedAt"]
+    },
+    "StudyPracticeSet": {
+      "title": "StudyPracticeSet",
+      "description": "2, 5, and 10 mark exam-style practice questions with model answers.",
+      "type": "object",
+      "properties": {
+        "subjectId": { "type": "string" },
+        "unitId": { "type": "string" },
+        "topicId": { "type": "string" },
+        "topicTitle": { "type": "string" },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "questions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subjectId", "unitId", "topicTitle", "difficulty", "questions", "createdAt", "updatedAt"]
+    },
+    "StudyCheatSheet": {
+      "title": "StudyCheatSheet",
+      "description": "Quick notes and one-page exam cheat sheet for a topic or unit.",
+      "type": "object",
+      "properties": {
+        "subjectId": { "type": "string" },
+        "unitId": { "type": "string" },
+        "topicId": { "type": "string" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "keyFormulas": { "type": "array" },
+        "bulletSummary": { "type": "array" },
+        "commonTraps": { "type": "array" },
+        "cheatSheetMarkdown": { "type": "string", "maxLength": 12000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subjectId", "unitId", "title", "difficulty", "keyFormulas", "bulletSummary", "commonTraps", "cheatSheetMarkdown", "createdAt", "updatedAt"]
+    },
+    "StudyMockTest": {
+      "title": "StudyMockTest",
+      "description": "Timed mock test across a subject syllabus.",
+      "type": "object",
+      "properties": {
+        "subjectId": { "type": "string" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "durationMinutes": { "type": "integer" },
+        "totalMarks": { "type": "integer" },
+        "questions": { "type": "array" },
+        "startedAtMs": { "type": "integer" },
+        "submittedAtMs": { "type": "integer" },
+        "scoreEarned": { "type": "integer" },
+        "scorePossible": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ready", "in_progress", "submitted"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subjectId", "title", "difficulty", "durationMinutes", "totalMarks", "questions", "scoreEarned", "scorePossible", "status", "createdAt", "updatedAt"]
+    },
+    "StudyPyqAnalysis": {
+      "title": "StudyPyqAnalysis",
+      "description": "Previous year question paper analysis identifying repeated topics and likely similar questions.",
+      "type": "object",
+      "properties": {
+        "subjectId": { "type": "string" },
+        "paperTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "sourceFileName": { "type": "string", "maxLength": 200 },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "repeatedTopics": { "type": "array" },
+        "similarQuestions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subjectId", "paperTitle", "difficulty", "repeatedTopics", "similarQuestions", "createdAt", "updatedAt"]
+    },
+    "ManifestGoal": {
+      "title": "ManifestGoal",
+      "description": "Student goal linked to real tasks and habits for progress tracking.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "emoji": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "category": { "type": "string", "enum": ["academic", "career", "health", "personal"] },
+        "targetDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "linkedTaskIds": { "type": "array" },
+        "linkedHabitIds": { "type": "array" },
+        "accentHex": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "emoji", "category", "linkedTaskIds", "linkedHabitIds", "accentHex", "createdAt", "updatedAt"]
+    },
+    "VisionBoardItem": {
+      "title": "VisionBoardItem",
+      "description": "Sticker-style collage item (uploaded image, quote, or linked goal) on the student's vision board.",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["image", "quote", "goal"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "caption": { "type": "string", "maxLength": 280 },
+        "imageDataUrl": { "type": "string", "maxLength": 450000 },
+        "goalId": { "type": "string", "maxLength": 128 },
+        "bgHex": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "textColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "font": { "type": "string", "enum": ["Bricolage Grotesque", "Space Mono", "Caveat", "Playfair Display", "Syne", "Patrick Hand"] },
+        "tiltDeg": { "type": "integer" },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kind", "title", "caption", "bgHex", "textColor", "font", "tiltDeg", "order", "createdAt", "updatedAt"]
+    },
+    "FutureSelfLetter": {
+      "title": "FutureSelfLetter",
+      "description": "Time-locked letter written to future self that unlocks on a chosen YYYY-MM-DD date.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 6000 },
+        "emoji": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "unlockDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "unlockedNotified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "emoji", "unlockDate", "unlockedNotified", "createdAt", "updatedAt"]
+    },
+    "ScriptingEntry": {
+      "title": "ScriptingEntry",
+      "description": "Scripting journal entry writing about a goal as if it has already happened.",
+      "type": "object",
+      "properties": {
+        "prompt": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 6000 },
+        "goalId": { "type": "string", "maxLength": 128 },
+        "goalTitle": { "type": "string", "maxLength": 160 },
+        "emoji": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["prompt", "body", "emoji", "dateKey", "createdAt", "updatedAt"]
+    },
+    "DailyAffirmation": {
+      "title": "DailyAffirmation",
+      "description": "Custom or pack-saved daily affirmation card.",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "pack": { "type": "string", "enum": ["custom", "exams", "confidence", "career"] },
+        "pinned": { "type": "boolean" },
+        "lastCheckedDateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["text", "pack", "pinned", "createdAt", "updatedAt"]
+    },
+    "MonthlyResetRecord": {
+      "title": "MonthlyResetRecord",
+      "description": "Guided monthly reset reflection and intentions keyed by YYYY-MM.",
+      "type": "object",
+      "properties": {
+        "monthKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "oneWord": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "wins": { "type": "string", "maxLength": 2000 },
+        "lettingGo": { "type": "string", "maxLength": 2000 },
+        "intentions": { "type": "array" },
+        "completedTasksSnapshot": { "type": "integer" },
+        "habitCheckinsSnapshot": { "type": "integer" },
+        "focusMinutesSnapshot": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["monthKey", "oneWord", "wins", "lettingGo", "intentions", "completedTasksSnapshot", "habitCheckinsSnapshot", "focusMinutesSnapshot", "createdAt", "updatedAt"]
+    },
+    "HypeQuote": {
+      "title": "HypeQuote",
+      "description": "Styled motivational quote card on the student's Hype Wall.",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "minLength": 1, "maxLength": 360 },
+        "author": { "type": "string", "maxLength": 80 },
+        "pack": { "type": "string", "enum": ["custom", "exam_grind", "discipline", "self_love", "career", "genz_unhinged", "sidekick"] },
+        "collections": { "type": "array" },
+        "isFavorite": { "type": "boolean" },
+        "font": { "type": "string", "enum": ["Bricolage Grotesque", "Space Mono", "Caveat", "Playfair Display", "Syne", "Patrick Hand"] },
+        "textColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "bgHex": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "contextTags": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["text", "pack", "collections", "isFavorite", "font", "textColor", "bgHex", "contextTags", "createdAt", "updatedAt"]
+    },
+    "HypeWallSettings": {
+      "title": "HypeWallSettings",
+      "description": "User's chosen Hype Wall quote notification times.",
+      "type": "object",
+      "properties": {
+        "notificationsEnabled": { "type": "boolean" },
+        "reminderTimes": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationsEnabled", "reminderTimes", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and stats document."
+    },
+    "/users/{uid}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "User's personal to-do tasks subcollection."
+    },
+    "/users/{uid}/habits/{habitId}": {
+      "schema": { "$ref": "#/entities/Habit" },
+      "description": "User's recurring habits subcollection."
+    },
+    "/users/{uid}/habitLogs/{logId}": {
+      "schema": { "$ref": "#/entities/HabitLog" },
+      "description": "User's daily habit check-in logs."
+    },
+    "/users/{uid}/focusSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/FocusSession" },
+      "description": "Completed focus timer and stopwatch sessions."
+    },
+    "/users/{uid}/snoozes/{snoozeId}": {
+      "schema": { "$ref": "#/entities/SnoozeLog" },
+      "description": "Task snooze logs and stuck-reason reflections."
+    },
+    "/users/{uid}/futureNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/FutureNote" },
+      "description": "General future-you accountability messages."
+    },
+    "/users/{uid}/distractions/{distractionId}": {
+      "schema": { "$ref": "#/entities/DistractionItem" },
+      "description": "User's distracting sites and apps list."
+    },
+    "/users/{uid}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEvent" },
+      "description": "User's personal event calendar items."
+    },
+    "/users/{uid}/timetable/{slotId}": {
+      "schema": { "$ref": "#/entities/TimetableSlot" },
+      "description": "User's weekly class schedule slots."
+    },
+    "/users/{uid}/examPlans/{planId}": {
+      "schema": { "$ref": "#/entities/ExamPlan" },
+      "description": "User's saved AI exam revision plans."
+    },
+    "/users/{uid}/integrations/{integrationId}": {
+      "schema": { "$ref": "#/entities/GoogleIntegration" },
+      "description": "Non-secret integration connection status and sync timestamps."
+    },
+    "/users/{uid}/gmailInbox/{messageId}": {
+      "schema": { "$ref": "#/entities/GmailInboxItem" },
+      "description": "Extracted Gmail items awaiting acceptance or dismissal."
+    },
+    "/users/{uid}/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/SidekickChat" },
+      "description": "Sidekick AI chat threads."
+    },
+    "/users/{uid}/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SidekickMessage" },
+      "description": "Messages belonging to a Sidekick chat thread."
+    },
+    "/users/{uid}/memory/{memoryId}": {
+      "schema": { "$ref": "#/entities/SidekickMemory" },
+      "description": "Student facts remembered by Sidekick."
+    },
+    "/users/{uid}/dailyPlans/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyPlan" },
+      "description": "Sidekick AI daily plans keyed by YYYY-MM-DD."
+    },
+    "/users/{uid}/studyLab/main/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/StudySubject" },
+      "description": "Study Lab subjects with editable unit/topic hierarchy and weak-topic performance stats."
+    },
+    "/users/{uid}/studyLab/main/flashcards/{cardId}": {
+      "schema": { "$ref": "#/entities/StudyFlashcard" },
+      "description": "Study Lab spaced-repetition flashcards."
+    },
+    "/users/{uid}/studyLab/main/quizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/StudyQuizSet" },
+      "description": "Study Lab MCQ quizzes and scores."
+    },
+    "/users/{uid}/studyLab/main/practice/{practiceId}": {
+      "schema": { "$ref": "#/entities/StudyPracticeSet" },
+      "description": "Study Lab 2/5/10-mark exam-style practice question sets."
+    },
+    "/users/{uid}/studyLab/main/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudyCheatSheet" },
+      "description": "Study Lab one-page cheat sheets and quick notes."
+    },
+    "/users/{uid}/studyLab/main/mockTests/{testId}": {
+      "schema": { "$ref": "#/entities/StudyMockTest" },
+      "description": "Study Lab timed mock tests across a syllabus."
+    },
+    "/users/{uid}/studyLab/main/pyqs/{pyqId}": {
+      "schema": { "$ref": "#/entities/StudyPyqAnalysis" },
+      "description": "Study Lab PYQ repeated-topic and predicted-question analyses."
+    },
+    "/users/{uid}/manifest/main/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/ManifestGoal" },
+      "description": "Manifest mode goals linked to real tasks and habits."
+    },
+    "/users/{uid}/manifest/main/visionItems/{itemId}": {
+      "schema": { "$ref": "#/entities/VisionBoardItem" },
+      "description": "Manifest mode vision board sticker collage items."
+    },
+    "/users/{uid}/manifest/main/letters/{letterId}": {
+      "schema": { "$ref": "#/entities/FutureSelfLetter" },
+      "description": "Time-locked future self letters."
+    },
+    "/users/{uid}/manifest/main/scripts/{scriptId}": {
+      "schema": { "$ref": "#/entities/ScriptingEntry" },
+      "description": "Scripting journal entries written as already achieved."
+    },
+    "/users/{uid}/manifest/main/affirmations/{affirmationId}": {
+      "schema": { "$ref": "#/entities/DailyAffirmation" },
+      "description": "User's custom or pack-saved daily affirmations."
+    },
+    "/users/{uid}/manifest/main/resets/{monthKey}": {
+      "schema": { "$ref": "#/entities/MonthlyResetRecord" },
+      "description": "Monthly reset reflections and intentions keyed by YYYY-MM."
+    },
+    "/users/{uid}/hypeWall/main/quotes/{quoteId}": {
+      "schema": { "$ref": "#/entities/HypeQuote" },
+      "description": "Saved custom, pack, and Sidekick hype quotes."
+    },
+    "/users/{uid}/hypeWall/main/settings/config": {
+      "schema": { "$ref": "#/entities/HypeWallSettings" },
+      "description": "Hype Wall notification schedule configuration."
+    }
+  }
+}
