@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
 import { formatDueTimestamp } from '../../lib/date';
 import type {
   CalendarEvent,
@@ -184,9 +185,7 @@ export function useDailyPlan(params: UseDailyPlanParams) {
         generatedAt: serverTimestamp(),
       });
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'failed to generate daily plan.'
-      );
+      setError(sanitizeAiErrorMessage(err));
     } finally {
       setGenerating(false);
     }

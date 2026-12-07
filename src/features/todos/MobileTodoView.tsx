@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import type { Quadrant, TaskItem } from '../../types';
+import { Emoji } from '../../components/Emoji';
+import { EmptyState } from '../../components/EmptyState';
+import { SkeletonCard } from '../../components/Skeleton';
 import { formatHeaderDate } from '../../lib/date';
+import type { Quadrant, TaskItem } from '../../types';
 import { TaskCard } from './TaskCard';
 import { TodoComposer } from './TodoComposer';
 import { TodoFilterChips, type TaskFilter } from './TodoFilterChips';
@@ -38,14 +41,17 @@ export const MobileTodoView: React.FC<MobileTodoViewProps> = ({
   );
 
   return (
-    <div className="space-y-4 pb-28">
-      {/* Header matching mockup 08 */}
+    <div className="space-y-6 pb-32">
+      {/* Header */}
       <div className="flex items-end justify-between gap-3">
         <div>
-          <p className="font-mono-label text-[11px] font-bold text-[#3F292B]/75">
+          <p className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]/75">
             {formatHeaderDate()}
           </p>
-          <h1 className="text-3xl font-extrabold text-[#3F292B] mt-0.5">📝 to-do</h1>
+          <h1 className="font-display text-[1.75rem] font-bold text-[#3F292B] mt-1 inline-flex items-center gap-2">
+            <Emoji name="memo" size={28} />
+            <span>to-do</span>
+          </h1>
         </div>
         <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-1.5 tabular-nums shrink-0">
           {doneCount}/{tasks.length} done
@@ -56,28 +62,26 @@ export const MobileTodoView: React.FC<MobileTodoViewProps> = ({
       <TodoFilterChips value={filter} onChange={setFilter} horizontal />
 
       {/* Task Cards */}
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         {loading ? (
-          <div className="space-y-2.5">
-            <div className="h-16 rounded-2xl border-2 border-[#3F292B]/30 bg-white animate-pulse" />
-            <div className="h-16 rounded-2xl border-2 border-[#3F292B]/30 bg-white animate-pulse" />
+          <div className="space-y-3">
+            <SkeletonCard heightClass="h-20" />
+            <SkeletonCard heightClass="h-20" />
           </div>
         ) : visibleTasks.length === 0 ? (
-          <div className="neo-card p-6 text-center space-y-3">
-            <div className="text-3xl">✨</div>
-            <p className="text-sm font-bold text-[#3F292B]">
-              {tasks.length === 0
-                ? 'no tasks yet ✨ add your first one'
-                : 'no tasks in this quadrant yet ✨'}
-            </p>
-            <button
-              type="button"
-              onClick={() => onOpenNewModal(filter === 'all' ? 'q1' : filter)}
-              className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-sm font-bold cursor-pointer"
-            >
-              + add your first task
-            </button>
-          </div>
+          <EmptyState
+            emoji="sparkles"
+            emojiSize={64}
+            title={
+              tasks.length === 0
+                ? 'no tasks yet. add your first one'
+                : 'no tasks in this quadrant yet'
+            }
+            description="break deadlines down into small steps and watch your streak climb."
+            ctaLabel="+ add your first task"
+            onCta={() => onOpenNewModal(filter === 'all' ? 'q1' : filter)}
+            className="bg-white neo-card"
+          />
         ) : (
           visibleTasks.map((task, idx) => (
             <TaskCard
@@ -101,7 +105,7 @@ export const MobileTodoView: React.FC<MobileTodoViewProps> = ({
         )}
       </div>
 
-      {/* Inline Mobile Composer matching mockup 08 */}
+      {/* Inline Mobile Composer */}
       <div className="pt-2">
         <TodoComposer onAdd={onAdd} />
       </div>

@@ -12,6 +12,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
 import { getDeviceTimezone } from '../../lib/date';
 import { useAuth } from '../auth/AuthContext';
 import type { CalendarEventInput } from '../calendar/useEvents';
@@ -371,8 +372,7 @@ export function useWorkspaceSync({
       setImportNotice(summary);
       return summary;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Sync failed.';
-      setSyncError(msg);
+      setSyncError(sanitizeAiErrorMessage(err));
       return null;
     } finally {
       syncingRef.current = false;

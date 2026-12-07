@@ -7,13 +7,16 @@ import {
   Mic,
   MicOff,
   Paperclip,
+  RefreshCw,
   Sparkles,
   Trash2,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
+import { Emoji } from '../../components/Emoji';
 import { auth } from '../../lib/firebase';
+import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
 import type { MemoryCategory, SidekickMode } from '../../types';
 import { MarkdownContent } from './MarkdownContent';
 import { MemoryModal } from './MemoryModal';
@@ -223,9 +226,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
             );
           }
         } catch (err) {
-          setAttachError(
-            err instanceof Error ? err.message : 'could not transcribe voice clip.'
-          );
+          setAttachError(sanitizeAiErrorMessage(err));
         } finally {
           setTranscribing(false);
         }
@@ -255,7 +256,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
     if (items.length === 0) return null;
     return (
       <div className="space-y-1.5">
-        <p className="font-mono-label text-[11px] font-bold text-[#3F292B]/70 px-1">
+        <p className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/70 px-1">
           {label}
         </p>
         <ul className="space-y-2">
@@ -269,15 +270,13 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                     sidekick.selectChat(chat.id);
                     setMobileHistoryOpen(false);
                   }}
-                  className={`flex-1 min-w-0 text-left px-3 py-2 rounded-xl border-2 border-[#3F292B] text-xs font-extrabold transition-colors cursor-pointer flex items-center gap-2 ${
+                  className={`flex-1 min-w-0 text-left px-3 py-2 rounded-[14px] border-2 border-[#3F292B] text-[0.875rem] font-bold transition-colors cursor-pointer flex items-center gap-2 ${
                     active
                       ? 'bg-[#3F292B] text-[#FFFDD0]'
                       : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
                   }`}
                 >
-                  <span aria-hidden="true" className="shrink-0">
-                    {chat.emoji}
-                  </span>
+                  <Emoji emoji={chat.emoji} size={18} />
                   <span className="truncate">{chat.title}</span>
                 </button>
                 <button
@@ -285,7 +284,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                   onClick={() => void sidekick.deleteChat(chat.id)}
                   aria-label={`delete chat "${chat.title}"`}
                   title="delete chat"
-                  className="opacity-70 md:opacity-0 md:group-hover:opacity-100 w-7 h-7 rounded-lg hover:bg-[#FFBDC5] flex items-center justify-center text-[#670626] shrink-0 cursor-pointer transition-opacity"
+                  className="opacity-70 md:opacity-0 md:group-hover:opacity-100 w-8 h-8 rounded-[10px] hover:bg-[#FFBDC5] flex items-center justify-center text-[#670626] shrink-0 cursor-pointer transition-opacity"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -306,28 +305,31 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
             sidekick.startNewChat();
             setMobileHistoryOpen(false);
           }}
-          className="neo-btn w-full bg-[#CDBDFF] text-[#3F292B] px-4 py-2.5 text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer hover:bg-[#F4A2D0] shrink-0"
+          className="neo-btn w-full bg-[#CDBDFF] text-[#3F292B] px-4 py-2.5 text-[0.9375rem] font-extrabold flex items-center justify-center gap-2 cursor-pointer hover:bg-[#F4A2D0] shrink-0"
         >
-          <span>✨</span>
+          <Emoji name="sparkles" size={18} />
           <span>new chat</span>
         </button>
 
-        <div className="flex-1 overflow-y-auto space-y-4 pr-0.5">
+        <div className="flex-1 overflow-y-auto space-y-4 pr-0.5 sidebar-scroll">
           {sidekick.chatsLoading ? (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {[0, 1, 2].map((i) => (
                 <div
                   key={i}
-                  className="h-10 rounded-xl border-2 border-[#3F292B]/25 bg-white/70 animate-pulse"
+                  className="h-11 rounded-[14px] border-2 border-[#3F292B]/25 bg-white/70 animate-pulse"
                 />
               ))}
             </div>
           ) : sidekick.chats.length === 0 ? (
-            <div className="rounded-2xl border-2 border-dashed border-[#3F292B]/40 bg-white/70 p-4 text-center space-y-1">
-              <p className="text-xs font-extrabold text-[#3F292B]">
-                no conversations yet 💬
+            <div className="rounded-[18px] border-2 border-dashed border-[#3F292B]/40 bg-white/70 p-4 text-center space-y-1.5">
+              <div className="flex justify-center">
+                <Emoji name="speech" size={32} />
+              </div>
+              <p className="text-[0.875rem] font-extrabold text-[#3F292B]">
+                no conversations yet
               </p>
-              <p className="font-mono-label text-[10px] text-[#3F292B]/70">
+              <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70">
                 ask a doubt, upload notes, or plan your day!
               </p>
             </div>
@@ -341,23 +343,24 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
         </div>
       </div>
 
-      {/* 🧠 Sidekick Remembers Dashed Mindaro Card */}
-      <div className="rounded-2xl border-2 border-dashed border-[#3F292B] bg-[#FEFFAF] p-3.5 space-y-1.5 shrink-0">
+      {/* Sidekick Remembers Dashed Mindaro Card */}
+      <div className="rounded-[18px] border-2 border-dashed border-[#3F292B] bg-[#FEFFAF] p-3.5 space-y-1.5 shrink-0">
         <div className="flex items-center justify-between gap-2">
-          <p className="font-mono-label text-xs font-bold text-[#3F292B]">
-            🧠 sidekick remembers
+          <p className="font-mono-label text-[0.875rem] font-medium text-[#3F292B] inline-flex items-center gap-1.5">
+            <Emoji name="brain" size={16} />
+            <span>sidekick remembers</span>
           </p>
-          <span className="font-mono-label text-[10px] font-bold text-[#3F292B]/70 tabular-nums">
+          <span className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/70 tabular-nums">
             {sidekick.memoryEnabled ? `${sidekick.memories.length}` : 'off'}
           </span>
         </div>
-        <p className="text-xs text-[#3F292B]/85 leading-snug line-clamp-3">
+        <p className="text-[0.875rem] text-[#3F292B]/85 leading-snug line-clamp-3">
           {memoryPreviewText}
         </p>
         <button
           type="button"
           onClick={() => setMemoryModalOpen(true)}
-          className="font-mono-label text-[11px] font-bold text-[#670626] underline cursor-pointer"
+          className="font-mono-label text-[0.8125rem] font-medium text-[#670626] underline cursor-pointer"
         >
           view or delete memory
         </button>
@@ -366,8 +369,8 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
   );
 
   return (
-    <div className="pb-24 md:pb-4">
-      <div className="flex gap-5 items-stretch h-[calc(100vh-158px)] md:h-[calc(100vh-108px)] min-h-[540px]">
+    <div className="pb-28 md:pb-4">
+      <div className="flex gap-5 items-stretch h-[calc(100dvh-168px)] md:h-[calc(100dvh-96px)] min-h-[460px]">
         {/* Desktop Left Chat History & Memory Rail */}
         <aside
           aria-label="sidekick conversation history"
@@ -382,17 +385,18 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
           className="neo-card flex-1 min-w-0 flex flex-col overflow-hidden bg-[#FFFDD0]"
         >
           {/* Lavender Chat Header */}
-          <header className="bg-[#CDBDFF] border-b-[2.5px] border-[#3F292B] px-4 sm:px-5 py-3.5 space-y-3 shrink-0">
+          <header className="bg-[#CDBDFF] border-b-2 border-[#3F292B] px-4 sm:px-5 py-3.5 space-y-3 shrink-0">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl border-2 border-[#3F292B] bg-[#FEFFAF] flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF] flex items-center justify-center shrink-0">
                   <Sparkles className="w-5 h-5 text-[#3F292B]" />
                 </div>
                 <div className="min-w-0">
-                  <h1 className="text-xl sm:text-2xl font-extrabold text-[#3F292B] leading-tight">
-                    sidekick 🤖
+                  <h1 className="font-display text-[1.5rem] sm:text-[1.75rem] font-extrabold text-[#3F292B] leading-tight inline-flex items-center gap-2">
+                    <span>sidekick</span>
+                    <Emoji name="robot" size={26} />
                   </h1>
-                  <p className="font-mono-label text-[11px] text-[#3F292B]/80 truncate">
+                  <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80 truncate">
                     {modeMeta.subtitle}
                   </p>
                 </div>
@@ -404,7 +408,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                   type="button"
                   onClick={() => setMobileHistoryOpen(true)}
                   aria-label="chat history"
-                  className="md:hidden neo-pill bg-[#FFFDD0] text-[#3F292B] px-2.5 py-1.5 inline-flex items-center gap-1 cursor-pointer"
+                  className="md:hidden neo-pill bg-[#FFFDD0] text-[#3F292B] px-3 py-1.5 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <History className="w-3.5 h-3.5" />
                   <span>chats</span>
@@ -413,7 +417,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                   type="button"
                   onClick={() => setMemoryModalOpen(true)}
                   aria-label="sidekick memory"
-                  className="md:hidden neo-pill bg-[#FEFFAF] text-[#3F292B] px-2.5 py-1.5 inline-flex items-center gap-1 cursor-pointer"
+                  className="md:hidden neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1.5 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Brain className="w-3.5 h-3.5" />
                 </button>
@@ -421,7 +425,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                 {/* Voice output toggle */}
                 <button
                   type="button"
-                  onClick={() => sidekick.setVoiceOutputEnabled((v) => !v)}
+                  onClick={sidekick.toggleVoiceOutput}
                   aria-label={
                     sidekick.voiceOutputEnabled
                       ? 'turn voice replies off'
@@ -456,13 +460,13 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                     key={mKey}
                     type="button"
                     onClick={() => void sidekick.changeMode(mKey)}
-                    className={`neo-pill px-3 py-1.5 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    className={`neo-pill px-3.5 py-1.5 text-[0.8125rem] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                       active
                         ? 'bg-[#3F292B] text-[#FFFDD0]'
                         : 'bg-[#FFFDD0] text-[#3F292B] hover:bg-[#FEFFAF]'
                     }`}
                   >
-                    <span>{m.emoji}</span>
+                    <Emoji emoji={m.emoji} size={16} />
                     <span>{m.label}</span>
                   </button>
                 );
@@ -471,30 +475,31 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
           </header>
 
           {/* Messages Scroll Area */}
-          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-4">
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-4 sidebar-scroll">
             {sidekick.messagesLoading ? (
               <div className="space-y-3">
-                <div className="h-14 w-2/3 ml-auto rounded-2xl bg-[#3F292B]/15 animate-pulse" />
-                <div className="h-28 w-4/5 rounded-2xl bg-white/80 border-2 border-[#3F292B]/20 animate-pulse" />
+                <div className="h-14 w-2/3 ml-auto rounded-[18px] bg-[#3F292B]/15 animate-pulse" />
+                <div className="h-28 w-4/5 rounded-[18px] bg-white/80 border-2 border-[#3F292B]/20 animate-pulse" />
               </div>
             ) : sidekick.messages.length === 0 && !sidekick.sending ? (
               <div className="h-full flex flex-col items-center justify-center text-center max-w-lg mx-auto py-6 space-y-5">
-                <div className="w-16 h-16 rounded-2xl border-[2.5px] border-[#3F292B] bg-[#FEFFAF] shadow-[4px_4px_0_#3F292B] flex items-center justify-center text-3xl">
-                  {modeMeta.emoji}
+                <div className="w-20 h-20 rounded-[24px] border-2 border-[#3F292B] bg-[#FEFFAF] shadow-[4px_4px_0_#3F292B] flex items-center justify-center">
+                  <Emoji emoji={modeMeta.emoji} size={44} />
                 </div>
-                <div className="space-y-1.5">
-                  <h2 className="text-xl font-extrabold text-[#3F292B]">
-                    hey bestie, ready when you are ✨
+                <div className="space-y-2">
+                  <h2 className="font-display text-[1.25rem] md:text-[1.375rem] font-extrabold text-[#3F292B] inline-flex items-center justify-center gap-2 flex-wrap">
+                    <span>hey bestie, ready when you are</span>
+                    <Emoji name="sparkles" size={22} />
                   </h2>
-                  <p className="text-xs sm:text-sm text-[#3F292B]/80 leading-relaxed">
+                  <p className="text-[0.9375rem] text-[#3F292B]/80 leading-relaxed">
                     sidekick knows your real open tasks, upcoming events, today&apos;s habits,
                     and free hours—ask anything, drop a question photo or PDF, or tell it to
                     add tasks straight to your board.
                   </p>
                 </div>
 
-                <div className="w-full space-y-2">
-                  <p className="font-mono-label text-[10px] font-bold text-[#3F292B]/65">
+                <div className="w-full space-y-2.5">
+                  <p className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/70">
                     try in {modeMeta.label} mode
                   </p>
                   <div className="flex flex-col gap-2">
@@ -503,7 +508,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                         key={prompt}
                         type="button"
                         onClick={() => void sidekick.sendMessage({ text: prompt })}
-                        className="text-left rounded-2xl border-2 border-[#3F292B] bg-white hover:bg-[#FEFFAF] px-3.5 py-2.5 text-xs sm:text-sm font-bold text-[#3F292B] transition-colors cursor-pointer shadow-[2px_2px_0_#3F292B]"
+                        className="text-left rounded-[14px] border-2 border-[#3F292B] bg-white hover:bg-[#FEFFAF] px-4 py-3 text-[0.875rem] font-bold text-[#3F292B] transition-all cursor-pointer shadow-[2px_2px_0_#3F292B] hover:-translate-y-0.5"
                       >
                         {prompt} →
                       </button>
@@ -518,15 +523,15 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                     return (
                       <div key={msg.id} className="flex flex-col items-end gap-1.5">
                         {msg.attachment && (
-                          <span className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#3F292B] bg-[#78A2D2] text-[#3F292B] px-3 py-1 font-mono-label text-[11px] font-bold">
-                            <span>{msg.attachment.kind === 'pdf' ? '📄' : '🖼️'}</span>
+                          <span className="inline-flex items-center gap-1.5 rounded-[14px] border-2 border-[#3F292B] bg-[#78A2D2] text-[#3F292B] px-3 py-1 font-mono-label text-[0.8125rem] font-medium">
+                            <Emoji name={msg.attachment.kind === 'pdf' ? 'page' : 'picture'} size={16} />
                             <span className="truncate max-w-[220px]">
                               {msg.attachment.name}
                             </span>
                           </span>
                         )}
                         {msg.content && (
-                          <div className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-tr-sm border-2 border-[#3F292B] bg-[#3F292B] text-[#FFFDD0] px-4 py-3 text-sm font-bold leading-relaxed break-words">
+                          <div className="max-w-[85%] sm:max-w-[75%] rounded-[18px] rounded-tr-sm border-2 border-[#3F292B] bg-[#3F292B] text-[#FFFDD0] px-4 py-3 text-[0.9375rem] font-bold leading-relaxed break-words">
                             {msg.content}
                           </div>
                         )}
@@ -536,7 +541,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
 
                   return (
                     <div key={msg.id} className="flex flex-col items-start gap-2 max-w-[92%] sm:max-w-[84%]">
-                      <div className="w-full rounded-2xl rounded-tl-sm border-2 border-[#3F292B] bg-white px-4 py-3.5 space-y-2 shadow-[3px_3px_0_#3F292B]">
+                      <div className="w-full rounded-[18px] rounded-tl-sm border-2 border-[#3F292B] bg-white px-4 py-3.5 space-y-2 shadow-[3px_3px_0_#3F292B]">
                         <MarkdownContent content={msg.content} />
                         <div className="flex items-center justify-end gap-2 pt-1">
                           <button
@@ -544,7 +549,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                             onClick={() => void sidekick.speakText(msg.content)}
                             aria-label="read reply aloud"
                             title="listen to reply"
-                            className="inline-flex items-center gap-1 font-mono-label text-[10px] font-bold text-[#3F292B]/65 hover:text-[#3F292B] cursor-pointer"
+                            className="inline-flex items-center gap-1 font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/70 hover:text-[#3F292B] cursor-pointer"
                           >
                             <Volume2 className="w-3.5 h-3.5" />
                             <span>listen</span>
@@ -554,27 +559,28 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
 
                       {/* Indian Crisis Helplines Support Card */}
                       {msg.isSafetyNotice && (
-                        <div className="w-full rounded-2xl border-[2.5px] border-[#3F292B] bg-[#FFBDC5] p-4 space-y-2.5 shadow-[3px_3px_0_#3F292B]">
-                          <p className="text-sm font-extrabold text-[#670626]">
-                            💛 you don&apos;t have to carry this alone — free 24/7 support in India
+                        <div className="w-full rounded-[18px] border-2 border-[#3F292B] bg-[#FFBDC5] p-4 space-y-2.5 shadow-[3px_3px_0_#3F292B]">
+                          <p className="text-[0.9375rem] font-extrabold text-[#670626] inline-flex items-center gap-2 flex-wrap">
+                            <Emoji name="yellow-heart" size={18} />
+                            <span>you don&apos;t have to carry this alone — free 24/7 support in India</span>
                           </p>
                           <ul className="space-y-1.5">
                             {INDIAN_HELPLINES.map((h) => (
                               <li
                                 key={h.name}
-                                className="rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0] px-3 py-2 text-xs text-[#3F292B]"
+                                className="rounded-[14px] border-2 border-[#3F292B] bg-[#FFFDD0] px-3 py-2 text-[0.875rem] text-[#3F292B]"
                               >
                                 <span className="font-extrabold">{h.name}:</span>{' '}
-                                <span className="font-mono-label font-bold text-[#670626]">
+                                <span className="font-mono-label font-medium text-[#670626]">
                                   {h.number}
                                 </span>
-                                <p className="text-[11px] text-[#3F292B]/80 mt-0.5">
+                                <p className="text-[0.875rem] text-[#3F292B]/80 mt-0.5">
                                   {h.detail}
                                 </p>
                               </li>
                             ))}
                           </ul>
-                          <p className="font-mono-label text-[10px] text-[#3F292B]/80">
+                          <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80">
                             sidekick is an AI study companion — not a doctor, lawyer, or therapist.
                           </p>
                         </div>
@@ -584,7 +590,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                       {msg.actions.map((action) => (
                         <div
                           key={action.id}
-                          className={`w-full rounded-2xl border-2 border-[#3F292B] px-4 py-2.5 flex items-center justify-between gap-3 ${
+                          className={`w-full rounded-[18px] border-2 border-[#3F292B] px-4 py-2.5 flex items-center justify-between gap-3 ${
                             action.undone
                               ? 'bg-white/75 text-[#3F292B]/70'
                               : 'bg-[#004F49] text-[#FFFDD0]'
@@ -593,7 +599,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                           <div className="flex items-center gap-2 min-w-0">
                             <Check className="w-4 h-4 shrink-0" strokeWidth={3} />
                             <span
-                              className={`text-xs sm:text-sm font-bold break-words ${
+                              className={`text-[0.875rem] font-bold break-words ${
                                 action.undone ? 'line-through' : ''
                               }`}
                             >
@@ -604,7 +610,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                             type="button"
                             disabled={action.undone}
                             onClick={() => void sidekick.undoAction(msg.id, action.id)}
-                            className={`rounded-full border px-3 py-1 font-mono-label text-[11px] font-bold shrink-0 ${
+                            className={`rounded-full border px-3 py-1 font-mono-label text-[0.8125rem] font-medium shrink-0 ${
                               action.undone
                                 ? 'border-[#3F292B]/30 text-[#3F292B]/50 cursor-default'
                                 : 'border-[#FFFDD0] text-[#FFFDD0] hover:bg-[#FFFDD0] hover:text-[#004F49] cursor-pointer'
@@ -621,18 +627,20 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                 {/* Live Streaming Bubble */}
                 {sidekick.sending && (
                   <div className="flex flex-col items-start gap-2 max-w-[92%] sm:max-w-[84%]">
-                    <div className="w-full rounded-2xl rounded-tl-sm border-2 border-[#3F292B] bg-white px-4 py-3.5 shadow-[3px_3px_0_#3F292B]">
+                    <div className="w-full rounded-[18px] rounded-tl-sm border-2 border-[#3F292B] bg-white px-4 py-3.5 shadow-[3px_3px_0_#3F292B]">
                       {sidekick.streamingText ? (
                         <MarkdownContent content={sidekick.streamingText} />
                       ) : (
-                        <p className="font-mono-label text-xs font-bold text-[#3F292B]/70 animate-pulse">
-                          sidekick is thinking… ✨
+                        <p className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]/75 animate-pulse inline-flex items-center gap-1.5">
+                          <span>sidekick is thinking…</span>
+                          <Emoji name="sparkles" size={16} />
                         </p>
                       )}
                     </div>
                     {sidekick.streamingSafety && (
-                      <div className="w-full rounded-2xl border-2 border-[#3F292B] bg-[#FFBDC5] px-4 py-3 text-xs font-bold text-[#670626]">
-                        💛 Tele-MANAS (India 24/7): 14416 / 1800-891-4416 · Kiran: 1800-599-0019
+                      <div className="w-full rounded-[18px] border-2 border-[#3F292B] bg-[#FFBDC5] px-4 py-3 text-[0.875rem] font-bold text-[#670626] inline-flex items-center gap-2 flex-wrap">
+                        <Emoji name="yellow-heart" size={16} />
+                        <span>Tele-MANAS (India 24/7): 14416 / 1800-891-4416 · Kiran: 1800-599-0019</span>
                       </div>
                     )}
                   </div>
@@ -641,8 +649,45 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
             )}
 
             {sidekick.errorMessage && (
-              <div className="rounded-xl border-2 border-[#670626] bg-[#FFBDC5] px-3.5 py-2.5 text-xs font-bold text-[#670626]">
-                ⚠️ {sidekick.errorMessage}
+              <div
+                role="alert"
+                className="max-w-[92%] sm:max-w-[84%] rounded-[18px] border-2 border-[#3F292B] bg-[#FEFFAF] px-4 py-3 shadow-[4px_4px_0_#3F292B] flex flex-wrap items-center justify-between gap-3"
+              >
+                <p className="text-[0.875rem] font-extrabold text-[#3F292B] leading-snug inline-flex items-center gap-2">
+                  <Emoji name="robot" size={18} />
+                  <span>{sidekick.errorMessage.replace(/^🤖\s*/, '')}</span>
+                </p>
+                {sidekick.canRetry && (
+                  <button
+                    type="button"
+                    disabled={sidekick.sending}
+                    onClick={() => void sidekick.retryLastMessage()}
+                    className="neo-pill bg-[#670626] text-[#FFFDD0] px-3.5 py-1.5 inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#3F292B] disabled:opacity-50 shrink-0"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>retry</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {sidekick.voiceNotice && (
+              <div
+                role="status"
+                className="max-w-[92%] sm:max-w-[84%] rounded-[18px] border-2 border-[#3F292B] bg-[#FEFFAF] px-4 py-2.5 shadow-[3px_3px_0_#3F292B] flex items-center justify-between gap-3"
+              >
+                <p className="text-[0.875rem] font-extrabold text-[#3F292B] leading-snug inline-flex items-center gap-2">
+                  <Emoji name="robot" size={18} />
+                  <span>{sidekick.voiceNotice.replace(/^🤖\s*/, '')}</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={sidekick.dismissVoiceNotice}
+                  aria-label="dismiss voice notice"
+                  className="neo-pill bg-white text-[#3F292B] px-3 py-1 cursor-pointer shrink-0"
+                >
+                  ok
+                </button>
               </div>
             )}
 
@@ -650,12 +695,12 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
           </div>
 
           {/* Bottom Composer */}
-          <footer className="border-t-[2.5px] border-[#3F292B] bg-[#FFFDD0] p-3 sm:p-4 space-y-2 shrink-0">
+          <footer className="border-t-2 border-[#3F292B] bg-[#FFFDD0] p-3 sm:p-4 space-y-2 shrink-0">
             {(attachment || attachError || isRecording || transcribing) && (
               <div className="flex flex-wrap items-center gap-2">
                 {attachment && (
-                  <span className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#3F292B] bg-[#78A2D2] text-[#3F292B] px-3 py-1 font-mono-label text-xs font-bold">
-                    <span>{attachment.kind === 'pdf' ? '📄' : '🖼️'}</span>
+                  <span className="inline-flex items-center gap-1.5 rounded-[14px] border-2 border-[#3F292B] bg-[#78A2D2] text-[#3F292B] px-3 py-1 font-mono-label text-[0.8125rem] font-medium">
+                    <Emoji name={attachment.kind === 'pdf' ? 'page' : 'picture'} size={16} />
                     <span className="truncate max-w-[200px]">{attachment.name}</span>
                     <button
                       type="button"
@@ -668,17 +713,19 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                   </span>
                 )}
                 {isRecording && (
-                  <span className="neo-pill bg-[#670626] text-[#FFFDD0] px-3 py-1 animate-pulse">
-                    🎙️ listening… tap mic to stop
+                  <span className="neo-pill bg-[#670626] text-[#FFFDD0] px-3 py-1 animate-pulse inline-flex items-center gap-1.5">
+                    <Emoji name="mic" size={14} />
+                    <span>listening… tap mic to stop</span>
                   </span>
                 )}
                 {transcribing && (
-                  <span className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3 py-1">
-                    ✨ transcribing voice…
+                  <span className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3 py-1 inline-flex items-center gap-1.5">
+                    <Emoji name="sparkles" size={14} />
+                    <span>transcribing voice…</span>
                   </span>
                 )}
                 {attachError && (
-                  <span className="text-xs font-bold text-[#670626]">{attachError}</span>
+                  <span className="text-[0.875rem] font-bold text-[#670626]">{attachError}</span>
                 )}
               </div>
             )}
@@ -697,7 +744,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                 disabled={sidekick.sending}
                 aria-label="attach image or PDF"
                 title="attach question photo or PDF"
-                className="w-11 h-11 rounded-xl border-2 border-[#3F292B] bg-[#FEFFAF] text-[#3F292B] flex items-center justify-center shrink-0 cursor-pointer hover:bg-[#CDBDFF] disabled:opacity-50"
+                className="w-11 h-11 rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF] text-[#3F292B] flex items-center justify-center shrink-0 cursor-pointer hover:bg-[#CDBDFF] disabled:opacity-50"
               >
                 <Paperclip className="w-5 h-5" />
               </button>
@@ -706,9 +753,9 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                 type="text"
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
-                placeholder="ask sidekick anything... ✨"
+                placeholder="ask sidekick anything..."
                 disabled={sidekick.sending}
-                className="flex-1 min-w-0 h-11 rounded-xl border-2 border-[#3F292B] bg-white px-3.5 text-sm font-medium text-[#3F292B] placeholder:text-[#3F292B]/50 focus:outline-none focus:ring-2 focus:ring-[#670626]"
+                className="neo-input flex-1 min-w-0 h-11 px-3.5 text-[0.9375rem] font-medium text-[#3F292B] placeholder:text-[#3F292B]/50"
               />
 
               <button
@@ -717,7 +764,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                 disabled={sidekick.sending || transcribing}
                 aria-label={isRecording ? 'stop voice input' : 'start voice input'}
                 title="voice input"
-                className={`w-11 h-11 rounded-xl border-2 border-[#3F292B] flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                className={`w-11 h-11 rounded-[14px] border-2 border-[#3F292B] flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                   isRecording
                     ? 'bg-[#670626] text-[#FFFDD0]'
                     : 'bg-[#F4A2D0] text-[#3F292B] hover:bg-[#CDBDFF]'
@@ -734,7 +781,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                 type="submit"
                 disabled={sidekick.sending || (!inputText.trim() && !attachment)}
                 aria-label="send message"
-                className="w-11 h-11 rounded-xl border-2 border-[#3F292B] bg-[#670626] text-[#FFFDD0] flex items-center justify-center shrink-0 cursor-pointer hover:bg-[#66023C] disabled:opacity-45"
+                className="w-11 h-11 rounded-[14px] border-2 border-[#3F292B] bg-[#670626] text-[#FFFDD0] flex items-center justify-center shrink-0 cursor-pointer hover:bg-[#66023C] disabled:opacity-45"
               >
                 <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
               </button>
@@ -750,16 +797,19 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
           onClick={() => setMobileHistoryOpen(false)}
         >
           <div
-            className="w-[82%] max-w-xs h-full bg-[#FFFDD0] border-r-[3px] border-[#3F292B] p-4 flex flex-col"
+            className="w-[82%] max-w-xs h-full bg-[#FFFDD0] border-r-2 border-[#3F292B] p-4 flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
-              <p className="font-extrabold text-base text-[#3F292B]">💬 conversations</p>
+              <p className="font-display font-extrabold text-[1.125rem] text-[#3F292B] inline-flex items-center gap-2">
+                <Emoji name="speech" size={20} />
+                <span>conversations</span>
+              </p>
               <button
                 type="button"
                 onClick={() => setMobileHistoryOpen(false)}
                 aria-label="close chat history"
-                className="w-8 h-8 rounded-xl border-2 border-[#3F292B] bg-[#FEFFAF] flex items-center justify-center"
+                className="w-9 h-9 rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF] flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>

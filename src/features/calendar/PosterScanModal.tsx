@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Camera, Sparkles, Upload } from 'lucide-react';
+import { Emoji } from '../../components/Emoji';
 import { useAuth } from '../auth/AuthContext';
+import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
 import type { CalendarEventType } from '../../types';
 import { toLocalDateKey } from './eventUtils';
 import type { EventPrefill } from './EventModal';
@@ -112,7 +114,7 @@ export const PosterScanModal: React.FC<PosterScanModalProps> = ({
         source: 'poster_scan',
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'could not scan poster right now');
+      setError(sanitizeAiErrorMessage(err));
     } finally {
       setScanning(false);
     }
@@ -127,27 +129,30 @@ export const PosterScanModal: React.FC<PosterScanModalProps> = ({
       aria-label="scan event poster"
     >
       <div
-        className="bg-[#FFFDD0] border-t-[3px] sm:border-[3px] border-[#3F292B] rounded-t-[28px] sm:rounded-[28px] shadow-[6px_6px_0_#3F292B] w-full max-w-md max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4"
+        className="bg-[#FFFDD0] border-t-2 sm:border-2 border-[#3F292B] rounded-t-[24px] sm:rounded-[24px] shadow-[6px_6px_0_#3F292B] w-full max-w-md max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xl font-extrabold text-[#3F292B]">📸 scan event poster</h2>
+          <h2 className="font-display text-[1.25rem] md:text-[1.375rem] font-extrabold text-[#3F292B] inline-flex items-center gap-2">
+            <Emoji name="camera" size={22} />
+            <span>scan event poster</span>
+          </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="close poster scan"
-            className="min-h-[44px] min-w-[44px] rounded-xl border-2 border-[#3F292B] bg-white font-bold cursor-pointer"
+            className="min-h-[44px] min-w-[44px] rounded-[14px] border-2 border-[#3F292B] bg-white font-bold cursor-pointer"
           >
             ✕
           </button>
         </div>
 
-        <p className="text-xs font-semibold text-[#3F292B]/80 leading-relaxed">
+        <p className="text-[0.875rem] font-medium text-[#3F292B]/80 leading-relaxed">
           upload a photo or screenshot of a campus flyer, hackathon poster, or exam notice. Gemini
           vision will pull the title, date, time, venue, and registration link for you to confirm.
         </p>
 
-        <label className="block border-[2.5px] border-dashed border-[#3F292B] rounded-2xl bg-white p-5 text-center cursor-pointer hover:bg-[#FEFFAF]/60 transition-colors">
+        <label className="block border-2 border-dashed border-[#3F292B] rounded-[18px] bg-white p-5 text-center cursor-pointer hover:bg-[#FEFFAF]/60 transition-colors">
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp,image/gif"
@@ -159,22 +164,22 @@ export const PosterScanModal: React.FC<PosterScanModalProps> = ({
               <img
                 src={previewUrl}
                 alt="uploaded event poster preview"
-                className="max-h-56 mx-auto rounded-xl border-2 border-[#3F292B] object-contain"
+                className="max-h-56 mx-auto rounded-[14px] border-2 border-[#3F292B] object-contain"
               />
-              <span className="inline-block font-mono-label text-[11px] font-bold text-[#670626] underline">
+              <span className="inline-block font-mono-label text-[0.8125rem] font-medium text-[#670626] underline">
                 tap to choose another photo
               </span>
             </div>
           ) : (
             <div className="space-y-2 py-4">
-              <div className="w-12 h-12 rounded-2xl border-2 border-[#3F292B] bg-[#CDBDFF] mx-auto flex items-center justify-center">
+              <div className="w-12 h-12 rounded-[14px] border-2 border-[#3F292B] bg-[#CDBDFF] mx-auto flex items-center justify-center">
                 <Camera className="w-6 h-6 text-[#3F292B]" />
               </div>
-              <p className="text-sm font-extrabold text-[#3F292B] flex items-center justify-center gap-1.5">
+              <p className="text-[0.9375rem] font-extrabold text-[#3F292B] flex items-center justify-center gap-1.5">
                 <Upload className="w-4 h-4" />
                 <span>choose poster image</span>
               </p>
-              <p className="font-mono-label text-[10px] text-[#3F292B]/65">
+              <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/65">
                 PNG, JPG or WEBP up to 6 MB
               </p>
             </div>
@@ -182,8 +187,12 @@ export const PosterScanModal: React.FC<PosterScanModalProps> = ({
         </label>
 
         {error && (
-          <div className="p-3 rounded-2xl border-2 border-[#3F292B] bg-[#FFBDC5] text-xs font-bold text-[#3F292B]">
-            {error}
+          <div
+            role="alert"
+            className="p-3 rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B] text-[0.875rem] font-extrabold text-[#3F292B] inline-flex items-center gap-2 w-full"
+          >
+            <Emoji name="robot" size={18} />
+            <span>{error.replace(/^🤖\s*/, '')}</span>
           </div>
         )}
 
@@ -191,10 +200,11 @@ export const PosterScanModal: React.FC<PosterScanModalProps> = ({
           type="button"
           disabled={!base64Data || scanning}
           onClick={handleScan}
-          className="neo-btn w-full bg-[#670626] text-[#FFFDD0] py-3 px-4 text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+          className="neo-btn w-full bg-[#670626] text-[#FFFDD0] py-3 px-4 text-[0.9375rem] font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
         >
           <Sparkles className="w-4 h-4" />
-          <span>{scanning ? 'reading poster with Gemini...' : 'extract event details ✨'}</span>
+          <span>{scanning ? 'reading poster with Gemini...' : 'extract event details'}</span>
+          {!scanning && <Emoji name="sparkles" size={18} />}
         </button>
       </div>
     </div>

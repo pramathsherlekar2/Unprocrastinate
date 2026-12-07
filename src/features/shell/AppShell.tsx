@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { LogOut, Plus, RefreshCw, Settings, X } from 'lucide-react';
+import { Emoji } from '../../components/Emoji';
 import { Logo } from '../../components/Logo';
+import { getDeviceTimezone } from '../../lib/date';
 import {
   DESKTOP_NAV_ITEMS,
   THEME_REWARDS,
@@ -9,7 +11,6 @@ import {
   type TaskItem,
 } from '../../types';
 import { useAuth } from '../auth/AuthContext';
-import { getDeviceTimezone } from '../../lib/date';
 import { EventCalendarView } from '../calendar/EventCalendarView';
 import { useEvents } from '../calendar/useEvents';
 import { useExamPlans } from '../examPlanner/useExamPlans';
@@ -39,6 +40,7 @@ import { useStudyLab } from '../studyLab/useStudyLab';
 import { useTimetable } from '../timetable/useTimetable';
 import { MobileTodoView } from '../todos/MobileTodoView';
 import { TaskModal } from '../todos/TaskModal';
+import { TodoComposer } from '../todos/TodoComposer';
 import { TodoSidebarPanel } from '../todos/TodoSidebarPanel';
 import { useTasks, type TaskInput } from '../todos/useTasks';
 import { ComingSoonView } from './ComingSoonView';
@@ -237,7 +239,6 @@ export const AppShell: React.FC = () => {
     });
   };
 
-  // Sync computed daily streak to users/{uid}
   useEffect(() => {
     if (loading || habitsLoading || !profile) return;
     const computed = computeDailyStreak(tasks, logs, userTimezone);
@@ -300,12 +301,12 @@ export const AppShell: React.FC = () => {
         type="button"
         onClick={() => setSettingsOpen(true)}
         aria-label="open settings and connected apps"
-        className="h-11 px-3 rounded-full border-[2.5px] border-[#3F292B] bg-white shadow-[3px_3px_0_#3F292B] inline-flex items-center gap-1.5 font-mono-label text-[11px] font-bold text-[#3F292B] cursor-pointer hover:bg-[#FEFFAF] shrink-0"
+        className="h-11 px-3.5 rounded-full border-2 border-[#3F292B] bg-white shadow-[4px_4px_0_#3F292B] inline-flex items-center gap-2 font-mono-label text-[0.8125rem] font-medium text-[#3F292B] cursor-pointer hover:bg-[#FEFFAF] transition-all duration-150 hover:-translate-y-0.5 shrink-0"
       >
         <Settings className="w-4 h-4" />
         <span className="hidden sm:inline">settings</span>
         {pendingCount > 0 && (
-          <span className="rounded-full bg-[#670626] text-[#FFFDD0] px-1.5 py-0.5 text-[10px] leading-none tabular-nums">
+          <span className="rounded-full bg-[#670626] text-[#FFFDD0] px-2 py-0.5 text-[0.8125rem] leading-none tabular-nums">
             {pendingCount}
           </span>
         )}
@@ -319,7 +320,7 @@ export const AppShell: React.FC = () => {
       onClick={() => setProfileMenuOpen((v) => !v)}
       aria-label="open profile and more menu"
       aria-expanded={profileMenuOpen}
-      className="w-11 h-11 rounded-full border-[2.5px] border-[#3F292B] bg-[#FFBDC5] shadow-[3px_3px_0_#3F292B] overflow-hidden flex items-center justify-center font-extrabold text-sm text-[#3F292B] cursor-pointer shrink-0"
+      className="w-11 h-11 rounded-full border-2 border-[#3F292B] bg-[#FFBDC5] shadow-[4px_4px_0_#3F292B] overflow-hidden flex items-center justify-center font-extrabold text-[0.875rem] text-[#3F292B] cursor-pointer transition-all duration-150 hover:-translate-y-0.5 shrink-0"
     >
       {avatarPhoto ? (
         <img
@@ -336,68 +337,76 @@ export const AppShell: React.FC = () => {
 
   return (
     <div
-      className="min-h-screen text-[#3F292B] transition-colors duration-300"
+      className="min-h-screen bg-cream-dots text-[#3F292B] transition-colors duration-300"
       style={{ backgroundColor: themeBg }}
     >
       {/* ================= DESKTOP SHELL (>=768px) ================= */}
       <div className="hidden md:flex min-h-screen">
-        {/* Pink Sidebar */}
-        <aside className="w-[285px] lg:w-[310px] shrink-0 bg-[#FFBDC5] border-r-[3px] border-[#3F292B] h-screen sticky top-0 flex flex-col p-4">
-          <div className="mb-3 px-1">
-            <Logo size="sm" />
+        {/* Sticky Full-Height Pink Sidebar with Mocha Scroll + Pinned Bottom Add Task */}
+        <aside className="w-[296px] lg:w-[320px] shrink-0 bg-[#FFBDC5] border-r-2 border-[#3F292B] h-screen sticky top-0 flex flex-col">
+          <div className="flex-1 min-h-0 overflow-y-auto sidebar-scroll px-4 pt-4 pb-3 space-y-4">
+            <div className="px-1">
+              <Logo size="sm" />
+            </div>
+
+            {/* Primary Nav */}
+            <nav aria-label="main navigation" className="space-y-1">
+              {DESKTOP_NAV_ITEMS.map((item) => {
+                const active = desktopSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveSection(item.id)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`w-full px-3 py-2 rounded-[14px] text-left flex items-center gap-3 text-[0.9375rem] font-bold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-[#3F292B] text-[#FFFDD0] shadow-[3px_3px_0_#670626]'
+                        : 'text-[#3F292B] hover:bg-[#3F292B]/10'
+                    }`}
+                  >
+                    <Emoji emoji={item.emoji} size={24} />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* Embedded To-do List (scrolls with nav inside sidebar-scroll) */}
+            <TodoSidebarPanel
+              tasks={tasks}
+              loading={loading}
+              hideComposer
+              onAdd={addTask}
+              onToggle={toggleTask}
+              onEdit={openEditTaskModal}
+              onOpenNewModal={openNewTaskModal}
+              onDelete={deleteTask}
+              onSnooze={setSnoozingTask}
+              onReorderPair={reorderPair}
+            />
           </div>
 
-          {/* Primary Nav */}
-          <nav aria-label="main navigation" className="space-y-0.5 mb-2 shrink-0">
-            {DESKTOP_NAV_ITEMS.map((item) => {
-              const active = desktopSection === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveSection(item.id)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`w-full px-3 py-1.5 rounded-xl text-left flex items-center gap-2.5 text-[13.5px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                    active
-                      ? 'bg-[#3F292B] text-[#FFFDD0]'
-                      : 'text-[#3F292B] hover:bg-[#3F292B]/10'
-                  }`}
-                >
-                  <span aria-hidden="true">{item.emoji}</span>
-                  <span className="truncate">{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Embedded To-do List */}
-          <TodoSidebarPanel
-            tasks={tasks}
-            loading={loading}
-            onAdd={addTask}
-            onToggle={toggleTask}
-            onEdit={openEditTaskModal}
-            onOpenNewModal={openNewTaskModal}
-            onDelete={deleteTask}
-            onSnooze={setSnoozingTask}
-            onReorderPair={reorderPair}
-          />
+          {/* Sticky Bottom Add Task Composer */}
+          <div className="shrink-0 px-4 pb-4 pt-2.5 bg-[#FFBDC5] border-t-2 border-dashed border-[#3F292B]/30">
+            <TodoComposer compact onAdd={addTask} />
+          </div>
         </aside>
 
         {/* Desktop Main Area */}
         <div className="flex-1 min-w-0 flex flex-col">
           {/* Compact Top-Right Account Bar */}
-          <div className="px-6 lg:px-10 pt-5 flex items-center justify-end gap-2.5">
+          <div className="px-6 lg:px-10 pt-5 flex items-center justify-end gap-3">
             {workspaceSync.integration?.connected && !workspaceSync.needsReconnect && (
               <button
                 type="button"
                 disabled={workspaceSync.syncing}
                 onClick={() => void workspaceSync.syncNow()}
                 title="sync Google Classroom & Gmail now"
-                className="h-11 px-3 rounded-full border-[2.5px] border-[#3F292B] bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B] inline-flex items-center gap-1.5 font-mono-label text-[11px] font-bold text-[#3F292B] cursor-pointer hover:bg-[#CDBDFF] disabled:opacity-60"
+                className="h-11 px-3.5 rounded-full border-2 border-[#3F292B] bg-[#FEFFAF] shadow-[4px_4px_0_#3F292B] inline-flex items-center gap-2 font-mono-label text-[0.8125rem] font-medium text-[#3F292B] cursor-pointer hover:bg-[#CDBDFF] disabled:opacity-60 transition-all duration-150 hover:-translate-y-0.5"
               >
                 <RefreshCw
-                  className={`w-3.5 h-3.5 ${workspaceSync.syncing ? 'animate-spin' : ''}`}
+                  className={`w-4 h-4 ${workspaceSync.syncing ? 'animate-spin' : ''}`}
                 />
                 <span>{workspaceSync.syncing ? 'syncing...' : 'sync'}</span>
               </button>
@@ -406,20 +415,25 @@ export const AppShell: React.FC = () => {
             {renderAvatarButton()}
           </div>
 
-          <main className="flex-1 px-6 lg:px-10 pb-10 pt-1 max-w-[1200px] w-full">
+          <main className="flex-1 px-6 lg:px-10 pb-12 pt-2 max-w-[1200px] w-full">
             {(workspaceSync.importNotice || workspaceSync.needsReconnect) && (
-              <div className="mb-4 rounded-2xl border-[2.5px] border-[#3F292B] bg-[#CDBDFF] shadow-[4px_4px_0_#3F292B] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-extrabold text-[#3F292B]">
-                  {workspaceSync.needsReconnect
-                    ? '🔄 Classroom & Gmail session expired — reconnect in Settings to keep syncing.'
-                    : workspaceSync.importNotice}
+              <div className="mb-6 rounded-[24px] border-2 border-[#3F292B] bg-[#CDBDFF] shadow-[4px_4px_0_#3F292B] px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                <p className="text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+                  {workspaceSync.needsReconnect ? (
+                    <>
+                      <Emoji name="refresh" size={20} />
+                      <span>Classroom & Gmail session expired — reconnect in Settings to keep syncing.</span>
+                    </>
+                  ) : (
+                    <span>{workspaceSync.importNotice}</span>
+                  )}
                 </p>
                 <div className="flex items-center gap-2">
                   {workspaceSync.needsReconnect ? (
                     <button
                       type="button"
                       onClick={() => setSettingsOpen(true)}
-                      className="neo-pill bg-[#670626] text-[#FFFDD0] px-3 py-1 cursor-pointer"
+                      className="neo-pill bg-[#670626] text-[#FFFDD0] px-3.5 py-1.5 cursor-pointer"
                     >
                       reconnect
                     </button>
@@ -429,7 +443,7 @@ export const AppShell: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setSettingsOpen(true)}
-                          className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 cursor-pointer"
+                          className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-1.5 cursor-pointer"
                         >
                           review {workspaceSync.pendingGmailItems.length} from gmail
                         </button>
@@ -437,7 +451,7 @@ export const AppShell: React.FC = () => {
                       <button
                         type="button"
                         onClick={workspaceSync.dismissImportNotice}
-                        className="neo-pill bg-white text-[#3F292B] px-3 py-1 cursor-pointer"
+                        className="neo-pill bg-white text-[#3F292B] px-3.5 py-1.5 cursor-pointer"
                       >
                         dismiss
                       </button>
@@ -447,9 +461,12 @@ export const AppShell: React.FC = () => {
               </div>
             )}
             {desktopSection !== 'habits' && activeReminders.length > 0 && (
-              <div className="mb-4 rounded-2xl border-[2.5px] border-[#3F292B] bg-[#FEFFAF] shadow-[4px_4px_0_#3F292B] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-extrabold text-[#3F292B]">
-                  🔔 habit reminder: {activeReminders[0].emoji} {activeReminders[0].name}{' '}
+              <div className="mb-6 rounded-[24px] border-2 border-[#3F292B] bg-[#FEFFAF] shadow-[4px_4px_0_#3F292B] px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+                  <Emoji name="bell" size={20} />
+                  <span>habit reminder:</span>
+                  <Emoji emoji={activeReminders[0].emoji} size={20} />
+                  <span>{activeReminders[0].name}</span>
                   <span className="font-mono-label font-normal">
                     ({formatReminderTime(activeReminders[0].reminderTime)})
                   </span>
@@ -460,14 +477,14 @@ export const AppShell: React.FC = () => {
                     onClick={() =>
                       void toggleHabitLog(activeReminders[0].id, zonedNow.dateKey)
                     }
-                    className="neo-pill bg-[#004F49] text-[#FFFDD0] px-3 py-1 cursor-pointer"
+                    className="neo-pill bg-[#004F49] text-[#FFFDD0] px-3.5 py-1.5 cursor-pointer"
                   >
                     ✓ mark done
                   </button>
                   <button
                     type="button"
                     onClick={() => dismissReminder(activeReminders[0].id)}
-                    className="neo-pill bg-white text-[#3F292B] px-3 py-1 cursor-pointer"
+                    className="neo-pill bg-white text-[#3F292B] px-3.5 py-1.5 cursor-pointer"
                   >
                     dismiss
                   </button>
@@ -475,30 +492,35 @@ export const AppShell: React.FC = () => {
               </div>
             )}
             {desktopSection !== 'manifest' && manifest.newlyUnlockedLetters.length > 0 && (
-              <div className="mb-4 rounded-2xl border-[2.5px] border-[#3F292B] bg-[#FFBDC5] shadow-[4px_4px_0_#3F292B] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-[#3F292B]">
-                  💌 your future-self letter &ldquo;{manifest.newlyUnlockedLetters[0].title}&rdquo; just unlocked!
+              <div className="mb-6 rounded-[24px] border-2 border-[#3F292B] bg-[#FFBDC5] shadow-[4px_4px_0_#3F292B] px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                <span className="text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+                  <Emoji name="love-letter" size={20} />
+                  <span>
+                    your future-self letter &ldquo;{manifest.newlyUnlockedLetters[0].title}&rdquo; just unlocked!
+                  </span>
                 </span>
                 <button
                   type="button"
                   onClick={() => setActiveSection('manifest')}
-                  className="neo-pill bg-[#3F292B] text-[#FFFDD0] px-3 py-1 cursor-pointer"
+                  className="neo-pill bg-[#3F292B] text-[#FFFDD0] px-3.5 py-1.5 cursor-pointer"
                 >
                   open letter →
                 </button>
               </div>
             )}
             {hypeWall.activeHypeBanner && (
-              <div className="mb-4 rounded-2xl border-[2.5px] border-[#3F292B] bg-[#670626] text-[#FFFDD0] shadow-[4px_4px_0_#3F292B] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-extrabold">
-                  💬 hype boost: &ldquo;{hypeWall.activeHypeBanner.text}&rdquo;
+              <div className="mb-6 rounded-[24px] border-2 border-[#3F292B] bg-[#670626] text-[#FFFDD0] shadow-[4px_4px_0_#3F292B] px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                <span className="text-[0.875rem] font-bold inline-flex items-center gap-2">
+                  <Emoji name="speech" size={20} />
+                  <span>hype boost: &ldquo;{hypeWall.activeHypeBanner.text}&rdquo;</span>
                 </span>
                 <button
                   type="button"
                   onClick={hypeWall.dismissHypeBanner}
-                  className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 cursor-pointer"
+                  className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-1.5 cursor-pointer inline-flex items-center gap-1"
                 >
-                  got it ✨
+                  <span>got it</span>
+                  <Emoji name="sparkles" size={16} />
                 </button>
               </div>
             )}
@@ -623,21 +645,26 @@ export const AppShell: React.FC = () => {
           </div>
         </header>
 
-        {/* Mobile Main View */}
-        <main className="flex-1 px-4 pt-2">
+        {/* Mobile Main View (extra bottom padding clears fixed bottom tab bar & FAB) */}
+        <main className="flex-1 px-4 pt-2 pb-28">
           {(workspaceSync.importNotice || workspaceSync.needsReconnect) && (
-            <div className="mb-3 rounded-2xl border-2 border-[#3F292B] bg-[#CDBDFF] shadow-[3px_3px_0_#3F292B] p-3 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-[#3F292B]">
-                {workspaceSync.needsReconnect
-                  ? '🔄 Classroom & Gmail reconnect needed'
-                  : workspaceSync.importNotice}
+            <div className="mb-4 rounded-[20px] border-2 border-[#3F292B] bg-[#CDBDFF] shadow-[4px_4px_0_#3F292B] p-3.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-1.5">
+                {workspaceSync.needsReconnect ? (
+                  <>
+                    <Emoji name="refresh" size={18} />
+                    <span>Classroom & Gmail reconnect needed</span>
+                  </>
+                ) : (
+                  <span>{workspaceSync.importNotice}</span>
+                )}
               </span>
               <div className="flex items-center gap-1.5">
                 {workspaceSync.needsReconnect ? (
                   <button
                     type="button"
                     onClick={() => setSettingsOpen(true)}
-                    className="neo-pill bg-[#670626] text-[#FFFDD0] px-2.5 py-1 cursor-pointer"
+                    className="neo-pill bg-[#670626] text-[#FFFDD0] px-3 py-1 cursor-pointer"
                   >
                     reconnect
                   </button>
@@ -645,7 +672,7 @@ export const AppShell: React.FC = () => {
                   <button
                     type="button"
                     onClick={workspaceSync.dismissImportNotice}
-                    className="neo-pill bg-white text-[#3F292B] px-2.5 py-1 cursor-pointer"
+                    className="neo-pill bg-white text-[#3F292B] px-3 py-1 cursor-pointer"
                   >
                     ok
                   </button>
@@ -654,9 +681,11 @@ export const AppShell: React.FC = () => {
             </div>
           )}
           {activeSection !== 'habits' && activeReminders.length > 0 && (
-            <div className="mb-3 rounded-2xl border-2 border-[#3F292B] bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B] p-3 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-[#3F292B]">
-                🔔 {activeReminders[0].emoji} {activeReminders[0].name}
+            <div className="mb-4 rounded-[20px] border-2 border-[#3F292B] bg-[#FEFFAF] shadow-[4px_4px_0_#3F292B] p-3.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-1.5">
+                <Emoji name="bell" size={18} />
+                <Emoji emoji={activeReminders[0].emoji} size={18} />
+                <span>{activeReminders[0].name}</span>
               </span>
               <div className="flex items-center gap-1.5">
                 <button
@@ -664,14 +693,14 @@ export const AppShell: React.FC = () => {
                   onClick={() =>
                     void toggleHabitLog(activeReminders[0].id, zonedNow.dateKey)
                   }
-                  className="neo-pill bg-[#004F49] text-[#FFFDD0] px-2.5 py-1 cursor-pointer"
+                  className="neo-pill bg-[#004F49] text-[#FFFDD0] px-3 py-1 cursor-pointer"
                 >
                   ✓ done
                 </button>
                 <button
                   type="button"
                   onClick={() => dismissReminder(activeReminders[0].id)}
-                  className="neo-pill bg-white text-[#3F292B] px-2.5 py-1 cursor-pointer"
+                  className="neo-pill bg-white text-[#3F292B] px-3 py-1 cursor-pointer"
                 >
                   dismiss
                 </button>
@@ -680,30 +709,33 @@ export const AppShell: React.FC = () => {
           )}
 
           {activeSection !== 'manifest' && manifest.newlyUnlockedLetters.length > 0 && (
-            <div className="mb-3 rounded-2xl border-2 border-[#3F292B] bg-[#FFBDC5] shadow-[3px_3px_0_#3F292B] p-3 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-[#3F292B]">
-                💌 future letter &ldquo;{manifest.newlyUnlockedLetters[0].title}&rdquo; unlocked!
+            <div className="mb-4 rounded-[20px] border-2 border-[#3F292B] bg-[#FFBDC5] shadow-[4px_4px_0_#3F292B] p-3.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-1.5">
+                <Emoji name="love-letter" size={18} />
+                <span>future letter &ldquo;{manifest.newlyUnlockedLetters[0].title}&rdquo; unlocked!</span>
               </span>
               <button
                 type="button"
                 onClick={() => setActiveSection('manifest')}
-                className="neo-pill bg-[#3F292B] text-[#FFFDD0] px-2.5 py-1 cursor-pointer"
+                className="neo-pill bg-[#3F292B] text-[#FFFDD0] px-3 py-1 cursor-pointer"
               >
                 open →
               </button>
             </div>
           )}
           {hypeWall.activeHypeBanner && (
-            <div className="mb-3 rounded-2xl border-2 border-[#3F292B] bg-[#670626] text-[#FFFDD0] shadow-[3px_3px_0_#3F292B] p-3 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-extrabold">
-                💬 &ldquo;{hypeWall.activeHypeBanner.text}&rdquo;
+            <div className="mb-4 rounded-[20px] border-2 border-[#3F292B] bg-[#670626] text-[#FFFDD0] shadow-[4px_4px_0_#3F292B] p-3.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[0.875rem] font-bold inline-flex items-center gap-1.5">
+                <Emoji name="speech" size={18} />
+                <span>&ldquo;{hypeWall.activeHypeBanner.text}&rdquo;</span>
               </span>
               <button
                 type="button"
                 onClick={hypeWall.dismissHypeBanner}
-                className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-2.5 py-1 cursor-pointer"
+                className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 cursor-pointer inline-flex items-center gap-1"
               >
-                ok ✨
+                <span>ok</span>
+                <Emoji name="sparkles" size={14} />
               </button>
             </div>
           )}
@@ -856,7 +888,7 @@ export const AppShell: React.FC = () => {
             type="button"
             onClick={() => openNewTaskModal('q1')}
             aria-label="add a new task"
-            className="fixed right-4 bottom-[92px] z-30 w-14 h-14 rounded-2xl border-[2.5px] border-[#3F292B] bg-[#F4A2D0] text-[#3F292B] shadow-[4px_4px_0_#3F292B] flex items-center justify-center cursor-pointer active:translate-y-0.5"
+            className="fixed right-4 bottom-[96px] z-30 w-14 h-14 rounded-[18px] border-2 border-[#3F292B] bg-[#F4A2D0] text-[#3F292B] shadow-[4px_4px_0_#3F292B] flex items-center justify-center cursor-pointer active:translate-y-0.5 transition-transform"
           >
             <Plus className="w-7 h-7" strokeWidth={2.75} />
           </button>
@@ -876,16 +908,14 @@ export const AppShell: React.FC = () => {
                   type="button"
                   onClick={() => setActiveSection(tab.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`min-h-[52px] rounded-[18px] flex flex-col items-center justify-center gap-0.5 px-1 transition-colors cursor-pointer ${
+                  className={`min-h-[54px] rounded-[18px] flex flex-col items-center justify-center gap-1 px-1 transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#CDBDFF] text-[#3F292B]'
                       : 'text-[#FFFDD0] hover:bg-white/10'
                   }`}
                 >
-                  <span className="text-lg leading-none" aria-hidden="true">
-                    {tab.emoji}
-                  </span>
-                  <span className="font-mono-label text-[10px] font-bold leading-none">
+                  <Emoji emoji={tab.emoji} size={24} />
+                  <span className="font-mono-label text-[0.8125rem] font-medium leading-none">
                     {tab.label}
                   </span>
                 </button>
@@ -909,29 +939,29 @@ export const AppShell: React.FC = () => {
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-base font-extrabold text-[#3F292B] truncate">
+                <p className="text-[1rem] font-extrabold text-[#3F292B] truncate">
                   {profile?.name || user?.displayName || firstName}
                 </p>
-                <p className="font-mono-label text-[11px] text-[#3F292B]/70 truncate">
+                <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/75 truncate">
                   {profile?.email || user?.email}
                 </p>
-                <p className="font-mono-label text-[10px] text-[#3F292B]/60 mt-0.5">
-                  🌍 {profile?.timezone || 'local timezone'}
+                <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 mt-1 inline-flex items-center gap-1.5">
+                  <Emoji name="globe" size={16} />
+                  <span>{profile?.timezone || 'local timezone'}</span>
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setProfileMenuOpen(false)}
                 aria-label="close menu"
-                className="w-9 h-9 rounded-xl border-2 border-[#3F292B] bg-[#FEFFAF] flex items-center justify-center cursor-pointer shrink-0"
+                className="w-10 h-10 rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF] flex items-center justify-center cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Extra sections ("more" menu for mobile, also handy on desktop) */}
-            <div className="border-t-2 border-dashed border-[#3F292B]/25 pt-3 space-y-1.5">
-              <p className="font-mono-label text-[10px] font-bold text-[#3F292B]/65">
+            <div className="border-t-2 border-dashed border-[#3F292B]/25 pt-3 space-y-2">
+              <p className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/70">
                 more spaces
               </p>
               {MORE_MENU_ITEMS.map((item) => {
@@ -944,13 +974,13 @@ export const AppShell: React.FC = () => {
                       setActiveSection(item.id);
                       setProfileMenuOpen(false);
                     }}
-                    className={`w-full min-h-[44px] px-3 rounded-xl border-2 border-[#3F292B] flex items-center gap-2.5 text-sm font-bold cursor-pointer ${
+                    className={`w-full min-h-[44px] px-3 rounded-[14px] border-2 border-[#3F292B] flex items-center gap-2.5 text-[0.875rem] font-bold cursor-pointer transition-colors ${
                       active
                         ? 'bg-[#CDBDFF] text-[#3F292B]'
                         : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
                     }`}
                   >
-                    <span>{item.emoji}</span>
+                    <Emoji emoji={item.emoji} size={22} />
                     <span>{item.label}</span>
                   </button>
                 );
@@ -963,9 +993,10 @@ export const AppShell: React.FC = () => {
                 setProfileMenuOpen(false);
                 setSettingsOpen(true);
               }}
-              className="neo-btn w-full bg-[#FEFFAF] text-[#3F292B] px-4 py-2.5 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="neo-btn w-full bg-[#FEFFAF] text-[#3F292B] px-4 py-2.5 font-bold text-[0.875rem] flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>⚙️ settings · Classroom &amp; Gmail</span>
+              <Emoji name="gear" size={18} />
+              <span>settings · Classroom &amp; Gmail</span>
             </button>
 
             <button
@@ -974,9 +1005,10 @@ export const AppShell: React.FC = () => {
                 setProfileMenuOpen(false);
                 setRewardsOpen(true);
               }}
-              className="neo-btn w-full bg-[#CDBDFF] text-[#3F292B] px-4 py-2.5 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="neo-btn w-full bg-[#CDBDFF] text-[#3F292B] px-4 py-2.5 font-bold text-[0.875rem] flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>🎁 themes & rewards (lvl {profile?.level ?? 0})</span>
+              <Emoji name="gift" size={18} />
+              <span>themes &amp; rewards (lvl {profile?.level ?? 0})</span>
             </button>
 
             <button
@@ -985,7 +1017,7 @@ export const AppShell: React.FC = () => {
                 setProfileMenuOpen(false);
                 void signOutUser();
               }}
-              className="neo-btn w-full bg-[#FFBDC5] text-[#3F292B] px-4 py-2.5 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="neo-btn w-full bg-[#FFBDC5] text-[#3F292B] px-4 py-2.5 font-bold text-[0.875rem] flex items-center justify-center gap-2 cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
               <span>sign out</span>

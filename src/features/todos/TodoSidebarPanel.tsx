@@ -1,4 +1,7 @@
 import React, { useMemo, useState } from 'react';
+import { Emoji } from '../../components/Emoji';
+import { EmptyState } from '../../components/EmptyState';
+import { SkeletonCard } from '../../components/Skeleton';
 import type { Quadrant, TaskItem } from '../../types';
 import { TaskCard } from './TaskCard';
 import { TodoComposer } from './TodoComposer';
@@ -8,6 +11,7 @@ import type { TaskInput } from './useTasks';
 interface TodoSidebarPanelProps {
   tasks: TaskItem[];
   loading: boolean;
+  hideComposer?: boolean;
   onAdd: (input: TaskInput) => Promise<unknown>;
   onToggle: (task: TaskItem) => Promise<void>;
   onEdit: (task: TaskItem) => void;
@@ -20,6 +24,7 @@ interface TodoSidebarPanelProps {
 export const TodoSidebarPanel: React.FC<TodoSidebarPanelProps> = ({
   tasks,
   loading,
+  hideComposer = false,
   onAdd,
   onToggle,
   onEdit,
@@ -38,22 +43,25 @@ export const TodoSidebarPanel: React.FC<TodoSidebarPanelProps> = ({
   );
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col pt-3 border-t-2 border-[#3F292B]/20">
+    <div className="flex flex-col pt-4 border-t-2 border-[#3F292B]/20">
       {/* Header */}
-      <div className="flex items-center justify-between mb-2.5 px-0.5">
+      <div className="flex items-center justify-between mb-3 px-0.5">
         <div className="flex items-center gap-2">
-          <h2 className="text-base font-extrabold text-[#3F292B]">📝 to-do</h2>
+          <h2 className="font-display text-[1.125rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+            <Emoji name="memo" size={20} />
+            <span>to-do</span>
+          </h2>
           <button
             type="button"
             onClick={() => onOpenNewModal(filter === 'all' ? 'q1' : filter)}
             title="add detailed task"
             aria-label="add detailed task"
-            className="w-6 h-6 rounded-full border-2 border-[#3F292B] bg-[#FEFFAF] text-[#3F292B] text-xs font-extrabold flex items-center justify-center cursor-pointer hover:bg-[#CDBDFF]"
+            className="w-7 h-7 rounded-full border-2 border-[#3F292B] bg-[#FEFFAF] text-[#3F292B] text-[0.875rem] font-extrabold flex items-center justify-center cursor-pointer hover:bg-[#CDBDFF] transition-colors"
           >
             +
           </button>
         </div>
-        <span className="font-mono-label text-[11px] font-bold text-[#3F292B]/80 tabular-nums">
+        <span className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/85 tabular-nums">
           {doneCount}/{tasks.length} done
         </span>
       </div>
@@ -63,28 +71,27 @@ export const TodoSidebarPanel: React.FC<TodoSidebarPanelProps> = ({
         <TodoFilterChips value={filter} onChange={setFilter} />
       </div>
 
-      {/* Task List */}
-      <div className="flex-1 min-h-[160px] overflow-y-auto space-y-2 pr-1 pb-2">
+      {/* Task List (scrolls seamlessly with parent sidebar-scroll) */}
+      <div className="space-y-2.5 pb-2">
         {loading ? (
-          <div className="space-y-2">
-            <div className="h-14 rounded-2xl border-2 border-[#3F292B]/30 bg-white/60 animate-pulse" />
-            <div className="h-14 rounded-2xl border-2 border-[#3F292B]/30 bg-white/60 animate-pulse" />
+          <div className="space-y-2.5">
+            <SkeletonCard heightClass="h-16" />
+            <SkeletonCard heightClass="h-16" />
           </div>
         ) : visibleTasks.length === 0 ? (
-          <div className="bg-white/90 border-2 border-[#3F292B] rounded-2xl p-4 text-center space-y-2.5">
-            <p className="text-xs font-bold text-[#3F292B]">
-              {tasks.length === 0
-                ? 'no tasks yet ✨ add your first one'
-                : 'no tasks in this quadrant yet ✨'}
-            </p>
-            <button
-              type="button"
-              onClick={() => onOpenNewModal(filter === 'all' ? 'q1' : filter)}
-              className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3 py-1.5 cursor-pointer hover:bg-[#FEFFAF]"
-            >
-              + add a task
-            </button>
-          </div>
+          <EmptyState
+            compact
+            emoji="sparkles"
+            emojiSize={48}
+            title={
+              tasks.length === 0
+                ? 'no tasks yet. add your first one'
+                : 'nothing in this quadrant yet'
+            }
+            ctaLabel="+ add a task"
+            onCta={() => onOpenNewModal(filter === 'all' ? 'q1' : filter)}
+            className="bg-white/90"
+          />
         ) : (
           visibleTasks.map((task, idx) => (
             <TaskCard
@@ -117,10 +124,12 @@ export const TodoSidebarPanel: React.FC<TodoSidebarPanelProps> = ({
         )}
       </div>
 
-      {/* Inline Add Composer */}
-      <div className="pt-1 shrink-0">
-        <TodoComposer compact onAdd={onAdd} />
-      </div>
+      {/* Inline Add Composer (optional when parent pins it at bottom of sidebar) */}
+      {!hideComposer && (
+        <div className="pt-2 shrink-0 border-t-2 border-dashed border-[#3F292B]/25">
+          <TodoComposer compact onAdd={onAdd} />
+        </div>
+      )}
     </div>
   );
 };

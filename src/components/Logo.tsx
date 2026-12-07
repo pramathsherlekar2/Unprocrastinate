@@ -50,10 +50,10 @@ export const Logo: React.FC<LogoProps> = ({
       <LogoIcon className={iconSizes[size]} />
       {showWordmark && (
         <span
-          className={`font-display font-extrabold tracking-[-0.04em] lowercase whitespace-nowrap ${textSizes[size]}`}
+          className={`font-display font-extrabold tracking-[-0.02em] whitespace-nowrap ${textSizes[size]}`}
           style={{ color: wordmarkColor }}
         >
-          unprocrastinate
+          Unprocrastinate
         </span>
       )}
     </div>

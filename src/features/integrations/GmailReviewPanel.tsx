@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { CalendarPlus, CheckSquare, ExternalLink, RefreshCw, X } from 'lucide-react';
+import { Emoji } from '../../components/Emoji';
+import { EmptyState } from '../../components/EmptyState';
+import { SkeletonCard } from '../../components/Skeleton';
 import type { GmailInboxItem, GmailItemType } from '../../types';
 
 interface GmailReviewPanelProps {
@@ -68,10 +71,13 @@ export const GmailReviewPanel: React.FC<GmailReviewPanelProps> = ({
   };
 
   return (
-    <section aria-label="new from gmail review list" className="neo-card p-5 sm:p-6 space-y-3.5">
+    <section aria-label="new from gmail review list" className="neo-card p-5 sm:p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="text-xl font-extrabold text-[#3F292B]">📥 new from gmail</h2>
+          <h2 className="font-display text-[1.25rem] md:text-[1.375rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+            <Emoji name="inbox" size={24} />
+            <span>new from gmail</span>
+          </h2>
           {items.length > 0 && (
             <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-2.5 py-0.5 tabular-nums">
               {items.length}
@@ -85,16 +91,16 @@ export const GmailReviewPanel: React.FC<GmailReviewPanelProps> = ({
               type="button"
               disabled={syncing}
               onClick={() => void onSyncNow()}
-              className="neo-pill bg-white text-[#3F292B] px-3 py-1.5 inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#FEFFAF] disabled:opacity-60"
+              className="neo-pill bg-white text-[#3F292B] px-3.5 py-1.5 inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#FEFFAF] disabled:opacity-60"
             >
-              <RefreshCw className={`w-3 h-3 ${syncing ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
               <span>{syncing ? 'syncing...' : 'sync now'}</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={onOpenSettings}
-              className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3 py-1.5 cursor-pointer hover:bg-[#F4A2D0]"
+              className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3.5 py-1.5 cursor-pointer hover:bg-[#F4A2D0]"
             >
               {needsReconnect ? 'reconnect' : 'connect'}
             </button>
@@ -103,34 +109,24 @@ export const GmailReviewPanel: React.FC<GmailReviewPanelProps> = ({
       </div>
 
       {loading ? (
-        <div className="h-24 rounded-2xl border-2 border-[#3F292B]/25 bg-[#FFFDD0]/60 animate-pulse" />
+        <SkeletonCard heightClass="h-24" className="bg-[#FFFDD0]/60" />
       ) : !connected && items.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-[#3F292B]/45 bg-[#FFFDD0] p-4 text-center space-y-2.5">
-          <div className="text-2xl">📬</div>
-          <p className="text-xs font-extrabold text-[#3F292B]">
-            gmail &amp; classroom not connected yet ✨
-          </p>
-          <p className="text-[11px] text-[#3F292B]/75 leading-relaxed">
-            connect read-only access in Settings to pull Classroom assignments and spot Unstop
-            quizzes, deadlines, and exam notices from Gmail.
-          </p>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-1.5 cursor-pointer hover:bg-[#CDBDFF]"
-          >
-            connect in settings →
-          </button>
-        </div>
+        <EmptyState
+          emoji="mailbox"
+          emojiSize={56}
+          title="gmail & classroom not connected yet"
+          description="connect read-only access in Settings to pull Classroom assignments and spot Unstop quizzes, deadlines, and exam notices from Gmail."
+          ctaLabel="connect in settings →"
+          onCta={onOpenSettings}
+        />
       ) : items.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-[#3F292B]/40 bg-[#FFFDD0] p-4 text-center space-y-1.5">
-          <p className="text-xs font-extrabold text-[#3F292B]">
-            inbox zero ✨ nothing waiting for review
-          </p>
-          <p className="font-mono-label text-[10px] text-[#3F292B]/70">
-            new deadlines, Unstop quizzes &amp; invites appear here when detected.
-          </p>
-        </div>
+        <EmptyState
+          compact
+          emoji="sparkles"
+          emojiSize={48}
+          title="inbox zero. nothing waiting for review"
+          description="new deadlines, Unstop quizzes & invites appear here when detected."
+        />
       ) : (
         <ul className="space-y-3">
           {items.map((item) => {
@@ -140,14 +136,14 @@ export const GmailReviewPanel: React.FC<GmailReviewPanelProps> = ({
             return (
               <li
                 key={item.id}
-                className="rounded-2xl border-[2.5px] border-[#3F292B] bg-white p-3.5 space-y-2.5 shadow-[3px_3px_0_#3F292B]"
+                className="rounded-[20px] border-2 border-[#3F292B] bg-white p-4 space-y-2.5 shadow-[4px_4px_0_#3F292B]"
               >
                 <div className="flex items-start justify-between gap-2">
                   <span
-                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono-label text-[10px] font-bold border border-[#3F292B]"
+                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 font-mono-label text-[0.8125rem] font-medium border border-[#3F292B]"
                     style={{ backgroundColor: meta.bgHex, color: meta.textHex }}
                   >
-                    <span>{meta.emoji}</span>
+                    <Emoji emoji={meta.emoji} size={15} />
                     <span>{meta.label}</span>
                   </span>
 
@@ -157,38 +153,41 @@ export const GmailReviewPanel: React.FC<GmailReviewPanelProps> = ({
                     onClick={() => void handleAction(item.id, () => onDismiss(item))}
                     aria-label={`dismiss "${item.title}"`}
                     title="dismiss"
-                    className="w-7 h-7 rounded-lg border border-[#3F292B]/40 bg-[#FFFDD0] hover:bg-[#FFBDC5] flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50"
+                    className="w-8 h-8 rounded-lg border border-[#3F292B]/40 bg-[#FFFDD0] hover:bg-[#FFBDC5] flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-4 h-4" />
                   </button>
                 </div>
 
                 <div>
-                  <p className="text-sm font-extrabold text-[#3F292B] leading-snug break-words">
+                  <p className="text-[1rem] font-bold text-[#3F292B] leading-snug break-words">
                     {item.title}
                   </p>
                   {item.subject && (
-                    <p className="font-mono-label text-[10px] text-[#3F292B]/65 truncate mt-0.5">
-                      📧 {item.subject}
+                    <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 truncate mt-1 inline-flex items-center gap-1.5 max-w-full">
+                      <Emoji name="email" size={14} />
+                      <span className="truncate">{item.subject}</span>
                     </p>
                   )}
                 </div>
 
-                <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono-label text-[10px] font-bold">
+                <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono-label text-[0.8125rem] font-medium">
                   {item.regDeadline && (
-                    <span className="text-[#670626]">
-                      ⏳ reg closes: {formatShortTimestamp(item.regDeadline.toDate())}
+                    <span className="text-[#670626] inline-flex items-center gap-1">
+                      <Emoji name="hourglass" size={14} />
+                      <span>reg closes: {formatShortTimestamp(item.regDeadline.toDate())}</span>
                     </span>
                   )}
                   {item.eventDate && (
-                    <span className="text-[#004F49]">
-                      📅 date: {formatShortTimestamp(item.eventDate.toDate())}
+                    <span className="text-[#004F49] inline-flex items-center gap-1">
+                      <Emoji name="calendar" size={14} />
+                      <span>date: {formatShortTimestamp(item.eventDate.toDate())}</span>
                     </span>
                   )}
                 </div>
 
                 {item.notes && (
-                  <p className="text-xs font-semibold text-[#3F292B]/80 leading-snug">
+                  <p className="text-[0.875rem] font-medium text-[#3F292B]/80 leading-snug">
                     {item.notes}
                   </p>
                 )}
@@ -198,10 +197,10 @@ export const GmailReviewPanel: React.FC<GmailReviewPanelProps> = ({
                     href={item.link!}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-mono-label text-[10px] font-bold text-[#004F49] underline break-all"
+                    className="inline-flex items-center gap-1 font-mono-label text-[0.8125rem] font-medium text-[#004F49] underline break-all"
                   >
                     <span>open link</span>
-                    <ExternalLink className="w-3 h-3 shrink-0" />
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                   </a>
                 )}
 
@@ -210,13 +209,13 @@ export const GmailReviewPanel: React.FC<GmailReviewPanelProps> = ({
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleAction(item.id, () => onAcceptAsTask(item))}
-                    className={`min-h-[38px] px-3 py-1.5 rounded-xl border-2 border-[#3F292B] font-mono-label text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                    className={`min-h-[40px] px-3.5 py-1.5 rounded-[14px] border-2 border-[#3F292B] font-mono-label text-[0.8125rem] font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
                       item.suggestedTarget === 'task'
                         ? 'bg-[#670626] text-[#FFFDD0]'
                         : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
                     }`}
                   >
-                    <CheckSquare className="w-3.5 h-3.5" />
+                    <CheckSquare className="w-4 h-4" />
                     <span>+ add as task</span>
                   </button>
 
@@ -224,13 +223,13 @@ export const GmailReviewPanel: React.FC<GmailReviewPanelProps> = ({
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleAction(item.id, () => onAcceptAsEvent(item))}
-                    className={`min-h-[38px] px-3 py-1.5 rounded-xl border-2 border-[#3F292B] font-mono-label text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                    className={`min-h-[40px] px-3.5 py-1.5 rounded-[14px] border-2 border-[#3F292B] font-mono-label text-[0.8125rem] font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
                       item.suggestedTarget === 'event'
                         ? 'bg-[#004F49] text-[#FFFDD0]'
                         : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
                     }`}
                   >
-                    <CalendarPlus className="w-3.5 h-3.5" />
+                    <CalendarPlus className="w-4 h-4" />
                     <span>+ add as event</span>
                   </button>
 
@@ -238,7 +237,7 @@ export const GmailReviewPanel: React.FC<GmailReviewPanelProps> = ({
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleAction(item.id, () => onDismiss(item))}
-                    className="min-h-[38px] px-2.5 py-1.5 rounded-xl border-2 border-[#3F292B]/50 bg-[#FFFDD0] text-[#3F292B] font-mono-label text-[11px] font-bold cursor-pointer hover:bg-[#FFBDC5] disabled:opacity-50"
+                    className="min-h-[40px] px-3 py-1.5 rounded-[14px] border-2 border-[#3F292B]/50 bg-[#FFFDD0] text-[#3F292B] font-mono-label text-[0.8125rem] font-medium cursor-pointer hover:bg-[#FFBDC5] disabled:opacity-50"
                   >
                     dismiss
                   </button>

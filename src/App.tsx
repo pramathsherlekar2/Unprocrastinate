@@ -14,9 +14,9 @@ function RootRouter() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#FFFDD0] flex flex-col items-center justify-center gap-3 p-6">
+      <div className="min-h-screen bg-[#FFFDD0] bg-cream-dots flex flex-col items-center justify-center gap-3 p-6">
         <LogoIcon className="w-14 h-14 animate-bounce" />
-        <p className="font-mono-label text-xs font-bold text-[#3F292B]">
+        <p className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]">
           loading your workspace...
         </p>
       </div>

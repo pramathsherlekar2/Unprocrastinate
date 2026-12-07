@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Award, ExternalLink, Upload } from 'lucide-react';
+import { Emoji } from '../../components/Emoji';
 import type { CalendarEvent, EventOutcome } from '../../types';
 
 interface EventOutcomeModalProps {
@@ -70,13 +71,16 @@ export const EventOutcomeModal: React.FC<EventOutcomeModalProps> = ({
       aria-label="log event outcome"
     >
       <div
-        className="bg-[#FFFDD0] border-t-[3px] sm:border-[3px] border-[#3F292B] rounded-t-[28px] sm:rounded-[28px] shadow-[6px_6px_0_#3F292B] w-full max-w-md max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4"
+        className="bg-[#FFFDD0] border-t-2 sm:border-2 border-[#3F292B] rounded-t-[24px] sm:rounded-[24px] shadow-[6px_6px_0_#3F292B] w-full max-w-md max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-xl font-extrabold text-[#3F292B]">🏆 log outcome</h2>
-            <p className="font-mono-label text-[11px] text-[#3F292B]/70 mt-0.5 truncate max-w-[260px]">
+            <h2 className="font-display text-[1.25rem] md:text-[1.375rem] font-extrabold text-[#3F292B] inline-flex items-center gap-2">
+              <Emoji name="trophy" size={22} />
+              <span>log outcome</span>
+            </h2>
+            <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/75 mt-0.5 truncate max-w-[260px]">
               {event.title}
             </p>
           </div>
@@ -84,14 +88,14 @@ export const EventOutcomeModal: React.FC<EventOutcomeModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="close outcome modal"
-            className="min-h-[44px] min-w-[44px] rounded-xl border-2 border-[#3F292B] bg-white font-bold cursor-pointer"
+            className="min-h-[44px] min-w-[44px] rounded-[14px] border-2 border-[#3F292B] bg-white font-bold cursor-pointer"
           >
             ✕
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2.5">
             {OUTCOMES.map((item) => {
               const active = outcome === item.id;
               return (
@@ -99,13 +103,13 @@ export const EventOutcomeModal: React.FC<EventOutcomeModalProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => setOutcome(item.id)}
-                  className={`min-h-[68px] p-2 rounded-2xl border-2 border-[#3F292B] flex flex-col items-center justify-center gap-1 cursor-pointer transition-transform ${
+                  className={`min-h-[76px] p-2.5 rounded-[18px] border-2 border-[#3F292B] flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-transform ${
                     active ? 'shadow-[3px_3px_0_#3F292B] -translate-y-0.5' : 'bg-white'
                   }`}
                   style={active ? { backgroundColor: item.bgHex } : undefined}
                 >
-                  <span className="text-xl">{item.emoji}</span>
-                  <span className="font-mono-label text-[10px] font-bold text-[#3F292B]">
+                  <Emoji emoji={item.emoji} size={24} />
+                  <span className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B] text-center leading-tight">
                     {item.label}
                   </span>
                 </button>
@@ -114,7 +118,7 @@ export const EventOutcomeModal: React.FC<EventOutcomeModalProps> = ({
           </div>
 
           <div>
-            <label htmlFor="outcome-notes" className="block font-mono-label text-xs font-bold mb-1">
+            <label htmlFor="outcome-notes" className="block font-mono-label text-[0.875rem] font-medium mb-1">
               highlights / placement / reflection (optional)
             </label>
             <textarea
@@ -124,13 +128,13 @@ export const EventOutcomeModal: React.FC<EventOutcomeModalProps> = ({
               onChange={(e) => setNotes(e.target.value)}
               placeholder="e.g. top 5 finalist! built AI study buddy with team."
               maxLength={500}
-              className="w-full p-3 rounded-2xl border-2 border-[#3F292B] bg-white text-xs sm:text-sm font-semibold"
+              className="neo-input w-full p-3.5 text-[0.875rem] font-semibold"
             />
           </div>
 
-          <div className="bg-white border-2 border-[#3F292B] rounded-2xl p-3.5 space-y-2.5">
+          <div className="bg-white border-2 border-[#3F292B] rounded-[18px] p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-mono-label text-xs font-bold text-[#3F292B] inline-flex items-center gap-1.5">
+              <span className="font-mono-label text-[0.875rem] font-medium text-[#3F292B] inline-flex items-center gap-1.5">
                 <Award className="w-4 h-4 text-[#670626]" />
                 <span>certificate upload (Firebase Storage)</span>
               </span>
@@ -143,12 +147,13 @@ export const EventOutcomeModal: React.FC<EventOutcomeModalProps> = ({
                 rel="noopener noreferrer"
                 className="neo-pill bg-[#CAD183] text-[#3F292B] px-3 py-1.5 inline-flex items-center gap-1.5"
               >
-                <span>📎 {event.certificateName || 'view uploaded certificate'}</span>
-                <ExternalLink className="w-3 h-3" />
+                <Emoji name="paperclip" size={14} />
+                <span>{event.certificateName || 'view uploaded certificate'}</span>
+                <ExternalLink className="w-3.5 h-3.5" />
               </a>
             )}
 
-            <label className="flex items-center justify-center gap-2 min-h-[44px] px-3 rounded-xl border-2 border-dashed border-[#3F292B]/50 bg-[#FFFDD0]/60 text-xs font-bold cursor-pointer hover:bg-[#FEFFAF]">
+            <label className="flex items-center justify-center gap-2 min-h-[44px] px-3 rounded-[14px] border-2 border-dashed border-[#3F292B]/50 bg-[#FFFDD0]/60 text-[0.875rem] font-bold cursor-pointer hover:bg-[#FEFFAF]">
               <Upload className="w-4 h-4" />
               <span className="truncate">
                 {file ? file.name : 'upload certificate (PDF, PNG, JPG)'}
@@ -163,7 +168,7 @@ export const EventOutcomeModal: React.FC<EventOutcomeModalProps> = ({
           </div>
 
           {error && (
-            <div className="p-3 rounded-2xl border-2 border-[#3F292B] bg-[#FFBDC5] text-xs font-bold text-[#3F292B]">
+            <div className="p-3 rounded-[14px] border-2 border-[#3F292B] bg-[#FFBDC5] text-[0.875rem] font-bold text-[#3F292B]">
               {error}
             </div>
           )}
@@ -171,9 +176,10 @@ export const EventOutcomeModal: React.FC<EventOutcomeModalProps> = ({
           <button
             type="submit"
             disabled={saving}
-            className="neo-btn w-full bg-[#670626] text-[#FFFDD0] py-3 text-sm font-extrabold cursor-pointer disabled:opacity-60"
+            className="neo-btn w-full bg-[#670626] text-[#FFFDD0] py-3 text-[0.9375rem] font-extrabold cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2"
           >
-            {saving ? 'saving...' : 'save outcome ✨'}
+            <span>{saving ? 'saving...' : 'save outcome'}</span>
+            {!saving && <Emoji name="sparkles" size={18} />}
           </button>
         </form>
       </div>

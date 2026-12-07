@@ -1,5 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Bell, Check, Pencil, Plus } from 'lucide-react';
+import { Emoji } from '../../components/Emoji';
+import { EmptyState } from '../../components/EmptyState';
+import { SkeletonCard } from '../../components/Skeleton';
+import { triggerTaskConfetti } from '../../lib/confetti';
 import type { Habit, HabitLog } from '../../types';
 import { HabitModal } from './HabitModal';
 import { HabitReport } from './HabitReport';
@@ -114,15 +118,16 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
   };
 
   return (
-    <div className="space-y-6 pb-24 md:pb-8">
-      {/* Header matching mockup 03 */}
+    <div className="space-y-6 pb-32 md:pb-10">
+      {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="font-mono-label text-xs font-bold text-[#3F292B]/75">
+          <p className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]/75">
             resets daily at 12:00 am · separate from your to-do list
           </p>
-          <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#3F292B] leading-tight mt-0.5">
-            habit tracker 🔥
+          <h1 className="font-display text-[1.75rem] md:text-[2.25rem] font-bold text-[#3F292B] leading-[1.15] mt-1 inline-flex items-center gap-2.5">
+            <span>habit tracker</span>
+            <Emoji name="fire" size={32} />
           </h1>
         </div>
 
@@ -131,7 +136,7 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
             <button
               type="button"
               onClick={() => void onRequestNotifications()}
-              className="neo-btn bg-[#FEFFAF] text-[#3F292B] px-3.5 py-2 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="neo-btn bg-white text-[#3F292B] px-4 py-2.5 text-[0.875rem] font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Bell className="w-4 h-4" />
               <span>allow notifications</span>
@@ -140,7 +145,7 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
           <button
             type="button"
             onClick={openCreateModal}
-            className="neo-btn bg-[#004F49] text-[#FFFDD0] px-4 py-2.5 text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
+            className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-[1rem] font-bold inline-flex items-center gap-2 cursor-pointer"
           >
             <Plus className="w-4 h-4" strokeWidth={3} />
             <span>new habit</span>
@@ -152,22 +157,24 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
       {activeReminders.length > 0 && (
         <div
           role="status"
-          className="neo-card bg-[#FEFFAF] p-4 space-y-2.5"
+          className="neo-card bg-[#FEFFAF] p-5 space-y-3"
         >
-          <p className="font-mono-label text-xs font-bold text-[#3F292B]">
-            🔔 habit reminder
+          <p className="font-mono-label text-[0.875rem] font-medium text-[#3F292B] inline-flex items-center gap-2">
+            <Emoji name="bell" size={18} />
+            <span>habit reminder</span>
           </p>
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {activeReminders.map((habit) => (
               <div
                 key={habit.id}
-                className="flex flex-wrap items-center justify-between gap-2 bg-white border-2 border-[#3F292B] rounded-2xl px-3.5 py-2.5"
+                className="flex flex-wrap items-center justify-between gap-2 bg-white border-2 border-[#3F292B] rounded-[18px] px-4 py-3"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-extrabold text-[#3F292B]">
-                    {habit.emoji} {habit.name}
+                  <p className="text-[1rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+                    <Emoji emoji={habit.emoji} size={20} />
+                    <span>{habit.name}</span>
                   </p>
-                  <p className="font-mono-label text-[11px] text-[#3F292B]/70">
+                  <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/75 mt-0.5">
                     scheduled for {formatReminderTime(habit.reminderTime)}
                   </p>
                 </div>
@@ -175,14 +182,14 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
                   <button
                     type="button"
                     onClick={() => void onToggleHabitLog(habit.id, zonedNow.dateKey)}
-                    className="neo-pill bg-[#004F49] text-[#FFFDD0] px-3 py-1.5 cursor-pointer"
+                    className="neo-pill bg-[#004F49] text-[#FFFDD0] px-3.5 py-1.5 cursor-pointer"
                   >
                     ✓ mark done
                   </button>
                   <button
                     type="button"
                     onClick={() => onDismissReminder(habit.id)}
-                    className="neo-pill bg-white text-[#3F292B] px-3 py-1.5 cursor-pointer hover:bg-[#FFBDC5]"
+                    className="neo-pill bg-white text-[#3F292B] px-3.5 py-1.5 cursor-pointer hover:bg-[#FFBDC5]"
                   >
                     dismiss
                   </button>
@@ -193,43 +200,43 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
         </div>
       )}
 
-      {/* Main Responsive Grid: Today's Loop + Report (Report stacks under on mobile) */}
+      {/* Main Responsive Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Today's Loop */}
         <section
           aria-label="today's loop"
-          className="lg:col-span-5 neo-card p-5 space-y-4"
+          className="lg:col-span-5 neo-card p-5 sm:p-6 space-y-4"
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xl font-extrabold text-[#3F292B]">🔁 today&apos;s loop</h2>
+            <h2 className="font-display text-[1.25rem] md:text-[1.375rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+              <Emoji name="repeat" size={22} />
+              <span>today&apos;s loop</span>
+            </h2>
             <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 tabular-nums">
               {todayDoneCount}/{todaysHabits.length}
             </span>
           </div>
 
           {loading ? (
-            <div className="space-y-2.5">
-              <div className="h-16 rounded-2xl border-2 border-[#3F292B]/30 bg-[#FFFDD0]/60 animate-pulse" />
-              <div className="h-16 rounded-2xl border-2 border-[#3F292B]/30 bg-[#FFFDD0]/60 animate-pulse" />
+            <div className="space-y-3">
+              <SkeletonCard heightClass="h-18" className="bg-[#FFFDD0]/60" />
+              <SkeletonCard heightClass="h-18" className="bg-[#FFFDD0]/60" />
             </div>
           ) : todaysHabits.length === 0 ? (
-            <div className="rounded-2xl border-2 border-dashed border-[#3F292B]/40 bg-[#FFFDD0]/60 p-6 text-center space-y-3">
-              <div className="text-3xl">🌱</div>
-              <p className="text-sm font-extrabold text-[#3F292B]">
-                {activeHabits.length === 0
-                  ? 'no habits yet ✨ add your first daily loop'
-                  : 'no habits scheduled for today'}
-              </p>
-              <button
-                type="button"
-                onClick={openCreateModal}
-                className="neo-btn bg-[#004F49] text-[#FFFDD0] px-5 py-2.5 text-sm font-bold cursor-pointer"
-              >
-                + create habit
-              </button>
-            </div>
+            <EmptyState
+              emoji="seedling"
+              emojiSize={56}
+              title={
+                activeHabits.length === 0
+                  ? 'no habits yet'
+                  : 'no habits scheduled for today'
+              }
+              description="build small daily loops and track streaks without cluttering your to-do list."
+              ctaLabel="+ create habit"
+              onCta={openCreateModal}
+            />
           ) : (
-            <ul className="space-y-2.5">
+            <ul className="space-y-3">
               {todaysHabits.map((habit) => {
                 const done = doneTodaySet.has(habit.id);
                 const streaks = streaksByHabit.get(habit.id) ?? {
@@ -240,14 +247,17 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
                 return (
                   <li
                     key={habit.id}
-                    className={`rounded-2xl border-[2.5px] border-[#3F292B] p-3 flex items-center justify-between gap-2.5 transition-colors ${
-                      done ? 'bg-[#FEFFAF]/65' : 'bg-[#FFFDD0]/70'
+                    className={`rounded-[20px] border-2 border-[#3F292B] p-3.5 flex items-center justify-between gap-2.5 transition-all duration-150 hover:-translate-y-0.5 ${
+                      done ? 'bg-[#FEFFAF]/75' : 'bg-[#FFFDD0]/70'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       <button
                         type="button"
-                        onClick={() => void onToggleHabitLog(habit.id, zonedNow.dateKey)}
+                        onClick={(e) => {
+                          if (!done) triggerTaskConfetti(e.currentTarget);
+                          void onToggleHabitLog(habit.id, zonedNow.dateKey);
+                        }}
                         aria-label={
                           done
                             ? `uncheck ${habit.name} for today`
@@ -256,9 +266,9 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
                         className="min-w-[44px] min-h-[44px] -m-1.5 flex items-center justify-center shrink-0 cursor-pointer"
                       >
                         <span
-                          className={`w-8 h-8 rounded-full border-[2.5px] border-[#3F292B] flex items-center justify-center transition-colors ${
+                          className={`w-8 h-8 rounded-full border-2 border-[#3F292B] flex items-center justify-center transition-colors duration-150 ${
                             done
-                              ? 'bg-[#004F49] text-[#FFFDD0]'
+                              ? 'bg-[#004F49] text-[#FFFDD0] animate-tick-pop'
                               : 'bg-white hover:bg-[#CDBDFF]'
                           }`}
                         >
@@ -272,16 +282,22 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
                         className="text-left min-w-0 flex-1 cursor-pointer"
                       >
                         <span
-                          className={`block text-sm sm:text-[15px] font-extrabold text-[#3F292B] break-words ${
+                          className={`inline-flex items-center gap-2 text-[1rem] font-bold text-[#3F292B] break-words ${
                             done ? 'line-through opacity-70' : ''
                           }`}
                         >
-                          {habit.emoji} {habit.name}
+                          <Emoji emoji={habit.emoji} size={20} />
+                          <span>{habit.name}</span>
                         </span>
-                        <span className="block font-mono-label text-[10px] text-[#3F292B]/70 mt-0.5">
-                          {habit.reminderTime
-                            ? `🔔 reminder ${formatReminderTime(habit.reminderTime)}`
-                            : formatRepeatDays(habit.days)}
+                        <span className="flex items-center gap-1.5 font-mono-label text-[0.8125rem] text-[#3F292B]/75 mt-0.5">
+                          {habit.reminderTime ? (
+                            <>
+                              <Emoji name="bell" size={14} />
+                              <span>reminder {formatReminderTime(habit.reminderTime)}</span>
+                            </>
+                          ) : (
+                            <span>{formatRepeatDays(habit.days)}</span>
+                          )}
                         </span>
                       </button>
                     </div>
@@ -291,7 +307,7 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
                         title={`current streak: ${streaks.currentStreak} · best: ${streaks.bestStreak}`}
                         className="neo-pill bg-[#FFBDC5] text-[#3F292B] px-2.5 py-1 inline-flex items-center gap-1 tabular-nums"
                       >
-                        <span>🔥</span>
+                        <Emoji name="fire" size={15} />
                         <span>{streaks.currentStreak}</span>
                       </span>
                       <button
@@ -300,7 +316,7 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
                         aria-label={`edit ${habit.name}`}
                         className="w-8 h-8 rounded-lg hover:bg-white flex items-center justify-center text-[#3F292B] cursor-pointer"
                       >
-                        <Pencil className="w-3.5 h-3.5" />
+                        <Pencil className="w-4 h-4" />
                       </button>
                     </div>
                   </li>
@@ -309,13 +325,13 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
             </ul>
           )}
 
-          {/* Manage All Habits Toggle (for habits not scheduled today or archived) */}
+          {/* Manage All Habits Toggle */}
           {habits.length > 0 && (
-            <div className="pt-2 border-t-2 border-dashed border-[#3F292B]/25">
+            <div className="pt-3 border-t-2 border-dashed border-[#3F292B]/25">
               <button
                 type="button"
                 onClick={() => setShowAllHabits((v) => !v)}
-                className="font-mono-label text-xs font-bold text-[#670626] underline cursor-pointer min-h-[36px]"
+                className="font-mono-label text-[0.875rem] font-medium text-[#670626] underline cursor-pointer min-h-[40px]"
               >
                 {showAllHabits
                   ? 'hide all habits'
@@ -323,7 +339,7 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
               </button>
 
               {showAllHabits && (
-                <ul className="mt-2.5 space-y-1.5">
+                <ul className="mt-3 space-y-2">
                   {habits.map((h) => {
                     const streaks = streaksByHabit.get(h.id) ?? {
                       currentStreak: 0,
@@ -332,22 +348,27 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
                     return (
                       <li
                         key={h.id}
-                        className={`rounded-xl border-2 border-[#3F292B] bg-white px-3 py-2 flex items-center justify-between gap-2 ${
+                        className={`rounded-[14px] border-2 border-[#3F292B] bg-white px-3.5 py-2.5 flex items-center justify-between gap-2 ${
                           h.archived ? 'opacity-60' : ''
                         }`}
                       >
                         <div className="min-w-0">
-                          <p className="text-xs font-extrabold text-[#3F292B] truncate">
-                            {h.emoji} {h.name} {h.archived ? '(archived)' : ''}
+                          <p className="text-[0.875rem] font-bold text-[#3F292B] truncate inline-flex items-center gap-1.5 max-w-full">
+                            <Emoji emoji={h.emoji} size={18} />
+                            <span className="truncate">
+                              {h.name} {h.archived ? '(archived)' : ''}
+                            </span>
                           </p>
-                          <p className="font-mono-label text-[10px] text-[#3F292B]/70">
-                            {formatRepeatDays(h.days)} · best 🔥 {streaks.bestStreak}
+                          <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 inline-flex items-center gap-1 mt-0.5">
+                            <span>{formatRepeatDays(h.days)} · best</span>
+                            <Emoji name="fire" size={14} />
+                            <span>{streaks.bestStreak}</span>
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={() => openEditModal(h)}
-                          className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-2.5 py-1 cursor-pointer shrink-0"
+                          className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 cursor-pointer shrink-0"
                         >
                           edit
                         </button>
@@ -360,7 +381,7 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
           )}
         </section>
 
-        {/* Right: Report (stacks underneath Today's Loop on mobile) */}
+        {/* Right: Report */}
         <div className="lg:col-span-7">
           <HabitReport
             period={period}

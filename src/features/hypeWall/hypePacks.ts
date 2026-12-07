@@ -269,7 +269,7 @@ function wrapStoryLines(
 }
 
 function fontCanvasExpr(font: TaskFont, size: number, weight = 800): string {
-  return `${weight} ${size}px ${font}, Bricolage Grotesque, sans-serif`;
+  return `${weight} ${size}px ${font}, Caveat, "Plus Jakarta Sans", sans-serif`;
 }
 
 export function downloadHypeStoryImage(quote: HypeQuote): void {
@@ -303,17 +303,17 @@ export function downloadHypeStoryImage(quote: HypeQuote): void {
   ctx.stroke();
 
   ctx.fillStyle = '#3F292B';
-  ctx.font = '800 24px Space Mono, monospace';
+  ctx.font = '500 24px "DM Mono", monospace';
   ctx.fillText('💬 hype wall', 152, 190);
 
-  // Main Neo-Brutalist Quote Sticker Card
+  // Main Quote Sticker Card
   const cardX = 96;
   const cardY = 340;
   const cardW = width - 192;
   const cardH = 1080;
 
   // Hard offset shadow
-  drawRoundedRect(ctx, cardX + 20, cardY + 20, cardW, cardH, 48);
+  drawRoundedRect(ctx, cardX + 18, cardY + 18, cardW, cardH, 48);
   ctx.fillStyle = '#3F292B';
   ctx.fill();
 
@@ -321,7 +321,7 @@ export function downloadHypeStoryImage(quote: HypeQuote): void {
   drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 48);
   ctx.fillStyle = quote.bgHex || '#670626';
   ctx.fill();
-  ctx.lineWidth = 8;
+  ctx.lineWidth = 6;
   ctx.strokeStyle = '#3F292B';
   ctx.stroke();
 
@@ -347,12 +347,12 @@ export function downloadHypeStoryImage(quote: HypeQuote): void {
   });
 
   if (quote.author) {
-    ctx.font = '700 30px Space Mono, monospace';
+    ctx.font = '500 30px "DM Mono", monospace';
     ctx.fillText(`— ${quote.author}`, cardX + 70, cardY + cardH - 130);
   }
 
   if (quote.collections.length > 0) {
-    ctx.font = '700 24px Space Mono, monospace';
+    ctx.font = '500 24px "DM Mono", monospace';
     ctx.fillText(
       quote.collections.map((c) => `#${c}`).slice(0, 3).join('  '),
       cardX + 70,
@@ -362,7 +362,7 @@ export function downloadHypeStoryImage(quote: HypeQuote): void {
 
   // Bottom Unprocrastinate App Logo + Wordmark
   const logoSize = 92;
-  const logoX = width / 2 - 235;
+  const logoX = width / 2 - 245;
   const logoY = 1620;
 
   // Logo shadow
@@ -392,15 +392,15 @@ export function downloadHypeStoryImage(quote: HypeQuote): void {
 
   // Wordmark
   ctx.fillStyle = '#3F292B';
-  ctx.font = '800 44px Bricolage Grotesque, sans-serif';
-  ctx.fillText('unprocrastinate', logoX + logoSize + 24, logoY + 58);
+  ctx.font = '800 42px Unbounded, sans-serif';
+  ctx.fillText('Unprocrastinate', logoX + logoSize + 24, logoY + 58);
 
-  ctx.font = '700 20px Space Mono, monospace';
+  ctx.font = '500 20px "DM Mono", monospace';
   ctx.fillStyle = 'rgba(63, 41, 43, 0.72)';
   ctx.fillText('stop scrolling. start doing. ✨', logoX + logoSize + 24, logoY + 88);
 
   const link = document.createElement('a');
-  link.download = 'unprocrastinate-hype-story.png';
+  link.download = 'Unprocrastinate-hype-story.png';
   link.href = canvas.toDataURL('image/png');
   link.click();
 }

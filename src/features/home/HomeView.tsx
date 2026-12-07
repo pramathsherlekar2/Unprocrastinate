@@ -1,5 +1,10 @@
 import React, { useMemo } from 'react';
 import { Moon } from 'lucide-react';
+import { Emoji } from '../../components/Emoji';
+import { EmptyState } from '../../components/EmptyState';
+import { SkeletonCard } from '../../components/Skeleton';
+import { triggerTaskConfetti } from '../../lib/confetti';
+import { formatDueTimestamp, formatHeaderDate, getTimeGreeting } from '../../lib/date';
 import {
   EVENT_TYPES,
   QUADRANTS,
@@ -11,7 +16,6 @@ import {
   type TaskItem,
   type UserProfile,
 } from '../../types';
-import { formatDueTimestamp, formatHeaderDate, getTimeGreeting } from '../../lib/date';
 import { findEventClashes } from '../calendar/eventUtils';
 import { FocusCard } from '../focus/FocusCard';
 import type { useFocus } from '../focus/useFocus';
@@ -115,20 +119,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const clashes = useMemo(() => findEventClashes(events), [events]);
 
   return (
-    <div className="space-y-6 pb-24 md:pb-8">
+    <div className="space-y-6 pb-32 md:pb-10">
       {/* Top Greeting Header */}
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <p className="font-mono-label text-xs font-bold text-[#3F292B]/75">{dateLabel}</p>
-          <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#3F292B] leading-tight mt-0.5">
-            {greeting}, {firstName} 👋
+          <p className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]/75">
+            {dateLabel}
+          </p>
+          <h1 className="font-display text-[1.75rem] md:text-[2.25rem] font-bold text-[#3F292B] leading-[1.15] mt-1 inline-flex flex-wrap items-center gap-2.5">
+            <span>
+              {greeting}, {firstName}
+            </span>
+            <Emoji name="wave" size={34} />
           </h1>
         </div>
 
         {/* Real Streak & Clickable Level/XP Pills from Firestore */}
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-2 min-h-[44px] inline-flex items-center gap-1.5 tabular-nums">
-            <span>🔥</span>
+            <Emoji name="fire" size={18} />
             <span>{streak}-day streak</span>
           </span>
           <button
@@ -136,9 +145,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={onOpenRewards}
             title="view level progress & unlocked themes"
             aria-label="view level progress and unlocked rewards"
-            className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3.5 py-2 min-h-[44px] inline-flex items-center gap-1.5 tabular-nums cursor-pointer hover:bg-[#F4A2D0] transition-colors"
+            className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3.5 py-2 min-h-[44px] inline-flex items-center gap-1.5 tabular-nums cursor-pointer hover:bg-[#F4A2D0]"
           >
-            <span>{activeSticker}</span>
+            <Emoji emoji={activeSticker} size={18} />
             <span>
               lvl {level} · {xp.toLocaleString()} xp
             </span>
@@ -146,24 +155,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </header>
 
-      {/* Claret Deadline Risk Alert Banner (Real Tasks vs Tomorrow's Free Hours) */}
+      {/* Claret Deadline Risk Alert Banner */}
       {deadlineRisk.atRisk && (
         <section
           aria-label="deadline risk alert"
-          className="rounded-[22px] border-[2.5px] border-[#3F292B] bg-[#670626] text-[#FFFDD0] shadow-[4px_4px_0_#3F292B] px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="rounded-[24px] border-2 border-[#3F292B] bg-[#670626] text-[#FFFDD0] shadow-[4px_4px_0_#3F292B] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
-          <p className="text-sm sm:text-base font-extrabold leading-snug">
-            <span aria-hidden="true" className="mr-1.5">
-              ⚠️
-            </span>
-            {deadlineRisk.headline}
+          <p className="text-[1rem] font-bold leading-snug inline-flex items-center gap-2">
+            <Emoji name="warning" size={22} />
+            <span>{deadlineRisk.headline}</span>
           </p>
           <button
             type="button"
             onClick={() => onReplanWithSidekick(deadlineRisk.replanPrompt)}
-            className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-2 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer hover:bg-[#CDBDFF] transition-colors"
+            className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-4 py-2 inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer hover:bg-[#CDBDFF]"
           >
-            <span>🤖</span>
+            <Emoji name="robot" size={18} />
             <span className="hidden sm:inline">replan with sidekick</span>
             <span className="sm:hidden">replan</span>
           </button>
@@ -172,14 +179,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* 1st-of-month Monthly Reset Banner OR Morning Affirmation Strip */}
       {manifest.isFirstOfMonth && !manifest.currentMonthReset ? (
-        <div className="rounded-2xl border-[2.5px] border-[#3F292B] bg-[#FEFFAF] shadow-[4px_4px_0_#3F292B] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs sm:text-sm font-extrabold text-[#3F292B]">
-            🗓️ 1st of the month! set your 3 intentions in Manifest mode ✨
+        <div className="rounded-[24px] border-2 border-[#3F292B] bg-[#FEFFAF] shadow-[4px_4px_0_#3F292B] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[0.875rem] sm:text-[1rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+            <Emoji name="spiral-calendar" size={20} />
+            <span>1st of the month! set your 3 intentions in Manifest mode</span>
+            <Emoji name="sparkles" size={18} />
           </p>
           <button
             type="button"
             onClick={() => onNavigate('manifest')}
-            className="neo-pill bg-[#670626] text-[#FFFDD0] px-3.5 py-1.5 cursor-pointer"
+            className="neo-pill bg-[#670626] text-[#FFFDD0] px-4 py-1.5 cursor-pointer"
           >
             monthly reset →
           </button>
@@ -188,18 +197,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('manifest')}
-          className="w-full text-left rounded-2xl border-2 border-[#3F292B] bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 cursor-pointer hover:bg-[#CDBDFF]/60 transition-colors"
+          className="w-full text-left rounded-[24px] border-2 border-[#3F292B] bg-[#FEFFAF] shadow-[4px_4px_0_#3F292B] px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 cursor-pointer hover:bg-[#CDBDFF]/60 transition-all duration-150 hover:-translate-y-0.5"
         >
-          <span className="text-xs sm:text-sm font-extrabold text-[#3F292B] truncate">
-            🌅 today&apos;s affirmation: &ldquo;{manifest.morningAffirmation.text}&rdquo;
+          <span className="text-[0.875rem] sm:text-[1rem] font-bold text-[#3F292B] inline-flex items-center gap-2 truncate">
+            <Emoji name="sunrise" size={20} />
+            <span className="truncate">
+              today&apos;s affirmation: &ldquo;{manifest.morningAffirmation.text}&rdquo;
+            </span>
           </span>
-          <span className="font-mono-label text-[10px] font-bold text-[#670626] shrink-0">
+          <span className="font-mono-label text-[0.8125rem] font-medium text-[#670626] shrink-0">
             manifest →
           </span>
         </button>
       ) : null}
 
-      {/* Mobile Focus Card above Daily Plan (matches mobile mockup) */}
+      {/* Mobile Focus Card above Daily Plan */}
       <div className="lg:hidden">
         <FocusCard
           mode={focus.mode}
@@ -225,7 +237,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         />
       </div>
 
-      {/* Main Grid: Daily Plan + Priority Matrix + Gmail Review (left) & Focus Timer, Coming Up, Future Notes (right) */}
+      {/* Main Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-8 space-y-6">
           <DailyPlanCard
@@ -241,21 +253,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {/* 2x2 Priority Matrix */}
           <section
             aria-label="priority matrix"
-            className="neo-card p-5 sm:p-6 space-y-4"
+            className="neo-card p-5 sm:p-6 space-y-5"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl sm:text-2xl font-extrabold text-[#3F292B]">
-                  🧩 priority matrix
+                <h2 className="font-display text-[1.25rem] md:text-[1.375rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+                  <Emoji name="puzzle" size={24} />
+                  <span>priority matrix</span>
                 </h2>
-                <p className="font-mono-label text-xs text-[#3F292B]/70 mt-0.5 tabular-nums">
+                <p className="font-mono-label text-[0.875rem] text-[#3F292B]/75 mt-0.5 tabular-nums">
                   {totalOpen} open · {totalCompleted} completed
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => onAddTaskInQuadrant('q1')}
-                className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-xs sm:text-sm font-bold cursor-pointer"
+                className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-[0.875rem] sm:text-[1rem] font-bold cursor-pointer"
               >
                 + new task
               </button>
@@ -264,10 +277,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {loading ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {QUADRANT_KEYS.map((qKey) => (
-                  <div
-                    key={qKey}
-                    className="h-36 rounded-2xl border-2 border-[#3F292B]/30 bg-[#FFFDD0]/60 animate-pulse"
-                  />
+                  <SkeletonCard key={qKey} heightClass="h-44" className="bg-[#FFFDD0]/70" />
                 ))}
               </div>
             ) : (
@@ -279,55 +289,61 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   return (
                     <div
                       key={qKey}
-                      className="rounded-[20px] border-[2.5px] border-[#3F292B] bg-[#FFFDD0]/55 p-4 flex flex-col justify-between min-h-[168px]"
+                      className="rounded-[24px] border-2 border-[#3F292B] bg-[#FFFDD0]/65 p-5 flex flex-col justify-between min-h-[180px]"
                     >
                       <div>
-                        <div className="flex items-center justify-between gap-2 mb-3">
+                        <div className="flex items-center justify-between gap-2 mb-3.5">
                           <span
-                            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono-label text-[11px] font-bold border-[1.5px] border-[#3F292B]"
+                            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono-label text-[0.8125rem] font-medium border-2 border-[#3F292B]"
                             style={{
                               backgroundColor: qMeta.bgHex,
                               color: qMeta.textHex,
                             }}
                           >
-                            <span>{qMeta.emoji}</span>
+                            <Emoji emoji={qMeta.emoji} size={16} />
                             <span>{qMeta.label}</span>
                           </span>
-                          <span className="font-mono-label text-[11px] font-bold text-[#3F292B]/70 tabular-nums">
+                          <span className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]/75 tabular-nums">
                             {qTasks.length}
                           </span>
                         </div>
 
                         {qTasks.length === 0 ? (
-                          <div className="py-4 text-center space-y-2">
-                            <p className="text-xs font-bold text-[#3F292B]/65">
-                              no open tasks here yet ✨
+                          <div className="py-4 text-center flex flex-col items-center gap-2.5">
+                            <Emoji name="sparkles" size={44} />
+                            <p className="text-[0.875rem] font-bold text-[#3F292B]/75">
+                              no open tasks here yet
                             </p>
                             <button
                               type="button"
                               onClick={() => onAddTaskInQuadrant(qKey)}
-                              className="neo-pill bg-white text-[#3F292B] px-3 py-1 cursor-pointer hover:bg-[#FEFFAF]"
+                              className="neo-btn bg-white text-[#3F292B] px-3.5 py-1.5 min-h-[38px] text-[0.875rem] font-bold cursor-pointer hover:bg-[#FEFFAF]"
                             >
                               + add
                             </button>
                           </div>
                         ) : (
-                          <ul className="space-y-2">
+                          <ul className="space-y-2.5">
                             {qTasks.map((task) => {
                               const fontCss =
                                 TASK_FONTS.find((f) => f.id === task.font)?.cssFamily ||
-                                "'Bricolage Grotesque', sans-serif";
+                                "'Plus Jakarta Sans', sans-serif";
                               return (
                                 <li
                                   key={task.id}
-                                  className="flex items-start justify-between gap-2 bg-white border-2 border-[#3F292B] rounded-xl px-3 py-2"
+                                  className="flex items-start justify-between gap-2 bg-white border-2 border-[#3F292B] rounded-[14px] px-3.5 py-2.5 transition-transform duration-150 hover:-translate-y-0.5"
                                 >
-                                  <div className="flex items-start gap-2 min-w-0 flex-1">
+                                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
                                     <button
                                       type="button"
-                                      onClick={() => void onToggleTask(task)}
+                                      onClick={(e) => {
+                                        if (!task.completed) {
+                                          triggerTaskConfetti(e.currentTarget);
+                                        }
+                                        void onToggleTask(task);
+                                      }}
                                       aria-label={`complete "${task.title}"`}
-                                      className="w-5 h-5 mt-0.5 rounded border-2 border-[#3F292B] bg-white hover:bg-[#CDBDFF] shrink-0 cursor-pointer"
+                                      className="w-5 h-5 mt-0.5 rounded-md border-2 border-[#3F292B] bg-white hover:bg-[#CDBDFF] shrink-0 cursor-pointer transition-colors"
                                     />
                                     <button
                                       type="button"
@@ -335,7 +351,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                       className="text-left min-w-0 flex-1 cursor-pointer"
                                       style={{ fontFamily: fontCss, color: task.color }}
                                     >
-                                      <span className="block text-sm font-bold leading-snug break-words">
+                                      <span className="block text-[1rem] font-bold leading-snug break-words">
                                         {task.title}
                                       </span>
                                       {(task.dueAt ||
@@ -343,24 +359,31 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                         task.futureNote ||
                                         task.source === 'classroom' ||
                                         task.source === 'gmail') && (
-                                        <span className="flex flex-wrap items-center gap-1.5 font-mono-label text-[10px] text-[#3F292B]/70 mt-0.5">
+                                        <span className="flex flex-wrap items-center gap-1.5 font-mono-label text-[0.8125rem] text-[#3F292B]/75 mt-1">
                                           {task.dueAt && <span>{formatDueTimestamp(task.dueAt)}</span>}
                                           {task.source === 'classroom' && (
-                                            <span className="text-[#004F49] font-bold">
-                                              🏫 classroom
+                                            <span className="text-[#004F49] font-medium inline-flex items-center gap-1">
+                                              <Emoji name="school" size={14} />
+                                              <span>classroom</span>
                                             </span>
                                           )}
                                           {task.source === 'gmail' && (
-                                            <span className="text-[#66023C] font-bold">
-                                              📧 gmail
+                                            <span className="text-[#66023C] font-medium inline-flex items-center gap-1">
+                                              <Emoji name="email" size={14} />
+                                              <span>gmail</span>
                                             </span>
                                           )}
                                           {task.snoozeCount > 0 && (
-                                            <span className="rounded-full bg-[#FEFFAF] border border-[#3F292B] px-1.5 text-[#3F292B] font-bold">
-                                              😴 {task.snoozeCount}
+                                            <span className="rounded-full bg-[#FEFFAF] border border-[#3F292B] px-2 text-[#3F292B] font-medium inline-flex items-center gap-1">
+                                              <Emoji name="sleep" size={14} />
+                                              <span>{task.snoozeCount}</span>
                                             </span>
                                           )}
-                                          {task.futureNote && <span aria-label="has note">💌</span>}
+                                          {task.futureNote && (
+                                            <span aria-label="has note" className="inline-flex items-center">
+                                              <Emoji name="love-letter" size={16} />
+                                            </span>
+                                          )}
                                         </span>
                                       )}
                                     </button>
@@ -370,9 +393,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                     onClick={() => onSnoozeTask(task)}
                                     aria-label={`snooze "${task.title}"`}
                                     title="snooze task"
-                                    className="w-7 h-7 rounded-lg hover:bg-[#FEFFAF] flex items-center justify-center text-[#3F292B]/75 hover:text-[#3F292B] shrink-0 cursor-pointer"
+                                    className="w-8 h-8 rounded-lg hover:bg-[#FEFFAF] flex items-center justify-center text-[#3F292B]/75 hover:text-[#3F292B] shrink-0 cursor-pointer transition-colors"
                                   >
-                                    <Moon className="w-3.5 h-3.5" />
+                                    <Moon className="w-4 h-4" />
                                   </button>
                                 </li>
                               );
@@ -387,7 +410,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
             )}
           </section>
 
-          {/* 📥 New from Gmail Review List */}
           <GmailReviewPanel
             items={workspaceSync.pendingGmailItems}
             loading={workspaceSync.inboxLoading}
@@ -402,8 +424,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           />
         </div>
 
-        {/* Right Column: Focus Timer (desktop) + Coming Up + Future-You Notes */}
-        <aside className="lg:col-span-4 space-y-5">
+        {/* Right Column */}
+        <aside className="lg:col-span-4 space-y-6">
           <div className="hidden lg:block">
             <FocusCard
               mode={focus.mode}
@@ -429,13 +451,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
             />
           </div>
 
-          <div className="neo-card p-5 sm:p-6 space-y-3.5">
+          <div className="neo-card p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xl font-extrabold text-[#3F292B]">📅 coming up</h2>
+              <h2 className="font-display text-[1.125rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+                <Emoji name="calendar" size={22} />
+                <span>coming up</span>
+              </h2>
               <button
                 type="button"
                 onClick={() => onNavigate('calendar')}
-                className="font-mono-label text-xs font-bold text-[#670626] underline cursor-pointer"
+                className="font-mono-label text-[0.875rem] font-medium text-[#670626] underline cursor-pointer"
               >
                 calendar
               </button>
@@ -445,38 +470,31 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('calendar')}
-                className="w-full text-left rounded-xl border-2 border-[#3F292B] bg-[#FFBDC5] px-3 py-2 font-mono-label text-[11px] font-bold text-[#670626] cursor-pointer hover:bg-[#F4A2D0]"
+                className="w-full text-left rounded-[14px] border-2 border-[#3F292B] bg-[#FFBDC5] px-3.5 py-2.5 font-mono-label text-[0.875rem] font-medium text-[#670626] cursor-pointer hover:bg-[#F4A2D0] inline-flex items-center gap-2"
               >
-                ⚠️ {clashes.length} schedule {clashes.length === 1 ? 'clash' : 'clashes'} detected →
+                <Emoji name="warning" size={18} />
+                <span>
+                  {clashes.length} schedule {clashes.length === 1 ? 'clash' : 'clashes'} detected →
+                </span>
               </button>
             )}
 
             {eventsLoading ? (
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {[0, 1].map((i) => (
-                  <div
-                    key={i}
-                    className="h-16 rounded-2xl border-2 border-[#3F292B]/25 bg-[#FFFDD0]/60 animate-pulse"
-                  />
+                  <SkeletonCard key={i} heightClass="h-16" className="bg-[#FFFDD0]/60" />
                 ))}
               </div>
             ) : upcomingEvents.length === 0 ? (
-              <div className="rounded-2xl border-2 border-dashed border-[#3F292B]/45 bg-[#FFFDD0] p-4 text-center space-y-2.5">
-                <div className="text-2xl">🗓️</div>
-                <p className="text-xs font-extrabold text-[#3F292B]">
-                  no upcoming events yet ✨ add your first one
-                </p>
-                <p className="text-[11px] text-[#3F292B]/75 leading-relaxed">
-                  track exams, hackathons, scan event posters, or sync with Google Calendar.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('calendar')}
-                  className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 cursor-pointer hover:bg-[#CDBDFF]"
-                >
-                  + add event →
-                </button>
-              </div>
+              <EmptyState
+                compact
+                emoji="spiral-calendar"
+                emojiSize={52}
+                title="no upcoming events yet"
+                description="track exams, hackathons, scan event posters, or sync with Google Calendar."
+                ctaLabel="+ add event"
+                onCta={() => onNavigate('calendar')}
+              />
             ) : (
               <ul className="space-y-2.5">
                 {upcomingEvents.map((ev) => {
@@ -494,24 +512,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onNavigate('calendar')}
-                        className="w-full text-left rounded-2xl border-2 border-[#3F292B] bg-white px-3 py-2.5 flex items-center gap-3 hover:bg-[#FEFFAF]/60 transition-colors cursor-pointer"
+                        className="w-full text-left rounded-[16px] border-2 border-[#3F292B] bg-white px-3.5 py-3 flex items-center gap-3 hover:bg-[#FEFFAF]/60 transition-all duration-150 hover:-translate-y-0.5 cursor-pointer"
                       >
                         <span
-                          className="rounded-xl border border-[#3F292B] px-2.5 py-1.5 font-mono-label text-[10px] font-bold shrink-0 leading-none"
+                          className="rounded-[12px] border-2 border-[#3F292B] px-2.5 py-1.5 font-mono-label text-[0.8125rem] font-medium shrink-0 leading-none"
                           style={{ backgroundColor: meta.bgHex, color: meta.textHex }}
                         >
                           {dayNum} {monthShort}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-extrabold text-[#3F292B] truncate">
+                          <p className="text-[1rem] font-bold text-[#3F292B] truncate">
                             {ev.title}
                           </p>
-                          <p className="font-mono-label text-[10px] text-[#3F292B]/70 truncate mt-0.5">
-                            {meta.emoji} {typeLabel}
+                          <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/75 truncate mt-0.5 inline-flex items-center gap-1.5">
+                            <Emoji emoji={meta.emoji} size={14} />
+                            <span>{typeLabel}</span>
                             {ev.source === 'google_calendar' || ev.googleEventId
-                              ? ' · 🔄 Google'
+                              ? ' · Google'
                               : ev.source === 'gmail'
-                              ? ' · 📧 via gmail'
+                              ? ' · gmail'
                               : ev.regDeadline
                               ? ` · reg ${ev.regDeadline
                                   .toDate()

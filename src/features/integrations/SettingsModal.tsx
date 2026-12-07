@@ -1,5 +1,6 @@
 import React from 'react';
 import { RefreshCw, Unplug, X } from 'lucide-react';
+import { Emoji } from '../../components/Emoji';
 import type { GmailInboxItem, GoogleIntegrationState } from '../../types';
 import { GmailReviewPanel } from './GmailReviewPanel';
 
@@ -77,42 +78,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="font-mono-label text-[11px] font-bold text-[#3F292B]/70">
+            <p className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/75">
               account &amp; connected apps
             </p>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-[#3F292B]">
-              ⚙️ settings
+            <h2 className="font-display text-[1.5rem] sm:text-[1.75rem] font-bold text-[#3F292B] inline-flex items-center gap-2 mt-0.5">
+              <Emoji name="gear" size={26} />
+              <span>settings</span>
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="close settings"
-            className="w-11 h-11 rounded-xl border-2 border-[#3F292B] bg-white flex items-center justify-center cursor-pointer hover:bg-[#FEFFAF]"
+            className="w-11 h-11 rounded-[14px] border-2 border-[#3F292B] bg-white flex items-center justify-center cursor-pointer hover:bg-[#FEFFAF]"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Account Summary */}
-        <div className="neo-card-sm bg-white p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="neo-card-sm bg-white p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-extrabold text-[#3F292B]">{userName}</p>
-            <p className="font-mono-label text-[11px] text-[#3F292B]/75">{userEmail}</p>
+            <p className="text-[1rem] font-bold text-[#3F292B]">{userName}</p>
+            <p className="font-mono-label text-[0.875rem] text-[#3F292B]/75">{userEmail}</p>
           </div>
-          <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1">
-            🌍 {timezone}
+          <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-1 inline-flex items-center gap-1.5">
+            <Emoji name="globe" size={16} />
+            <span>{timezone}</span>
           </span>
         </div>
 
         {/* Connect Google Classroom & Gmail Card */}
-        <div className="neo-card-sm bg-white p-4 sm:p-5 space-y-4">
+        <div className="neo-card-sm bg-white p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h3 className="text-lg font-extrabold text-[#3F292B]">
-                🎓 Connect Google Classroom &amp; Gmail
+              <h3 className="font-display text-[1.125rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+                <Emoji name="grad" size={22} />
+                <span>Connect Google Classroom &amp; Gmail</span>
               </h3>
-              <p className="text-xs font-semibold text-[#3F292B]/80 mt-1 leading-relaxed">
+              <p className="text-[0.875rem] font-medium text-[#3F292B]/80 mt-1.5 leading-relaxed">
                 read-only sync: pulls active Classroom coursework with due dates, auto-completes
                 turned-in work, and scans recent emails for deadlines, Unstop quizzes, competitions,
                 exam notices &amp; event invites.
@@ -120,7 +124,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <span
-              className={`neo-pill px-3 py-1 shrink-0 ${
+              className={`neo-pill px-3 py-1 shrink-0 inline-flex items-center gap-1.5 ${
                 isConnected && !needsReconnect
                   ? 'bg-[#CAD183] text-[#3F292B]'
                   : isConnected && needsReconnect
@@ -128,26 +132,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   : 'bg-[#FFBDC5] text-[#3F292B]'
               }`}
             >
-              {isConnected && !needsReconnect
-                ? '✓ connected'
-                : isConnected && needsReconnect
-                ? '⚠️ reconnect needed'
-                : 'not connected'}
+              {isConnected && !needsReconnect ? (
+                <span>✓ connected</span>
+              ) : isConnected && needsReconnect ? (
+                <>
+                  <Emoji name="warning" size={15} />
+                  <span>reconnect needed</span>
+                </>
+              ) : (
+                <span>not connected</span>
+              )}
             </span>
           </div>
 
           {isConnected && (
-            <div className="rounded-2xl border-2 border-[#3F292B] bg-[#FFFDD0] p-3.5 space-y-1.5">
+            <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FFFDD0] p-4 space-y-1.5">
               {integration?.email && (
-                <p className="font-mono-label text-[11px] font-bold text-[#3F292B]">
+                <p className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]">
                   account: {integration.email}
                 </p>
               )}
-              <p className="font-mono-label text-[11px] font-bold text-[#3F292B]/80">
+              <p className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]/80">
                 last synced: {formatLastSynced(integration)}
               </p>
               {integration?.lastSyncSummary && (
-                <p className="font-mono-label text-[11px] font-bold text-[#004F49]">
+                <p className="font-mono-label text-[0.875rem] font-medium text-[#004F49]">
                   {integration.lastSyncSummary}
                 </p>
               )}
@@ -155,7 +164,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           {syncError && (
-            <div className="rounded-xl border-2 border-[#670626] bg-[#FFBDC5] px-3.5 py-2.5 text-xs font-extrabold text-[#670626]">
+            <div
+              role="alert"
+              className="rounded-[18px] border-2 border-[#3F292B] bg-[#FEFFAF] px-4 py-3 shadow-[4px_4px_0_#3F292B] text-[0.875rem] font-bold text-[#3F292B]"
+            >
               {syncError}
             </div>
           )}
@@ -166,9 +178,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 type="button"
                 disabled={connecting}
                 onClick={() => void onConnect().catch(() => undefined)}
-                className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-[0.875rem] sm:text-[1rem] font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
               >
-                <span className="w-5 h-5 rounded-full bg-white text-[#3F292B] font-extrabold text-xs inline-flex items-center justify-center">
+                <span className="w-6 h-6 rounded-full bg-white text-[#3F292B] font-extrabold text-[0.875rem] inline-flex items-center justify-center">
                   G
                 </span>
                 <span>
@@ -186,7 +198,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 type="button"
                 disabled={syncing}
                 onClick={() => void onSyncNow()}
-                className="neo-btn bg-[#004F49] text-[#FFFDD0] px-4 py-2.5 text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-[0.875rem] sm:text-[1rem] font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
                 <span>{syncing ? 'syncing...' : 'sync now'}</span>
@@ -198,7 +210,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 type="button"
                 disabled={disconnecting}
                 onClick={() => void onDisconnect()}
-                className="neo-btn bg-[#FFBDC5] text-[#3F292B] px-4 py-2.5 text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                className="neo-btn bg-white text-[#3F292B] px-4 py-2.5 text-[0.875rem] sm:text-[1rem] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 <Unplug className="w-4 h-4" />
                 <span>{disconnecting ? 'disconnecting...' : 'disconnect'}</span>
@@ -206,13 +218,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </div>
 
-          <p className="font-mono-label text-[10px] text-[#3F292B]/65">
-            🔒 read-only permissions · tokens are encrypted &amp; stored on the server · disconnect
-            revokes access anytime.
+          <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 inline-flex items-center gap-1.5">
+            <Emoji name="lock" size={16} />
+            <span>
+              read-only permissions · tokens are encrypted &amp; stored on the server · disconnect
+              revokes access anytime.
+            </span>
           </p>
         </div>
 
-        {/* Embedded Gmail Review List inside Settings for convenience */}
         {isConnected && (
           <GmailReviewPanel
             items={pendingGmailItems}

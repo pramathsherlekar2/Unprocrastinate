@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Emoji } from '../../components/Emoji';
 import type { Habit } from '../../types';
 import { HABIT_EMOJI_SUGGESTIONS, WEEKDAY_OPTIONS } from './habitUtils';
 import type { HabitInput } from './useHabits';
@@ -54,11 +55,11 @@ export const HabitModal: React.FC<HabitModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError('give your habit a name first 🔥');
+      setError('give your habit a name first');
       return;
     }
     if (days.length === 0) {
-      setError('pick at least one day of the week 📅');
+      setError('pick at least one day of the week');
       return;
     }
     setSaving(true);
@@ -109,18 +110,19 @@ export const HabitModal: React.FC<HabitModalProps> = ({
       aria-label={initialHabit ? 'edit habit' : 'new habit'}
     >
       <div
-        className="bg-[#FFFDD0] border-t-[3px] sm:border-[3px] border-[#3F292B] rounded-t-[28px] sm:rounded-[28px] shadow-[6px_6px_0_#3F292B] w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6"
+        className="bg-[#FFFDD0] border-t-2 sm:border-2 border-[#3F292B] rounded-t-[24px] sm:rounded-[24px] shadow-[4px_4px_0_#3F292B] w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl sm:text-2xl font-extrabold text-[#3F292B]">
-            {initialHabit ? '✏️ edit habit' : '🔥 new habit'}
+          <h2 className="font-display text-[1.25rem] sm:text-[1.375rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+            <Emoji name={initialHabit ? 'pencil' : 'fire'} size={24} />
+            <span>{initialHabit ? 'edit habit' : 'new habit'}</span>
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="close habit modal"
-            className="min-h-[44px] min-w-[44px] rounded-xl border-2 border-[#3F292B] bg-white font-bold text-[#3F292B] cursor-pointer"
+            className="min-h-[44px] min-w-[44px] rounded-[14px] border-2 border-[#3F292B] bg-white font-bold text-[#3F292B] cursor-pointer"
           >
             ✕
           </button>
@@ -128,27 +130,29 @@ export const HabitModal: React.FC<HabitModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Emoji + Name */}
-          <div className="grid grid-cols-12 gap-2.5">
+          <div className="grid grid-cols-12 gap-3">
             <div className="col-span-3">
               <label
                 htmlFor="habit-emoji"
-                className="block font-mono-label text-xs font-bold text-[#3F292B] mb-1.5"
+                className="block font-mono-label text-[0.875rem] font-medium text-[#3F292B] mb-1.5"
               >
                 emoji
               </label>
-              <input
-                id="habit-emoji"
-                type="text"
-                value={emoji}
-                onChange={(e) => setEmoji(e.target.value)}
-                maxLength={8}
-                className="w-full min-h-[48px] text-center text-2xl rounded-2xl border-[2.5px] border-[#3F292B] bg-white"
-              />
+              <div className="relative">
+                <input
+                  id="habit-emoji"
+                  type="text"
+                  value={emoji}
+                  onChange={(e) => setEmoji(e.target.value)}
+                  maxLength={8}
+                  className="neo-input w-full min-h-[48px] text-center text-2xl bg-white"
+                />
+              </div>
             </div>
             <div className="col-span-9">
               <label
                 htmlFor="habit-name"
-                className="block font-mono-label text-xs font-bold text-[#3F292B] mb-1.5"
+                className="block font-mono-label text-[0.875rem] font-medium text-[#3F292B] mb-1.5"
               >
                 habit name
               </label>
@@ -160,23 +164,25 @@ export const HabitModal: React.FC<HabitModalProps> = ({
                 placeholder="e.g. drink 3L water"
                 maxLength={100}
                 autoFocus
-                className="w-full min-h-[48px] px-4 rounded-2xl border-[2.5px] border-[#3F292B] bg-white text-base font-bold text-[#3F292B] placeholder:text-[#3F292B]/40"
+                className="neo-input w-full min-h-[48px] px-4 bg-white text-[1rem] font-bold text-[#3F292B] placeholder:text-[#3F292B]/40"
               />
             </div>
           </div>
 
           {/* Emoji Suggestions */}
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             {HABIT_EMOJI_SUGGESTIONS.map((em) => (
               <button
                 key={em}
                 type="button"
                 onClick={() => setEmoji(em)}
-                className={`w-9 h-9 rounded-xl border-2 border-[#3F292B] text-lg flex items-center justify-center cursor-pointer ${
-                  emoji === em ? 'bg-[#CDBDFF] shadow-[2px_2px_0_#3F292B]' : 'bg-white hover:bg-[#FEFFAF]'
+                className={`w-10 h-10 rounded-[14px] border-2 border-[#3F292B] flex items-center justify-center cursor-pointer transition-transform ${
+                  emoji === em
+                    ? 'bg-[#CDBDFF] shadow-[3px_3px_0_#3F292B] -translate-y-0.5'
+                    : 'bg-white hover:bg-[#FEFFAF]'
                 }`}
               >
-                {em}
+                <Emoji emoji={em} size={22} />
               </button>
             ))}
           </div>
@@ -184,28 +190,28 @@ export const HabitModal: React.FC<HabitModalProps> = ({
           {/* Repeat Days */}
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <span className="font-mono-label text-xs font-bold text-[#3F292B]">
+              <span className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]">
                 repeat days
               </span>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setDays([0, 1, 2, 3, 4, 5, 6])}
-                  className="font-mono-label text-[10px] font-bold px-2 py-0.5 rounded-full border border-[#3F292B] bg-white hover:bg-[#FEFFAF] cursor-pointer"
+                  className="font-mono-label text-[0.8125rem] font-medium px-2.5 py-0.5 rounded-full border border-[#3F292B] bg-white hover:bg-[#FEFFAF] cursor-pointer"
                 >
                   every day
                 </button>
                 <button
                   type="button"
                   onClick={() => setDays([1, 2, 3, 4, 5])}
-                  className="font-mono-label text-[10px] font-bold px-2 py-0.5 rounded-full border border-[#3F292B] bg-white hover:bg-[#FEFFAF] cursor-pointer"
+                  className="font-mono-label text-[0.8125rem] font-medium px-2.5 py-0.5 rounded-full border border-[#3F292B] bg-white hover:bg-[#FEFFAF] cursor-pointer"
                 >
                   weekdays
                 </button>
                 <button
                   type="button"
                   onClick={() => setDays([0, 6])}
-                  className="font-mono-label text-[10px] font-bold px-2 py-0.5 rounded-full border border-[#3F292B] bg-white hover:bg-[#FEFFAF] cursor-pointer"
+                  className="font-mono-label text-[0.8125rem] font-medium px-2.5 py-0.5 rounded-full border border-[#3F292B] bg-white hover:bg-[#FEFFAF] cursor-pointer"
                 >
                   weekends
                 </button>
@@ -222,9 +228,9 @@ export const HabitModal: React.FC<HabitModalProps> = ({
                     onClick={() => toggleDay(w.day)}
                     aria-pressed={selected}
                     title={w.short}
-                    className={`min-h-[44px] rounded-xl border-2 border-[#3F292B] font-mono-label text-xs font-bold cursor-pointer transition-colors ${
+                    className={`min-h-[44px] rounded-[14px] border-2 border-[#3F292B] font-mono-label text-[0.8125rem] font-medium cursor-pointer transition-colors ${
                       selected
-                        ? 'bg-[#004F49] text-[#FFFDD0] shadow-[2px_2px_0_#3F292B]'
+                        ? 'bg-[#004F49] text-[#FFFDD0] shadow-[3px_3px_0_#3F292B]'
                         : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
                     }`}
                   >
@@ -240,7 +246,7 @@ export const HabitModal: React.FC<HabitModalProps> = ({
             <div className="flex items-center justify-between mb-1.5">
               <label
                 htmlFor="habit-reminder"
-                className="font-mono-label text-xs font-bold text-[#3F292B]"
+                className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]"
               >
                 reminder time (optional)
               </label>
@@ -248,7 +254,7 @@ export const HabitModal: React.FC<HabitModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setReminderTime('')}
-                  className="font-mono-label text-[11px] font-bold text-[#670626] underline cursor-pointer"
+                  className="font-mono-label text-[0.8125rem] font-medium text-[#670626] underline cursor-pointer"
                 >
                   clear
                 </button>
@@ -259,12 +265,12 @@ export const HabitModal: React.FC<HabitModalProps> = ({
               type="time"
               value={reminderTime}
               onChange={(e) => setReminderTime(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 rounded-2xl border-2 border-[#3F292B] bg-white font-mono-label text-sm text-[#3F292B]"
+              className="neo-input w-full min-h-[44px] px-3.5 bg-white font-mono-label text-[0.875rem] text-[#3F292B]"
             />
           </div>
 
           {error && (
-            <div className="p-3 rounded-2xl border-2 border-[#3F292B] bg-[#FFBDC5] text-xs font-bold text-[#3F292B]">
+            <div className="p-3 rounded-[14px] border-2 border-[#3F292B] bg-[#FFBDC5] text-[0.875rem] font-bold text-[#3F292B]">
               {error}
             </div>
           )}
@@ -275,7 +281,7 @@ export const HabitModal: React.FC<HabitModalProps> = ({
                 type="button"
                 disabled={saving}
                 onClick={handleArchive}
-                className="neo-btn bg-[#FEFFAF] text-[#3F292B] px-3.5 py-2.5 font-bold text-xs cursor-pointer disabled:opacity-60"
+                className="neo-btn bg-white text-[#3F292B] px-3.5 py-2.5 font-bold text-[0.875rem] cursor-pointer disabled:opacity-60"
               >
                 {initialHabit.archived ? 'unarchive' : 'archive'}
               </button>
@@ -285,17 +291,19 @@ export const HabitModal: React.FC<HabitModalProps> = ({
                 type="button"
                 disabled={saving}
                 onClick={handleDelete}
-                className="neo-btn bg-[#FFBDC5] text-[#3F292B] px-3.5 py-2.5 font-bold text-xs cursor-pointer disabled:opacity-60"
+                className="neo-btn bg-[#FFBDC5] text-[#3F292B] px-3.5 py-2.5 font-bold text-[0.875rem] cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5"
               >
-                🗑️ delete
+                <Emoji name="trash" size={18} />
+                <span>delete</span>
               </button>
             )}
             <button
               type="submit"
               disabled={saving}
-              className="neo-btn flex-1 bg-[#004F49] text-[#FFFDD0] px-5 py-2.5 font-extrabold text-sm cursor-pointer disabled:opacity-60"
+              className="neo-btn flex-1 bg-[#670626] text-[#FFFDD0] px-5 py-2.5 font-bold text-[1rem] cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2"
             >
-              {saving ? 'saving...' : initialHabit ? 'save habit ✨' : 'create habit 🔥'}
+              <Emoji name={initialHabit ? 'sparkles' : 'fire'} size={18} />
+              <span>{saving ? 'saving...' : initialHabit ? 'save habit' : 'create habit'}</span>
             </button>
           </div>
         </form>

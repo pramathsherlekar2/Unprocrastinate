@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { Timestamp } from 'firebase/firestore';
 import { Plus } from 'lucide-react';
+import { Emoji } from '../../components/Emoji';
+import { EmptyState } from '../../components/EmptyState';
+import { SkeletonCard } from '../../components/Skeleton';
 import type { CalendarEvent, StudyDifficulty } from '../../types';
 import type { TaskInput } from '../todos/useTasks';
 import {
@@ -109,22 +112,23 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
   };
 
   return (
-    <div className="space-y-6 pb-24 md:pb-8">
+    <div className="space-y-6 pb-32 md:pb-10">
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="font-mono-label text-xs font-bold text-[#3F292B]/75">
+          <p className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]/75">
             upload syllabus, notes, slides or PYQs · real Gemini active recall
           </p>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#3F292B] leading-tight mt-0.5">
-            study lab 🧪
+          <h1 className="font-display text-[1.75rem] md:text-[2.25rem] font-extrabold text-[#3F292B] leading-tight mt-1 inline-flex items-center gap-2.5">
+            <span>study lab</span>
+            <Emoji name="test-tube" size={32} />
           </h1>
         </div>
 
         <button
           type="button"
           onClick={() => setUploadOpen(true)}
-          className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+          className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-[0.9375rem] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>upload syllabus / notes</span>
@@ -132,12 +136,15 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
       </header>
 
       {studyLab.error && (
-        <div className="rounded-2xl border-2 border-[#670626] bg-[#FFBDC5] px-4 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-[#670626]">
-          <span>⚠️ {studyLab.error}</span>
+        <div
+          role="alert"
+          className="rounded-[18px] border-2 border-[#3F292B] bg-[#FEFFAF] px-4 py-3 shadow-[4px_4px_0_#3F292B] flex items-center justify-between gap-2 text-[0.875rem] font-extrabold text-[#3F292B]"
+        >
+          <span>{studyLab.error}</span>
           <button
             type="button"
             onClick={() => studyLab.setError(null)}
-            className="neo-pill bg-white text-[#3F292B] px-2.5 py-0.5 cursor-pointer"
+            className="neo-pill bg-white text-[#3F292B] px-3 py-1 cursor-pointer shrink-0"
           >
             ok
           </button>
@@ -146,29 +153,22 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
 
       {studyLab.loading ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-4 h-64 rounded-2xl border-2 border-[#3F292B]/25 bg-white/70 animate-pulse" />
-          <div className="lg:col-span-8 h-80 rounded-2xl border-2 border-[#3F292B]/25 bg-white/70 animate-pulse" />
+          <div className="lg:col-span-4">
+            <SkeletonCard lines={4} />
+          </div>
+          <div className="lg:col-span-8">
+            <SkeletonCard lines={5} />
+          </div>
         </div>
       ) : !activeSubject ? (
-        <div className="neo-card p-8 sm:p-10 text-center space-y-4">
-          <div className="text-5xl">🧪</div>
-          <h2 className="text-2xl font-extrabold text-[#3F292B]">
-            no subjects uploaded yet ✨ add your first syllabus or notes
-          </h2>
-          <p className="text-sm text-[#3F292B]/80 max-w-md mx-auto leading-relaxed">
-            drop a PDF, lecture slide deck (PPTX), Word doc (DOCX), image of handwritten notes, or
-            paste text — Gemini splits it into units &amp; topics and builds flashcards, MCQs,
-            2/5/10-mark answers, cheat sheets, timed mocks, and PYQ predictions.
-          </p>
-          <button
-            type="button"
-            onClick={() => setUploadOpen(true)}
-            className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>upload your first syllabus</span>
-          </button>
-        </div>
+        <EmptyState
+          emoji="test-tube"
+          emojiSize={72}
+          title="no subjects uploaded yet — add your first syllabus or notes"
+          subtitle="drop a PDF, lecture slide deck (PPTX), Word doc (DOCX), image of handwritten notes, or paste text — Gemini splits it into units & topics and builds flashcards, MCQs, 2/5/10-mark answers, cheat sheets, timed mocks, and PYQ predictions."
+          actionLabel="+ upload your first syllabus"
+          onAction={() => setUploadOpen(true)}
+        />
       ) : (
         <>
           {/* Subject Pills Switcher */}
@@ -180,13 +180,14 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
                   key={subj.id}
                   type="button"
                   onClick={() => setSelectedSubjectId(subj.id)}
-                  className={`neo-pill px-3.5 py-2 text-xs font-extrabold cursor-pointer transition-colors ${
+                  className={`neo-pill px-4 py-2 text-[0.875rem] font-bold cursor-pointer transition-colors inline-flex items-center gap-2 ${
                     active
                       ? 'bg-[#3F292B] text-[#FFFDD0]'
                       : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
                   }`}
                 >
-                  📚 {subj.name}
+                  <Emoji name="books" size={16} />
+                  <span>{subj.name}</span>
                 </button>
               );
             })}
@@ -214,10 +215,10 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
             </div>
 
             {/* Right Active Study Workspace */}
-            <div className="lg:col-span-8 space-y-4">
+            <div className="lg:col-span-8 space-y-5">
               {/* Mode Tabs + Difficulty Selector */}
-              <div className="neo-card p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#CDBDFF]">
-                <div className="flex flex-wrap gap-1.5">
+              <div className="neo-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#CDBDFF]">
+                <div className="flex flex-wrap gap-2">
                   {STUDY_TABS.map((tab) => {
                     const active = activeTab === tab.id;
                     return (
@@ -225,13 +226,13 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
                         key={tab.id}
                         type="button"
                         onClick={() => setActiveTab(tab.id)}
-                        className={`neo-pill px-3 py-1.5 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
+                        className={`neo-pill px-3.5 py-2 text-[0.8125rem] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
                           active
                             ? 'bg-[#3F292B] text-[#FFFDD0]'
                             : 'bg-[#FFFDD0] text-[#3F292B] hover:bg-[#FEFFAF]'
                         }`}
                       >
-                        <span>{tab.emoji}</span>
+                        <Emoji emoji={tab.emoji} size={16} />
                         <span>{tab.label}</span>
                       </button>
                     );
@@ -247,7 +248,7 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
                         key={d.id}
                         type="button"
                         onClick={() => setDifficulty(d.id)}
-                        className={`px-2.5 py-1 rounded-full font-mono-label text-[10px] font-bold cursor-pointer transition-colors ${
+                        className={`px-3 py-1 rounded-full font-mono-label text-[0.8125rem] font-medium cursor-pointer transition-colors ${
                           active
                             ? 'bg-[#670626] text-[#FFFDD0]'
                             : 'text-[#3F292B] hover:bg-[#FEFFAF]'

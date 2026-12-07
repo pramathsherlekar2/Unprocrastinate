@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { Emoji } from '../../components/Emoji';
+import { fromDateTimeInputs, toDateTimeInputValue } from '../../lib/date';
 import {
   QUADRANTS,
   TASK_COLORS,
@@ -8,7 +10,6 @@ import {
   type TaskFont,
   type TaskItem,
 } from '../../types';
-import { fromDateTimeInputs, toDateTimeInputValue } from '../../lib/date';
 import type { TaskInput } from './useTasks';
 
 interface TaskModalProps {
@@ -66,12 +67,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   if (!isOpen) return null;
 
   const selectedFontCss =
-    TASK_FONTS.find((f) => f.id === font)?.cssFamily || "'Bricolage Grotesque', sans-serif";
+    TASK_FONTS.find((f) => f.id === font)?.cssFamily || "'Plus Jakarta Sans', sans-serif";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      setError('give your task a title first 📝');
+      setError('give your task a title first');
       return;
     }
     setSaving(true);
@@ -115,17 +116,18 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       aria-label={initialTask ? 'edit task' : 'add a new task'}
     >
       <div
-        className="bg-[#FFFDD0] border-t-[3px] sm:border-[3px] border-[#3F292B] rounded-t-[28px] sm:rounded-[28px] shadow-[6px_6px_0_#3F292B] w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6"
+        className="bg-[#FFFDD0] border-t-2 sm:border-2 border-[#3F292B] rounded-t-[24px] sm:rounded-[24px] shadow-[4px_4px_0_#3F292B] w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl sm:text-2xl font-extrabold text-[#3F292B]">
-            {initialTask ? '✏️ edit task' : '✨ add a task'}
+          <h2 className="font-display text-[1.25rem] sm:text-[1.375rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+            <Emoji name={initialTask ? 'pencil' : 'sparkles'} size={22} />
+            <span>{initialTask ? 'edit task' : 'add a task'}</span>
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] rounded-xl border-2 border-[#3F292B] bg-white font-bold text-[#3F292B] cursor-pointer"
+            className="min-h-[44px] min-w-[44px] rounded-[14px] border-2 border-[#3F292B] bg-white font-bold text-[#3F292B] cursor-pointer"
             aria-label="close task modal"
           >
             ✕
@@ -137,7 +139,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           <div>
             <label
               htmlFor="modal-task-title"
-              className="block font-mono-label text-xs font-bold text-[#3F292B] mb-1.5"
+              className="block font-mono-label text-[0.875rem] font-medium text-[#3F292B] mb-1.5"
             >
               what needs doing?
             </label>
@@ -146,11 +148,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. submit DBMS assignment 📚"
+              placeholder="e.g. submit DBMS assignment"
               maxLength={200}
               autoFocus
               style={{ fontFamily: selectedFontCss, color }}
-              className="w-full min-h-[48px] px-4 rounded-2xl border-[2.5px] border-[#3F292B] bg-white text-base font-bold placeholder:text-[#3F292B]/40"
+              className="neo-input w-full min-h-[48px] px-4 bg-white text-[1rem] font-bold placeholder:text-[#3F292B]/40"
             />
           </div>
 
@@ -159,7 +161,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
             <div>
               <label
                 htmlFor="modal-task-date"
-                className="block font-mono-label text-xs font-bold text-[#3F292B] mb-1.5"
+                className="block font-mono-label text-[0.875rem] font-medium text-[#3F292B] mb-1.5"
               >
                 due date (optional)
               </label>
@@ -168,14 +170,14 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-2xl border-2 border-[#3F292B] bg-white text-sm font-mono-label text-[#3F292B]"
+                className="neo-input w-full min-h-[44px] px-3 bg-white text-[0.875rem] font-mono-label text-[#3F292B]"
               />
             </div>
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label
                   htmlFor="modal-task-time"
-                  className="font-mono-label text-xs font-bold text-[#3F292B]"
+                  className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]"
                 >
                   time (optional)
                 </label>
@@ -186,7 +188,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                       setDueDate('');
                       setDueTime('');
                     }}
-                    className="font-mono-label text-[11px] font-bold text-[#670626] underline cursor-pointer"
+                    className="font-mono-label text-[0.8125rem] font-medium text-[#670626] underline cursor-pointer"
                   >
                     clear
                   </button>
@@ -198,14 +200,14 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                 value={dueTime}
                 disabled={!dueDate}
                 onChange={(e) => setDueTime(e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-2xl border-2 border-[#3F292B] bg-white text-sm font-mono-label text-[#3F292B] disabled:opacity-50"
+                className="neo-input w-full min-h-[44px] px-3 bg-white text-[0.875rem] font-mono-label text-[#3F292B] disabled:opacity-50"
               />
             </div>
           </div>
 
           {/* Quadrant */}
           <div>
-            <span className="block font-mono-label text-xs font-bold text-[#3F292B] mb-1.5">
+            <span className="block font-mono-label text-[0.875rem] font-medium text-[#3F292B] mb-1.5">
               quadrant
             </span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -217,8 +219,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                     key={qKey}
                     type="button"
                     onClick={() => setQuadrant(qKey)}
-                    className={`min-h-[44px] px-3 py-2 rounded-2xl border-2 border-[#3F292B] text-left flex items-center justify-between gap-2 cursor-pointer transition-transform ${
-                      active ? 'shadow-[3px_3px_0_#3F292B] -translate-y-0.5' : 'bg-white opacity-85 hover:opacity-100'
+                    className={`min-h-[44px] px-3 py-2 rounded-[14px] border-2 border-[#3F292B] text-left flex items-center justify-between gap-2 cursor-pointer transition-transform ${
+                      active
+                        ? 'shadow-[4px_4px_0_#3F292B] -translate-y-0.5'
+                        : 'bg-white opacity-85 hover:opacity-100'
                     }`}
                     style={
                       active
@@ -226,10 +230,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                         : { backgroundColor: '#ffffff', color: '#3F292B' }
                     }
                   >
-                    <span className="text-xs font-bold truncate">
-                      {q.emoji} {q.label}
+                    <span className="text-[0.875rem] font-bold truncate inline-flex items-center gap-1.5">
+                      <Emoji emoji={q.emoji} size={18} />
+                      <span className="truncate">{q.label}</span>
                     </span>
-                    {active && <span className="text-xs font-bold">✓</span>}
+                    {active && <span className="text-[0.875rem] font-bold">✓</span>}
                   </button>
                 );
               })}
@@ -238,7 +243,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
 
           {/* Custom Font */}
           <div>
-            <span className="block font-mono-label text-xs font-bold text-[#3F292B] mb-1.5">
+            <span className="block font-mono-label text-[0.875rem] font-medium text-[#3F292B] mb-1.5">
               task font (Aa)
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -250,9 +255,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                     type="button"
                     onClick={() => setFont(f.id)}
                     style={{ fontFamily: f.cssFamily }}
-                    className={`min-h-[44px] px-3 py-2 rounded-2xl border-2 border-[#3F292B] text-sm font-bold cursor-pointer truncate ${
+                    className={`min-h-[44px] px-3 py-2 rounded-[14px] border-2 border-[#3F292B] text-[0.875rem] font-bold cursor-pointer truncate ${
                       active
-                        ? 'bg-[#CDBDFF] text-[#3F292B] shadow-[3px_3px_0_#3F292B]'
+                        ? 'bg-[#CDBDFF] text-[#3F292B] shadow-[4px_4px_0_#3F292B]'
                         : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
                     }`}
                   >
@@ -265,10 +270,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({
 
           {/* Custom Text Color */}
           <div>
-            <span className="block font-mono-label text-xs font-bold text-[#3F292B] mb-1.5">
+            <span className="block font-mono-label text-[0.875rem] font-medium text-[#3F292B] mb-1.5">
               text color
             </span>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               {TASK_COLORS.map((c) => {
                 const active = color === c.id;
                 return (
@@ -278,7 +283,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                     onClick={() => setColor(c.id)}
                     aria-label={c.name}
                     title={c.name}
-                    className={`min-h-[44px] px-3 rounded-full border-2 border-[#3F292B] inline-flex items-center gap-2 cursor-pointer text-xs font-mono-label font-bold ${
+                    className={`min-h-[44px] px-3 rounded-full border-2 border-[#3F292B] inline-flex items-center gap-2 cursor-pointer text-[0.8125rem] font-mono-label font-medium ${
                       active
                         ? 'bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B]'
                         : 'bg-white hover:bg-[#FEFFAF]/60'
@@ -299,24 +304,26 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           <div>
             <label
               htmlFor="modal-future-note"
-              className="block font-mono-label text-xs font-bold text-[#3F292B] mb-1.5"
+              className="flex items-center gap-1.5 font-mono-label text-[0.875rem] font-medium text-[#3F292B] mb-1.5"
             >
-              💌 note to future-you (shows if you try to snooze)
+              <Emoji name="love-letter" size={18} />
+              <span>note to future-you (shows if you try to snooze)</span>
             </label>
             <input
               id="modal-future-note"
               type="text"
               value={futureNote}
               onChange={(e) => setFutureNote(e.target.value)}
-              placeholder="e.g. bro you promised not to push this to midnight 😭"
+              placeholder="e.g. you promised not to push this to midnight"
               maxLength={280}
-              className="w-full min-h-[44px] px-3.5 rounded-2xl border-2 border-[#3F292B] bg-[#FEFFAF]/60 font-hand text-lg font-bold text-[#3F292B] placeholder:text-[#3F292B]/45"
+              className="neo-input w-full min-h-[44px] px-3.5 bg-[#FEFFAF]/60 font-hand text-[1.25rem] font-bold text-[#3F292B] placeholder:text-[#3F292B]/45"
             />
           </div>
 
           {error && (
-            <div className="p-3 rounded-2xl border-2 border-[#3F292B] bg-[#FFBDC5] text-xs font-bold text-[#3F292B]">
-              {error}
+            <div className="p-3 rounded-[14px] border-2 border-[#3F292B] bg-[#FFBDC5] text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-2 w-full">
+              <Emoji name="memo" size={18} />
+              <span>{error}</span>
             </div>
           )}
 
@@ -326,9 +333,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                 type="button"
                 disabled={saving}
                 onClick={handleDelete}
-                className="neo-btn bg-[#FFBDC5] text-[#3F292B] px-4 py-2.5 font-bold text-sm cursor-pointer disabled:opacity-60"
+                className="neo-btn bg-[#FFBDC5] text-[#3F292B] px-4 py-2.5 font-bold text-[0.875rem] cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5"
               >
-                🗑️ delete
+                <Emoji name="trash" size={18} />
+                <span>delete</span>
               </button>
             )}
             {initialTask && !initialTask.completed && onSnooze && (
@@ -339,17 +347,19 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                   onClose();
                   onSnooze(initialTask);
                 }}
-                className="neo-btn bg-[#FEFFAF] text-[#3F292B] px-4 py-2.5 font-bold text-sm cursor-pointer disabled:opacity-60"
+                className="neo-btn bg-[#FEFFAF] text-[#3F292B] px-4 py-2.5 font-bold text-[0.875rem] cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5"
               >
-                😴 snooze
+                <Emoji name="sleep" size={18} />
+                <span>snooze</span>
               </button>
             )}
             <button
               type="submit"
               disabled={saving}
-              className="neo-btn flex-1 bg-[#670626] text-[#FFFDD0] px-5 py-2.5 font-extrabold text-sm cursor-pointer disabled:opacity-60"
+              className="neo-btn flex-1 bg-[#670626] text-[#FFFDD0] px-5 py-2.5 font-extrabold text-[1rem] cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2"
             >
-              {saving ? 'saving...' : initialTask ? 'save changes ✨' : 'add task 🚀'}
+              <Emoji name={initialTask ? 'sparkles' : 'rocket'} size={18} />
+              <span>{saving ? 'saving...' : initialTask ? 'save changes' : 'add task'}</span>
             </button>
           </div>
         </form>

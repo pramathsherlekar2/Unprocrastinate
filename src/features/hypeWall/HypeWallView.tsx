@@ -7,6 +7,7 @@ import {
   Sparkles,
   Tag,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   TASK_FONTS,
@@ -15,6 +16,9 @@ import {
   type TaskFont,
   type VisionItemKind,
 } from '../../types';
+import { Emoji } from '../../components/Emoji';
+import { EmptyState } from '../../components/EmptyState';
+import { SkeletonCard } from '../../components/Skeleton';
 import {
   downloadHypeStoryImage,
   HYPE_PACKS,
@@ -59,7 +63,7 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
 
   const [text, setText] = useState('');
   const [author, setAuthor] = useState('');
-  const [font, setFont] = useState<TaskFont>('Bricolage Grotesque');
+  const [font, setFont] = useState<TaskFont>('Caveat');
   const [paletteIdx, setPaletteIdx] = useState(0);
   const [selectedCollections, setSelectedCollections] = useState<string[]>(['lock in']);
   const [customCollectionInput, setCustomCollectionInput] = useState('');
@@ -149,25 +153,26 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
   const currentTimes = hypeWall.settings?.reminderTimes ?? [];
 
   return (
-    <div className="space-y-6 pb-24 md:pb-8">
+    <div className="space-y-6 pb-32 md:pb-10">
       {/* Header */}
       <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <p className="font-mono-label text-xs font-bold text-[#3F292B]/75">
+          <p className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]/75">
             custom hype stickers, curated packs, Sidekick quotes &amp; 9:16 story export
           </p>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#3F292B] leading-tight mt-0.5">
-            hype wall 💬
+          <h1 className="font-display text-[1.75rem] sm:text-[2.25rem] font-extrabold text-[#3F292B] leading-tight mt-1 flex items-center gap-2.5">
+            <span>hype wall</span>
+            <Emoji name="speech" size={28} />
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => setNotifOpen((v) => !v)}
-            className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-2 inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#CDBDFF]"
+            className="neo-pill bg-white text-[#3F292B] px-4 py-2 text-[0.8125rem] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#FEFFAF]"
           >
-            <Bell className="w-3.5 h-3.5" />
+            <Bell className="w-4 h-4" />
             <span>
               reminders {currentNotifEnabled ? `(${currentTimes.length})` : 'off'}
             </span>
@@ -176,15 +181,16 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
           <button
             type="button"
             onClick={() => setPacksOpen((v) => !v)}
-            className="neo-pill bg-white text-[#3F292B] px-3.5 py-2 cursor-pointer hover:bg-[#FFBDC5]"
+            className="neo-pill bg-white text-[#3F292B] px-4 py-2 text-[0.8125rem] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#FFBDC5]"
           >
-            📦 quote packs
+            <Emoji name="package" size={16} />
+            <span>quote packs</span>
           </button>
 
           <button
             type="button"
             onClick={() => setComposerOpen((v) => !v)}
-            className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-[0.875rem] font-bold inline-flex items-center gap-2 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{composerOpen ? 'close' : 'write quote'}</span>
@@ -193,51 +199,55 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
       </header>
 
       {/* Context Status + Sidekick Personalized Quote Bar */}
-      <div className="neo-card p-4 sm:p-5 bg-[#CDBDFF] flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="space-y-0.5">
-          <p className="text-sm font-extrabold text-[#3F292B]">
-            🤖 want Sidekick to write a quote from your real goals?
+      <div className="neo-card p-5 sm:p-6 bg-[#CDBDFF] flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <p className="font-display text-[1rem] sm:text-[1.125rem] font-bold text-[#3F292B] flex items-center gap-2">
+            <Emoji name="robot" size={22} />
+            <span>want Sidekick to write a quote from your real goals?</span>
           </p>
-          <p className="font-mono-label text-[11px] text-[#3F292B]/80">
+          <p className="font-mono-label text-[0.875rem] text-[#3F292B]/80">
             {hypeWall.homeQuotePick.upcomingExamTitle
               ? `exam week detected (${hypeWall.homeQuotePick.upcomingExamTitle}) · auto-prioritizing exam hype`
-              : 'uses your Manifest goals, streak & upcoming exams via Gemini'}
+              : 'uses your Manifest goals, streak & upcoming exams'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <select
             value={aiVibe}
             onChange={(e) => setAiVibe(e.target.value)}
             aria-label="quote vibe"
-            className="min-h-[40px] px-3 rounded-xl border-2 border-[#3F292B] bg-white text-xs font-bold text-[#3F292B]"
+            className="neo-input min-h-[44px] px-3.5 bg-white text-[0.875rem] font-bold text-[#3F292B]"
           >
-            <option value="exam grind">📝 exam grind</option>
-            <option value="discipline">⚔️ discipline</option>
-            <option value="self-love">🩷 self-love</option>
-            <option value="career">💼 career</option>
-            <option value="gen z unhinged">💀 gen z unhinged</option>
+            <option value="exam grind">exam grind</option>
+            <option value="discipline">discipline</option>
+            <option value="self-love">self-love</option>
+            <option value="career">career</option>
+            <option value="gen z unhinged">gen z unhinged</option>
           </select>
 
           <button
             type="button"
             disabled={hypeWall.generatingAi}
             onClick={() => void hypeWall.generatePersonalizedQuote(aiVibe)}
-            className="neo-btn bg-[#3F292B] text-[#FFFDD0] px-4 py-2 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            className="neo-btn bg-white text-[#3F292B] px-4 py-2.5 text-[0.875rem] font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 hover:bg-[#FEFFAF]"
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <Sparkles className="w-4 h-4" />
             <span>{hypeWall.generatingAi ? 'cooking...' : 'generate from my goals'}</span>
           </button>
         </div>
       </div>
 
       {notice && (
-        <div className="rounded-2xl border-2 border-[#3F292B] bg-[#FEFFAF] px-4 py-2 text-xs font-extrabold text-[#3F292B] flex items-center justify-between">
-          <span>✨ {notice}</span>
+        <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FEFFAF] px-4 py-3 text-[0.875rem] font-extrabold text-[#3F292B] flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-2">
+            <Emoji name="sparkles" size={18} />
+            <span>{notice}</span>
+          </span>
           <button
             type="button"
             onClick={() => setNotice(null)}
-            className="font-mono-label text-[11px] underline cursor-pointer"
+            className="font-mono-label text-[0.875rem] underline cursor-pointer"
           >
             ok
           </button>
@@ -245,12 +255,18 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
       )}
 
       {hypeWall.error && (
-        <div className="rounded-2xl border-2 border-[#670626] bg-[#FFBDC5] px-4 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-[#670626]">
-          <span>⚠️ {hypeWall.error}</span>
+        <div
+          role="alert"
+          className="neo-card bg-[#FEFFAF] px-4 py-3.5 flex items-center justify-between gap-2 text-[0.875rem] font-extrabold text-[#3F292B]"
+        >
+          <span className="inline-flex items-center gap-2">
+            {hypeWall.error.startsWith('🤖') && <Emoji name="robot" size={18} />}
+            <span>{hypeWall.error.replace(/^🤖\s*/, '')}</span>
+          </span>
           <button
             type="button"
             onClick={() => hypeWall.setError(null)}
-            className="neo-pill bg-white text-[#3F292B] px-2.5 py-0.5 cursor-pointer"
+            className="neo-pill bg-white text-[#3F292B] px-3.5 py-1 cursor-pointer shrink-0"
           >
             ok
           </button>
@@ -259,17 +275,18 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
 
       {/* Notification Schedule Drawer */}
       {notifOpen && (
-        <div className="neo-card p-5 space-y-4 bg-[#FEFFAF]">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="neo-card p-5 sm:p-6 space-y-4 bg-[#FEFFAF]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-extrabold text-[#3F292B]">
-                🔔 scheduled quote notifications
+              <h2 className="font-display text-[1.125rem] font-bold text-[#3F292B] flex items-center gap-2">
+                <Emoji name="bell" size={20} />
+                <span>scheduled quote notifications</span>
               </h2>
-              <p className="font-mono-label text-xs text-[#3F292B]/75">
+              <p className="font-mono-label text-[0.875rem] text-[#3F292B]/75 mt-1">
                 receive a context-aware quote notification at the exact times you pick
               </p>
             </div>
-            <label className="inline-flex items-center gap-2 font-mono-label text-xs font-bold cursor-pointer">
+            <label className="inline-flex items-center gap-2 font-mono-label text-[0.875rem] font-bold cursor-pointer">
               <input
                 type="checkbox"
                 checked={currentNotifEnabled}
@@ -286,26 +303,29 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
             <button
               type="button"
               onClick={() => void onRequestNotifications()}
-              className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3.5 py-1.5 cursor-pointer"
+              className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-4 py-2 text-[0.8125rem] inline-flex items-center gap-1.5 cursor-pointer"
             >
-              🔔 allow browser notifications
+              <Emoji name="bell" size={16} />
+              <span>allow browser notifications</span>
             </button>
           )}
 
           <div className="flex flex-wrap items-center gap-2">
             {currentTimes.length === 0 ? (
-              <span className="font-mono-label text-xs text-[#3F292B]/70">
+              <span className="font-mono-label text-[0.875rem] text-[#3F292B]/70">
                 no reminder times set yet
               </span>
             ) : (
               currentTimes.map((time) => (
                 <span
                   key={time}
-                  className="neo-pill bg-white text-[#3F292B] pl-3 pr-1.5 py-1 inline-flex items-center gap-1.5"
+                  className="neo-pill bg-white text-[#3F292B] pl-3.5 pr-2 py-1 text-[0.8125rem] inline-flex items-center gap-2"
                 >
-                  <span>⏰ {time}</span>
+                  <Emoji name="alarm" size={16} />
+                  <span>{time}</span>
                   <button
                     type="button"
+                    aria-label={`remove ${time}`}
                     onClick={() =>
                       void hypeWall.saveReminderSettings(
                         currentNotifEnabled,
@@ -314,26 +334,26 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                     }
                     className="w-5 h-5 rounded-full hover:bg-[#FFBDC5] flex items-center justify-center cursor-pointer"
                   >
-                    ✕
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </span>
               ))
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <input
               type="time"
               value={newTimeInput}
               onChange={(e) => setNewTimeInput(e.target.value)}
-              className="min-h-[40px] px-3 rounded-xl border-2 border-[#3F292B] bg-white text-xs font-bold text-[#3F292B]"
+              className="neo-input min-h-[44px] px-3.5 bg-white text-[0.875rem] font-bold text-[#3F292B]"
             />
             <button
               type="button"
               onClick={() =>
                 void hypeWall.saveReminderSettings(true, [...currentTimes, newTimeInput])
               }
-              className="neo-btn bg-[#3F292B] text-[#FFFDD0] px-4 py-2 text-xs font-extrabold cursor-pointer"
+              className="neo-btn bg-white text-[#3F292B] px-4 py-2 text-[0.875rem] font-bold cursor-pointer hover:bg-[#CDBDFF]"
             >
               + add time
             </button>
@@ -343,11 +363,11 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
 
       {/* Custom Quote Composer */}
       {composerOpen && (
-        <form onSubmit={handleSaveCustom} className="neo-card p-5 space-y-4 bg-white">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-            <div className="md:col-span-8 space-y-3">
+        <form onSubmit={handleSaveCustom} className="neo-card p-5 sm:p-6 space-y-5 bg-white">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+            <div className="md:col-span-8 space-y-3.5">
               <div>
-                <label className="font-mono-label text-xs font-bold text-[#3F292B] block mb-1">
+                <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block mb-1.5">
                   your hype quote
                 </label>
                 <textarea
@@ -357,13 +377,13 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                   rows={3}
                   maxLength={360}
                   placeholder="write something that snaps you straight into lock-in mode..."
-                  className="w-full p-3 rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/50 text-sm font-bold text-[#3F292B]"
+                  className="neo-input w-full p-3.5 bg-[#FFFDD0]/50 text-[0.9375rem] font-bold text-[#3F292B]"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="font-mono-label text-xs font-bold text-[#3F292B] block mb-1">
+                  <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block mb-1.5">
                     author / source (optional)
                   </label>
                   <input
@@ -372,17 +392,17 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                     onChange={(e) => setAuthor(e.target.value)}
                     maxLength={80}
                     placeholder="e.g. me at 2am / coach"
-                    className="w-full min-h-[40px] px-3 rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/50 text-xs font-bold text-[#3F292B]"
+                    className="neo-input w-full min-h-[44px] px-3.5 bg-[#FFFDD0]/50 text-[0.875rem] font-bold text-[#3F292B]"
                   />
                 </div>
                 <div>
-                  <label className="font-mono-label text-xs font-bold text-[#3F292B] block mb-1">
+                  <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block mb-1.5">
                     font
                   </label>
                   <select
                     value={font}
                     onChange={(e) => setFont(e.target.value as TaskFont)}
-                    className="w-full min-h-[40px] px-3 rounded-xl border-2 border-[#3F292B] bg-white text-xs font-bold text-[#3F292B]"
+                    className="neo-input w-full min-h-[44px] px-3.5 bg-white text-[0.875rem] font-bold text-[#3F292B]"
                   >
                     {TASK_FONTS.map((f) => (
                       <option key={f.id} value={f.id}>
@@ -396,7 +416,7 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
 
             {/* Live Sticker Preview */}
             <div className="md:col-span-4 flex flex-col justify-between">
-              <span className="font-mono-label text-xs font-bold text-[#3F292B] mb-1">
+              <span className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] mb-1.5">
                 live sticker preview
               </span>
               <div
@@ -404,16 +424,19 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                   backgroundColor: (HYPE_STICKER_PALETTES[paletteIdx] ?? HYPE_STICKER_PALETTES[0]).bgHex,
                   color: (HYPE_STICKER_PALETTES[paletteIdx] ?? HYPE_STICKER_PALETTES[0]).textColor,
                   fontFamily:
-                    TASK_FONTS.find((f) => f.id === font)?.cssFamily ||
-                    "'Bricolage Grotesque', sans-serif",
+                    font !== 'Bricolage Grotesque'
+                      ? TASK_FONTS.find((f) => f.id === font)?.cssFamily || "'Caveat', cursive"
+                      : "'Caveat', cursive",
                 }}
-                className="flex-1 rounded-2xl border-[2.5px] border-[#3F292B] shadow-[4px_4px_0_#3F292B] p-4 flex flex-col justify-center min-h-[120px]"
+                className="flex-1 rounded-[24px] border-2 border-[#3F292B] shadow-[4px_4px_0_#3F292B] p-5 flex flex-col justify-center min-h-[132px]"
               >
-                <p className="text-base font-extrabold leading-snug break-words">
-                  “{text.trim() || 'your quote preview shows up right here ✨'}”
+                <p className="text-[1.375rem] font-bold leading-snug break-words">
+                  “{text.trim() || 'your quote preview shows up right here'}”
                 </p>
                 {author.trim() && (
-                  <p className="font-mono-label text-[10px] mt-2 opacity-80">— {author.trim()}</p>
+                  <p className="font-mono-label text-[0.8125rem] mt-2 opacity-85">
+                    — {author.trim()}
+                  </p>
                 )}
               </div>
             </div>
@@ -421,7 +444,7 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
 
           {/* Sticker Colour Picker */}
           <div>
-            <span className="font-mono-label text-xs font-bold text-[#3F292B] block mb-1.5">
+            <span className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block mb-2">
               sticker colour &amp; contrast
             </span>
             <div className="flex flex-wrap gap-2">
@@ -430,7 +453,7 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                   key={pal.id}
                   type="button"
                   onClick={() => setPaletteIdx(idx)}
-                  className={`neo-pill px-3 py-1 text-[11px] cursor-pointer ${
+                  className={`neo-pill px-3.5 py-1.5 text-[0.8125rem] cursor-pointer ${
                     paletteIdx === idx ? 'ring-2 ring-[#3F292B] ring-offset-2' : ''
                   }`}
                   style={{ backgroundColor: pal.bgHex, color: pal.textColor }}
@@ -443,8 +466,8 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
 
           {/* Collections & Context Tags */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <span className="font-mono-label text-xs font-bold text-[#3F292B] block">
+            <div className="space-y-2.5">
+              <span className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block">
                 collections
               </span>
               <div className="flex flex-wrap gap-1.5">
@@ -455,7 +478,7 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                       key={col}
                       type="button"
                       onClick={() => toggleCollectionDraft(col)}
-                      className={`neo-pill px-2.5 py-1 text-[10px] cursor-pointer ${
+                      className={`neo-pill px-3 py-1 text-[0.8125rem] cursor-pointer ${
                         active
                           ? 'bg-[#3F292B] text-[#FFFDD0]'
                           : 'bg-[#FFFDD0] text-[#3F292B]'
@@ -466,27 +489,27 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                   );
                 })}
               </div>
-              <div className="flex gap-1.5">
+              <div className="flex gap-2">
                 <input
                   type="text"
                   value={customCollectionInput}
                   onChange={(e) => setCustomCollectionInput(e.target.value)}
                   maxLength={40}
                   placeholder="new collection name..."
-                  className="flex-1 min-h-[36px] px-2.5 rounded-xl border-2 border-[#3F292B] bg-white text-xs font-bold"
+                  className="neo-input flex-1 min-h-[44px] px-3 bg-white text-[0.875rem] font-bold"
                 />
                 <button
                   type="button"
                   onClick={handleAddCustomCollectionDraft}
-                  className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 cursor-pointer"
+                  className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-1.5 text-[0.8125rem] cursor-pointer"
                 >
                   + tag
                 </button>
               </div>
             </div>
 
-            <div className="space-y-2">
-              <span className="font-mono-label text-xs font-bold text-[#3F292B] block">
+            <div className="space-y-2.5">
+              <span className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block">
                 when should this quote surface? (context-aware)
               </span>
               <div className="flex flex-wrap gap-1.5">
@@ -497,7 +520,7 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => handleToggleContextTag(opt.id)}
-                      className={`neo-pill px-2.5 py-1 text-[10px] cursor-pointer ${
+                      className={`neo-pill px-3 py-1 text-[0.8125rem] cursor-pointer ${
                         active
                           ? 'bg-[#004F49] text-[#FFFDD0]'
                           : 'bg-white text-[#3F292B]'
@@ -515,9 +538,10 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
             <button
               type="submit"
               disabled={saving || !text.trim()}
-              className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-sm font-extrabold cursor-pointer disabled:opacity-50"
+              className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-[0.875rem] font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
-              {saving ? 'pinning...' : 'pin to hype wall 💬'}
+              <Emoji name="speech" size={18} />
+              <span>{saving ? 'pinning...' : 'pin to hype wall'}</span>
             </button>
           </div>
         </form>
@@ -525,18 +549,21 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
 
       {/* Built-In Curated Quote Packs Browser */}
       {packsOpen && (
-        <div className="neo-card p-5 space-y-4 bg-[#FFFDD0]">
+        <div className="neo-card p-5 sm:p-6 space-y-4 bg-[#FFFDD0]">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-lg font-extrabold text-[#3F292B]">📦 built-in quote packs</h2>
-              <p className="font-mono-label text-xs text-[#3F292B]/70">
+              <h2 className="font-display text-[1.125rem] font-bold text-[#3F292B] flex items-center gap-2">
+                <Emoji name="package" size={20} />
+                <span>built-in quote packs</span>
+              </h2>
+              <p className="font-mono-label text-[0.875rem] text-[#3F292B]/75 mt-1">
                 add any individual quote or save a full themed pack to your personal wall
               </p>
             </div>
             <button
               type="button"
               onClick={() => setPacksOpen(false)}
-              className="neo-pill bg-white text-[#3F292B] px-3 py-1 cursor-pointer"
+              className="neo-pill bg-white text-[#3F292B] px-3.5 py-1.5 text-[0.8125rem] cursor-pointer"
             >
               close
             </button>
@@ -544,18 +571,21 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {HYPE_PACKS.map((pack) => (
-              <div key={pack.id} className="rounded-2xl border-2 border-[#3F292B] bg-white p-4 space-y-3">
+              <div key={pack.id} className="rounded-[20px] border-2 border-[#3F292B] bg-white p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-base font-extrabold text-[#3F292B]">
-                      {pack.emoji} {pack.label}
+                    <h3 className="font-display text-[1rem] font-bold text-[#3F292B] flex items-center gap-2">
+                      <Emoji emoji={pack.emoji} size={20} />
+                      <span>{pack.label}</span>
                     </h3>
-                    <p className="font-mono-label text-[10px] text-[#3F292B]/70">{pack.tagline}</p>
+                    <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 mt-0.5">
+                      {pack.tagline}
+                    </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => void hypeWall.importPackQuotes(pack)}
-                    className="neo-pill px-3 py-1 text-[11px] cursor-pointer"
+                    className="neo-pill px-3.5 py-1.5 text-[0.8125rem] cursor-pointer shrink-0"
                     style={{
                       backgroundColor: pack.defaultBgHex,
                       color: pack.defaultTextColor,
@@ -565,15 +595,15 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                   </button>
                 </div>
 
-                <ul className="space-y-1.5">
+                <ul className="space-y-2">
                   {pack.quotes.map((pq) => {
                     const already = savedTexts.has(pq.text.toLowerCase());
                     return (
                       <li
                         key={pq.text}
-                        className="rounded-xl border border-[#3F292B]/35 bg-[#FFFDD0]/60 px-3 py-2 flex items-center justify-between gap-2"
+                        className="rounded-[14px] border border-[#3F292B]/35 bg-[#FFFDD0]/60 px-3.5 py-2.5 flex items-center justify-between gap-2"
                       >
-                        <span className="text-xs font-bold text-[#3F292B] leading-snug">
+                        <span className="text-[0.875rem] font-bold text-[#3F292B] leading-snug">
                           “{pq.text}”
                         </span>
                         <button
@@ -586,13 +616,13 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                               pack: pack.id,
                               collections: [pack.defaultCollection],
                               isFavorite: false,
-                              font: 'Bricolage Grotesque',
+                              font: 'Caveat',
                               textColor: pack.defaultTextColor,
                               bgHex: pack.defaultBgHex,
                               contextTags: [pack.defaultContextTag],
                             })
                           }
-                          className={`neo-pill px-2.5 py-0.5 text-[10px] shrink-0 ${
+                          className={`neo-pill px-3 py-1 text-[0.8125rem] shrink-0 ${
                             already
                               ? 'bg-[#CAD183] text-[#3F292B]'
                               : 'bg-white text-[#3F292B] cursor-pointer hover:bg-[#FEFFAF]'
@@ -616,7 +646,7 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
           <button
             type="button"
             onClick={() => setFilterMode('all')}
-            className={`neo-pill px-3.5 py-1.5 text-xs cursor-pointer ${
+            className={`neo-pill px-3.5 py-1.5 text-[0.8125rem] cursor-pointer ${
               filterMode === 'all'
                 ? 'bg-[#3F292B] text-[#FFFDD0]'
                 : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
@@ -628,13 +658,14 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
           <button
             type="button"
             onClick={() => setFilterMode('favorites')}
-            className={`neo-pill px-3.5 py-1.5 text-xs cursor-pointer ${
+            className={`neo-pill px-3.5 py-1.5 text-[0.8125rem] inline-flex items-center gap-1.5 cursor-pointer ${
               filterMode === 'favorites'
                 ? 'bg-[#670626] text-[#FFFDD0]'
                 : 'bg-[#FFBDC5] text-[#3F292B] hover:bg-[#F4A2D0]'
             }`}
           >
-            ⭐ favourites ({hypeWall.quotes.filter((q) => q.isFavorite).length})
+            <Emoji name="star" size={14} />
+            <span>favourites ({hypeWall.quotes.filter((q) => q.isFavorite).length})</span>
           </button>
 
           {allCollections.map((col) => {
@@ -645,7 +676,7 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                 key={col}
                 type="button"
                 onClick={() => setFilterMode(col)}
-                className={`neo-pill px-3 py-1.5 text-xs cursor-pointer ${
+                className={`neo-pill px-3.5 py-1.5 text-[0.8125rem] cursor-pointer ${
                   filterMode === col
                     ? 'bg-[#3F292B] text-[#FFFDD0]'
                     : 'bg-[#FFFDD0] text-[#3F292B] hover:bg-[#FEFFAF]'
@@ -660,60 +691,47 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
 
       {/* Main Wall Content */}
       {hypeWall.loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="h-44 rounded-2xl border-2 border-[#3F292B]/25 bg-white/70 animate-pulse"
-            />
+            <SkeletonCard key={i} lines={4} />
           ))}
         </div>
       ) : hypeWall.quotes.length === 0 ? (
-        <div className="neo-card p-8 sm:p-10 text-center space-y-4">
-          <div className="text-4xl">💬</div>
-          <h2 className="text-2xl font-extrabold text-[#3F292B]">
-            no hype quotes pinned yet ✨ add your first one
-          </h2>
-          <p className="text-sm text-[#3F292B]/75 max-w-md mx-auto leading-relaxed">
-            write your own pep talk, import a pack (exam grind, discipline, self-love, career, gen z
-            unhinged), or ask Sidekick to generate one from your real goals.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setComposerOpen(true)}
-              className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-sm font-bold cursor-pointer"
-            >
-              + write a quote
-            </button>
+        <div className="space-y-4">
+          <EmptyState
+            emoji="speech"
+            emojiSize={64}
+            title="no hype quotes pinned yet — add your first one"
+            description="write your own pep talk, import a pack (exam grind, discipline, self-love, career, gen z unhinged), or ask Sidekick to generate one from your real goals."
+            ctaLabel="+ write a quote"
+            onCta={() => setComposerOpen(true)}
+          />
+          <div className="flex justify-center">
             <button
               type="button"
               onClick={() => setPacksOpen(true)}
-              className="neo-btn bg-[#FEFFAF] text-[#3F292B] px-5 py-2.5 text-sm font-bold cursor-pointer"
+              className="neo-pill bg-white text-[#3F292B] px-4 py-2 text-[0.875rem] font-bold inline-flex items-center gap-2 cursor-pointer hover:bg-[#FEFFAF]"
             >
-              📦 browse quote packs
+              <Emoji name="package" size={18} />
+              <span>browse quote packs</span>
             </button>
           </div>
         </div>
       ) : filteredQuotes.length === 0 ? (
-        <div className="neo-card p-8 text-center space-y-2">
-          <p className="text-base font-extrabold text-[#3F292B]">
-            no quotes in &ldquo;{filterMode}&rdquo; yet ✨
-          </p>
-          <button
-            type="button"
-            onClick={() => setFilterMode('all')}
-            className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-4 py-1.5 cursor-pointer"
-          >
-            show all quotes
-          </button>
-        </div>
+        <EmptyState
+          emoji="sparkles"
+          emojiSize={56}
+          title={`no quotes in "${filterMode}" yet`}
+          ctaLabel="show all quotes"
+          onCta={() => setFilterMode('all')}
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
           {filteredQuotes.map((q) => {
             const fontCss =
-              TASK_FONTS.find((f) => f.id === q.font)?.cssFamily ||
-              "'Bricolage Grotesque', sans-serif";
+              q.font !== 'Bricolage Grotesque'
+                ? TASK_FONTS.find((f) => f.id === q.font)?.cssFamily || "'Caveat', cursive"
+                : "'Caveat', cursive";
             const editingCols = editingCollectionsQuoteId === q.id;
 
             return (
@@ -722,20 +740,26 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                 style={{
                   backgroundColor: q.bgHex,
                   color: q.textColor,
-                  fontFamily: fontCss,
                 }}
-                className="rounded-[24px] border-[3px] border-[#3F292B] shadow-[5px_5px_0_#3F292B] p-5 flex flex-col justify-between gap-4"
+                className="neo-card p-5 sm:p-6 flex flex-col justify-between gap-4"
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-label text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-current/40">
-                      {q.pack === 'sidekick' ? '🤖 sidekick' : q.pack.replace('_', ' ')}
+                    <span className="font-mono-label text-[0.8125rem] font-bold px-3 py-0.5 rounded-full border border-current/40 inline-flex items-center gap-1.5">
+                      {q.pack === 'sidekick' ? (
+                        <>
+                          <Emoji name="robot" size={14} />
+                          <span>sidekick</span>
+                        </>
+                      ) : (
+                        <span>{q.pack.replace('_', ' ')}</span>
+                      )}
                     </span>
                     <button
                       type="button"
                       onClick={() => void hypeWall.toggleFavorite(q)}
                       aria-label={q.isFavorite ? 'unfavourite quote' : 'favourite quote'}
-                      className="w-8 h-8 rounded-full border border-current/40 bg-white/25 flex items-center justify-center cursor-pointer"
+                      className="w-9 h-9 rounded-full border border-current/40 bg-white/25 flex items-center justify-center cursor-pointer"
                     >
                       <Heart
                         className="w-4 h-4"
@@ -744,20 +768,23 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                     </button>
                   </div>
 
-                  <p className="text-xl font-extrabold leading-snug break-words">
+                  <p
+                    style={{ fontFamily: fontCss }}
+                    className="text-[1.5rem] sm:text-[1.625rem] font-bold leading-snug break-words"
+                  >
                     “{q.text}”
                   </p>
 
                   {q.author && (
-                    <p className="font-mono-label text-xs opacity-85">— {q.author}</p>
+                    <p className="font-mono-label text-[0.875rem] opacity-85">— {q.author}</p>
                   )}
 
                   {q.collections.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-1.5">
                       {q.collections.map((c) => (
                         <span
                           key={c}
-                          className="font-mono-label text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/25 border border-current/30"
+                          className="font-mono-label text-[0.8125rem] font-bold px-2.5 py-0.5 rounded-full bg-white/25 border border-current/30"
                         >
                           #{c}
                         </span>
@@ -766,8 +793,8 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                   )}
 
                   {editingCols && (
-                    <div className="rounded-xl border-2 border-[#3F292B] bg-white text-[#3F292B] p-2.5 space-y-2">
-                      <div className="flex flex-wrap gap-1">
+                    <div className="rounded-[16px] border-2 border-[#3F292B] bg-white text-[#3F292B] p-3 space-y-2.5">
+                      <div className="flex flex-wrap gap-1.5">
                         {allCollections.map((col) => {
                           const has = q.collections.includes(col);
                           return (
@@ -775,7 +802,7 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                               key={col}
                               type="button"
                               onClick={() => void handleToggleQuoteCollection(q, col)}
-                              className={`px-2 py-0.5 rounded-full border border-[#3F292B] font-mono-label text-[10px] font-bold cursor-pointer ${
+                              className={`px-2.5 py-0.5 rounded-full border border-[#3F292B] font-mono-label text-[0.8125rem] font-bold cursor-pointer ${
                                 has ? 'bg-[#3F292B] text-[#FFFDD0]' : 'bg-[#FFFDD0]'
                               }`}
                             >
@@ -784,13 +811,13 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                           );
                         })}
                       </div>
-                      <div className="flex gap-1">
+                      <div className="flex gap-1.5">
                         <input
                           type="text"
                           value={quickColInput}
                           onChange={(e) => setQuickColInput(e.target.value)}
                           placeholder="add collection..."
-                          className="flex-1 px-2 py-1 rounded border border-[#3F292B] text-[11px] font-bold"
+                          className="flex-1 px-2.5 py-1.5 rounded-[10px] border border-[#3F292B] text-[0.875rem] font-bold"
                         />
                         <button
                           type="button"
@@ -803,7 +830,7 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                             }
                             setQuickColInput('');
                           }}
-                          className="px-2 py-1 rounded bg-[#3F292B] text-[#FFFDD0] font-mono-label text-[10px] font-bold cursor-pointer"
+                          className="px-3 py-1.5 rounded-[10px] bg-[#3F292B] text-[#FFFDD0] font-mono-label text-[0.8125rem] font-bold cursor-pointer"
                         >
                           add
                         </button>
@@ -813,15 +840,15 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                 </div>
 
                 {/* Card Actions */}
-                <div className="flex flex-wrap items-center justify-between gap-1.5 pt-3 border-t border-current/25">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-current/25">
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       title="export 9:16 story PNG with logo"
                       onClick={() => downloadHypeStoryImage(q)}
-                      className="font-mono-label text-[10px] font-bold px-2.5 py-1.5 rounded-xl border border-current/45 bg-white/20 hover:bg-white/35 inline-flex items-center gap-1 cursor-pointer"
+                      className="font-mono-label text-[0.8125rem] font-bold px-3 py-1.5 rounded-[12px] border border-current/45 bg-white/20 hover:bg-white/35 inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Download className="w-3 h-3" />
+                      <Download className="w-3.5 h-3.5" />
                       <span>9:16 story</span>
                     </button>
 
@@ -831,9 +858,9 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                       onClick={() =>
                         setEditingCollectionsQuoteId((prev) => (prev === q.id ? null : q.id))
                       }
-                      className="w-7 h-7 rounded-xl border border-current/45 bg-white/20 hover:bg-white/35 flex items-center justify-center cursor-pointer"
+                      className="w-8 h-8 rounded-[12px] border border-current/45 bg-white/20 hover:bg-white/35 flex items-center justify-center cursor-pointer"
                     >
-                      <Tag className="w-3 h-3" />
+                      <Tag className="w-3.5 h-3.5" />
                     </button>
 
                     <button
@@ -853,9 +880,10 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                         });
                         setNotice('pinned quote sticker to your Manifest vision board!');
                       }}
-                      className="font-mono-label text-[10px] font-bold px-2 py-1.5 rounded-xl border border-current/45 bg-white/20 hover:bg-white/35 cursor-pointer"
+                      className="font-mono-label text-[0.8125rem] font-bold px-2.5 py-1.5 rounded-[12px] border border-current/45 bg-white/20 hover:bg-white/35 inline-flex items-center gap-1 cursor-pointer"
                     >
-                      📌 vision
+                      <Emoji name="pushpin" size={14} />
+                      <span>vision</span>
                     </button>
                   </div>
 
@@ -863,9 +891,9 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                     type="button"
                     onClick={() => void hypeWall.deleteQuote(q.id)}
                     aria-label="delete quote"
-                    className="w-7 h-7 rounded-xl border border-current/45 bg-white/20 hover:bg-[#FFBDC5] hover:text-[#670626] flex items-center justify-center cursor-pointer"
+                    className="w-8 h-8 rounded-[12px] border border-current/45 bg-white/20 hover:bg-[#FFBDC5] hover:text-[#670626] flex items-center justify-center cursor-pointer"
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>

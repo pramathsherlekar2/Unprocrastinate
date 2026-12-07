@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Emoji } from '../../components/Emoji';
 import type { MemoryCategory, SidekickMemory } from '../../types';
 import { MEMORY_CATEGORIES } from './sidekickUtils';
 
@@ -66,15 +67,16 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
       <div
         role="dialog"
         aria-label="sidekick remembers manager"
-        className="neo-card w-full max-w-lg max-h-[88vh] flex flex-col p-5 sm:p-6 space-y-4 overflow-hidden"
+        className="neo-card w-full max-w-lg max-h-[88vh] flex flex-col p-5 sm:p-6 space-y-5 overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-xl font-extrabold text-[#3F292B]">
-              🧠 sidekick remembers
+            <h2 className="font-display text-[1.25rem] md:text-[1.375rem] font-extrabold text-[#3F292B] inline-flex items-center gap-2">
+              <Emoji name="brain" size={24} />
+              <span>sidekick remembers</span>
             </h2>
-            <p className="font-mono-label text-xs text-[#3F292B]/75 mt-0.5">
+            <p className="font-mono-label text-[0.875rem] text-[#3F292B]/75 mt-1">
               facts you share help sidekick personalize replies without repeating yourself.
             </p>
           </div>
@@ -82,19 +84,20 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="close memory modal"
-            className="w-9 h-9 rounded-xl border-2 border-[#3F292B] bg-[#FEFFAF] flex items-center justify-center cursor-pointer shrink-0"
+            className="w-10 h-10 rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF] flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Memory ON / OFF Switch */}
-        <div className="rounded-2xl border-2 border-[#3F292B] bg-[#FFFDD0] px-4 py-3 flex items-center justify-between gap-3">
+        <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FFFDD0] px-4 py-3 flex items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-extrabold text-[#3F292B]">
-              {memoryEnabled ? 'memory is on ✨' : 'memory is paused 💤'}
+            <p className="text-[0.9375rem] font-extrabold text-[#3F292B] inline-flex items-center gap-1.5">
+              <span>{memoryEnabled ? 'memory is on' : 'memory is paused'}</span>
+              <Emoji name={memoryEnabled ? 'sparkles' : 'zzz'} size={18} />
             </p>
-            <p className="font-mono-label text-[11px] text-[#3F292B]/70">
+            <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 mt-0.5">
               {memoryEnabled
                 ? 'sidekick uses and updates saved facts in chats.'
                 : 'saved facts are hidden from prompts until you turn memory back on.'}
@@ -103,7 +106,7 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
           <button
             type="button"
             onClick={() => void onToggleMemoryEnabled(!memoryEnabled)}
-            className={`neo-pill px-3.5 py-2 cursor-pointer font-bold shrink-0 ${
+            className={`neo-pill px-4 py-2 cursor-pointer font-bold shrink-0 ${
               memoryEnabled
                 ? 'bg-[#004F49] text-[#FFFDD0]'
                 : 'bg-[#FFBDC5] text-[#3F292B]'
@@ -114,7 +117,7 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
         </div>
 
         {/* Add Memory Manually */}
-        <form onSubmit={(e) => void handleAdd(e)} className="space-y-2">
+        <form onSubmit={(e) => void handleAdd(e)} className="space-y-2.5">
           <div className="flex flex-wrap gap-1.5">
             {MEMORY_CATEGORIES.map((cat) => {
               const active = newCategory === cat.id;
@@ -123,11 +126,12 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
                   key={cat.id}
                   type="button"
                   onClick={() => setNewCategory(cat.id)}
-                  className={`neo-pill px-2.5 py-1 text-[11px] cursor-pointer ${
+                  className={`neo-pill px-3 py-1 text-[0.8125rem] cursor-pointer inline-flex items-center gap-1.5 ${
                     active ? 'bg-[#3F292B] text-[#FFFDD0]' : 'bg-white text-[#3F292B]'
                   }`}
                 >
-                  {cat.emoji} {cat.label}
+                  <Emoji emoji={cat.emoji} size={15} />
+                  <span>{cat.label}</span>
                 </button>
               );
             })}
@@ -139,12 +143,12 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
               onChange={(e) => setNewFact(e.target.value)}
               maxLength={240}
               placeholder="e.g. CSE 2nd year · studies best after 8pm"
-              className="flex-1 min-w-0 rounded-xl border-2 border-[#3F292B] bg-white px-3 py-2 text-sm text-[#3F292B] focus:outline-none focus:ring-2 focus:ring-[#670626]"
+              className="neo-input flex-1 min-w-0 px-3.5 py-2.5 text-[0.9375rem] text-[#3F292B]"
             />
             <button
               type="submit"
               disabled={!newFact.trim() || saving}
-              className="neo-btn bg-[#670626] text-[#FFFDD0] px-3.5 py-2 text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-[0.875rem] font-extrabold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
             >
               <Plus className="w-4 h-4" />
               <span>add</span>
@@ -153,13 +157,16 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
         </form>
 
         {/* Saved Memory List */}
-        <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+        <div className="flex-1 overflow-y-auto space-y-3 pr-1 sidebar-scroll">
           {memories.length === 0 ? (
-            <div className="rounded-2xl border-2 border-dashed border-[#3F292B]/40 bg-[#FEFFAF]/60 p-6 text-center space-y-1.5">
-              <p className="text-sm font-extrabold text-[#3F292B]">
-                no saved memories yet 🧠
+            <div className="rounded-[18px] border-2 border-dashed border-[#3F292B]/40 bg-[#FEFFAF]/60 p-6 text-center space-y-2">
+              <div className="flex justify-center">
+                <Emoji name="brain" size={48} />
+              </div>
+              <p className="text-[1rem] font-extrabold text-[#3F292B]">
+                no saved memories yet
               </p>
-              <p className="font-mono-label text-xs text-[#3F292B]/70">
+              <p className="font-mono-label text-[0.875rem] text-[#3F292B]/70">
                 mention your branch, year, or goals in chat—or add a note above.
               </p>
             </div>
@@ -173,23 +180,24 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
               return (
                 <div
                   key={mem.id}
-                  className="rounded-2xl border-2 border-[#3F292B] bg-white p-3 space-y-2"
+                  className="rounded-[18px] border-2 border-[#3F292B] bg-white p-3.5 space-y-2"
                 >
                   {isEditing ? (
                     <div className="space-y-2">
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-wrap gap-1.5">
                         {MEMORY_CATEGORIES.map((cat) => (
                           <button
                             key={cat.id}
                             type="button"
                             onClick={() => setEditCategory(cat.id)}
-                            className={`neo-pill px-2 py-0.5 text-[10px] cursor-pointer ${
+                            className={`neo-pill px-2.5 py-1 text-[0.8125rem] cursor-pointer inline-flex items-center gap-1 ${
                               editCategory === cat.id
                                 ? 'bg-[#3F292B] text-[#FFFDD0]'
                                 : 'bg-[#FFFDD0] text-[#3F292B]'
                             }`}
                           >
-                            {cat.emoji} {cat.label}
+                            <Emoji emoji={cat.emoji} size={14} />
+                            <span>{cat.label}</span>
                           </button>
                         ))}
                       </div>
@@ -198,7 +206,7 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
                         value={editFact}
                         onChange={(e) => setEditFact(e.target.value)}
                         maxLength={240}
-                        className="w-full rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/60 px-3 py-1.5 text-sm text-[#3F292B]"
+                        className="w-full rounded-[14px] border-2 border-[#3F292B] bg-[#FFFDD0]/60 px-3 py-2 text-[0.9375rem] text-[#3F292B]"
                       />
                       <div className="flex justify-end gap-2">
                         <button
@@ -220,10 +228,11 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
                   ) : (
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <span className="inline-block neo-pill bg-[#FEFFAF] text-[#3F292B] px-2 py-0.5 text-[10px] mb-1">
-                          {catMeta.emoji} {catMeta.label}
+                        <span className="inline-flex items-center gap-1 neo-pill bg-[#FEFFAF] text-[#3F292B] px-2.5 py-0.5 text-[0.8125rem] mb-1.5">
+                          <Emoji emoji={catMeta.emoji} size={14} />
+                          <span>{catMeta.label}</span>
                         </span>
-                        <p className="text-sm font-bold text-[#3F292B] break-words">
+                        <p className="text-[0.9375rem] font-bold text-[#3F292B] break-words">
                           {mem.fact}
                         </p>
                       </div>
@@ -236,17 +245,17 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
                             setEditCategory(mem.category);
                           }}
                           aria-label={`edit memory "${mem.fact}"`}
-                          className="w-8 h-8 rounded-lg hover:bg-[#FEFFAF] flex items-center justify-center text-[#3F292B] cursor-pointer"
+                          className="w-8 h-8 rounded-[10px] hover:bg-[#FEFFAF] flex items-center justify-center text-[#3F292B] cursor-pointer"
                         >
-                          <Pencil className="w-3.5 h-3.5" />
+                          <Pencil className="w-4 h-4" />
                         </button>
                         <button
                           type="button"
                           onClick={() => void onDeleteMemory(mem.id)}
                           aria-label={`delete memory "${mem.fact}"`}
-                          className="w-8 h-8 rounded-lg hover:bg-[#FFBDC5] flex items-center justify-center text-[#670626] cursor-pointer"
+                          className="w-8 h-8 rounded-[10px] hover:bg-[#FFBDC5] flex items-center justify-center text-[#670626] cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </div>

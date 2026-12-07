@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Minimize2, Pause, Play, Plus, ShieldAlert, Square, Trash2 } from 'lucide-react';
+import { Emoji } from '../../components/Emoji';
 import { TASK_FONTS, type DistractionItem, type FocusMode, type TaskItem } from '../../types';
 import type { ContextQuotePick } from '../hypeWall/hypePacks';
 import { formatClock } from './FocusCard';
@@ -77,13 +78,15 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
     >
       {/* Top Bar */}
       <div className="max-w-4xl w-full mx-auto flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3.5 py-1.5">
-            🔒 focus lock · {mode}
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <span className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3.5 py-1.5 inline-flex items-center gap-1.5">
+            <Emoji name="lock" size={16} />
+            <span>focus lock · {mode}</span>
           </span>
           {phase === 'break_running' || phase === 'break_paused' ? (
-            <span className="neo-pill bg-[#CAD183] text-[#3F292B] px-3 py-1.5">
-              ☕ break ({breakMinutes}m)
+            <span className="neo-pill bg-[#CAD183] text-[#3F292B] px-3 py-1.5 inline-flex items-center gap-1.5">
+              <Emoji name="coffee" size={16} />
+              <span>break ({breakMinutes}m)</span>
             </span>
           ) : null}
         </div>
@@ -93,7 +96,7 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
             type="button"
             onClick={onCloseMinimize}
             title="minimize while keeping timer running"
-            className="min-h-[44px] px-3.5 rounded-2xl border-2 border-[#FFFDD0]/40 text-[#FFFDD0] font-mono-label text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer hover:bg-white/10"
+            className="min-h-[44px] px-3.5 rounded-[14px] border-2 border-[#FFFDD0]/40 text-[#FFFDD0] font-mono-label text-[0.875rem] font-medium inline-flex items-center gap-1.5 cursor-pointer hover:bg-white/10"
           >
             <Minimize2 className="w-4 h-4" />
             <span className="hidden sm:inline">minimize</span>
@@ -101,7 +104,7 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
           <button
             type="button"
             onClick={handleRequestExit}
-            className="min-h-[44px] px-4 rounded-2xl border-2 border-[#FFBDC5] bg-[#670626] text-[#FFFDD0] font-mono-label text-xs font-bold cursor-pointer"
+            className="min-h-[44px] px-4 rounded-[14px] border-2 border-[#FFBDC5] bg-[#670626] text-[#FFFDD0] font-mono-label text-[0.875rem] font-medium cursor-pointer"
           >
             exit focus
           </button>
@@ -111,33 +114,39 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
       {/* Center Clock + Task + Controls */}
       <div className="max-w-3xl w-full mx-auto my-8 text-center space-y-6">
         {linkedTask && (
-          <div className="inline-block bg-[#FEFFAF] text-[#3F292B] border-[3px] border-[#3F292B] rounded-2xl px-5 py-3 shadow-[5px_5px_0_#000000]">
-            <p className="font-mono-label text-[10px] font-bold uppercase tracking-wider opacity-70">
+          <div className="inline-block bg-[#FEFFAF] text-[#3F292B] border-2 border-[#3F292B] rounded-[24px] px-5 py-3.5 shadow-[4px_4px_0_#000000]">
+            <p className="font-mono-label text-[0.8125rem] font-medium uppercase tracking-wider opacity-75">
               locked in on
             </p>
-            <p className="text-base sm:text-lg font-extrabold mt-0.5">{linkedTask.title}</p>
+            <p className="text-[1.125rem] font-extrabold mt-0.5">{linkedTask.title}</p>
             {linkedTask.futureNote && (
-              <p className="font-hand text-base text-[#670626] mt-1">
-                💌 &quot;{linkedTask.futureNote}&quot;
+              <p className="font-hand text-[1.25rem] text-[#670626] mt-1 inline-flex items-center gap-1.5">
+                <Emoji name="love-letter" size={18} />
+                <span>&quot;{linkedTask.futureNote}&quot;</span>
               </p>
             )}
           </div>
         )}
 
         <div>
-          <div className="text-7xl sm:text-[108px] font-extrabold tracking-tight tabular-nums leading-none text-[#FFFDD0]">
+          <div className="font-display text-[4.5rem] sm:text-[6.5rem] font-extrabold tracking-tight tabular-nums leading-none text-[#FFFDD0]">
             {formatClock(displaySeconds)}
           </div>
-          <p className="font-mono-label text-xs sm:text-sm text-[#FFBDC5] mt-3">
-            {phase === 'idle'
-              ? mode === 'timer'
+          <p className="font-mono-label text-[0.875rem] sm:text-[1rem] text-[#FFBDC5] mt-3 inline-flex items-center justify-center gap-1.5">
+            {phase === 'idle' ? (
+              mode === 'timer'
                 ? `ready for a ${focusMinutes}-minute deep focus sprint`
                 : 'stopwatch mode — counts up until you stop'
-              : phase === 'break_prompt'
-              ? `great work! take a ${breakMinutes}-minute break?`
-              : phase === 'break_running' || phase === 'break_paused'
-              ? 'rest your eyes, grab water, stretch 💧'
-              : 'keep this tab open — timer stays accurate even in background'}
+            ) : phase === 'break_prompt' ? (
+              `great work! take a ${breakMinutes}-minute break?`
+            ) : phase === 'break_running' || phase === 'break_paused' ? (
+              <>
+                <span>rest your eyes, grab water, stretch</span>
+                <Emoji name="droplet" size={18} />
+              </>
+            ) : (
+              'keep this tab open — timer stays accurate even in background'
+            )}
           </p>
         </div>
 
@@ -146,24 +155,27 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
           phase === 'break_paused') &&
           breakQuote?.quote && (
             <div
-              className="max-w-lg mx-auto rounded-2xl border-[3px] border-[#000000] shadow-[5px_5px_0_#000000] p-4 text-left space-y-1.5"
+              className="max-w-lg mx-auto rounded-[24px] border-2 border-[#000000] shadow-[4px_4px_0_#000000] p-5 text-left space-y-2"
               style={{
                 backgroundColor: breakQuote.quote.bgHex,
                 color: breakQuote.quote.textColor,
                 fontFamily:
                   TASK_FONTS.find((f) => f.id === breakQuote.quote?.font)?.cssFamily ||
-                  "'Bricolage Grotesque', sans-serif",
+                  "'Plus Jakarta Sans', sans-serif",
               }}
             >
-              <div className="flex items-center justify-between font-mono-label text-[10px] font-bold opacity-80">
-                <span>💬 hype wall · break boost</span>
+              <div className="flex items-center justify-between font-mono-label text-[0.8125rem] font-medium opacity-85">
+                <span className="inline-flex items-center gap-1.5">
+                  <Emoji name="speech" size={16} />
+                  <span>hype wall · break boost</span>
+                </span>
                 {breakQuote.reasonLabel && <span>{breakQuote.reasonLabel}</span>}
               </div>
-              <p className="text-lg font-extrabold leading-snug">
+              <p className="text-[1.125rem] font-bold leading-snug">
                 “{breakQuote.quote.text}”
               </p>
               {breakQuote.quote.author && (
-                <p className="font-mono-label text-[10px] opacity-80">
+                <p className="font-mono-label text-[0.8125rem] opacity-80">
                   — {breakQuote.quote.author}
                 </p>
               )}
@@ -176,9 +188,10 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
             <button
               type="button"
               onClick={onStartFocus}
-              className="neo-btn bg-[#CDBDFF] text-[#3F292B] px-8 py-3.5 text-base font-extrabold cursor-pointer"
+              className="neo-btn bg-[#CDBDFF] text-[#3F292B] px-8 py-3.5 text-[1rem] font-extrabold cursor-pointer inline-flex items-center gap-2"
             >
-              🚀 start focus
+              <Emoji name="rocket" size={20} />
+              <span>start focus</span>
             </button>
           )}
 
@@ -187,14 +200,15 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
               <button
                 type="button"
                 onClick={onStartBreak}
-                className="neo-btn bg-[#CAD183] text-[#3F292B] px-6 py-3 text-sm font-extrabold cursor-pointer"
+                className="neo-btn bg-[#CAD183] text-[#3F292B] px-6 py-3 text-[1rem] font-bold cursor-pointer inline-flex items-center gap-2"
               >
-                ☕ start {breakMinutes}m break
+                <Emoji name="coffee" size={18} />
+                <span>start {breakMinutes}m break</span>
               </button>
               <button
                 type="button"
                 onClick={onSkipBreak}
-                className="neo-btn bg-white text-[#3F292B] px-6 py-3 text-sm font-extrabold cursor-pointer"
+                className="neo-btn bg-white text-[#3F292B] px-6 py-3 text-[1rem] font-bold cursor-pointer"
               >
                 done for now
               </button>
@@ -205,7 +219,7 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
             <button
               type="button"
               onClick={onPauseFocus}
-              className="neo-btn bg-[#FEFFAF] text-[#3F292B] px-6 py-3 text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
+              className="neo-btn bg-[#FEFFAF] text-[#3F292B] px-6 py-3 text-[1rem] font-bold inline-flex items-center gap-2 cursor-pointer"
             >
               <Pause className="w-4 h-4" />
               <span>pause</span>
@@ -216,7 +230,7 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
             <button
               type="button"
               onClick={onResumeFocus}
-              className="neo-btn bg-[#CAD183] text-[#3F292B] px-6 py-3 text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
+              className="neo-btn bg-[#CAD183] text-[#3F292B] px-6 py-3 text-[1rem] font-bold inline-flex items-center gap-2 cursor-pointer"
             >
               <Play className="w-4 h-4" />
               <span>resume</span>
@@ -227,7 +241,7 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
             <button
               type="button"
               onClick={() => void onStopAndSave()}
-              className="neo-btn bg-[#670626] text-[#FFFDD0] px-6 py-3 text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
+              className="neo-btn bg-[#670626] text-[#FFFDD0] px-6 py-3 text-[1rem] font-bold inline-flex items-center gap-2 cursor-pointer"
             >
               <Square className="w-4 h-4" />
               <span>{mode === 'stopwatch' ? 'stop & save session' : 'end & save'}</span>
@@ -238,7 +252,7 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
             <button
               type="button"
               onClick={onSkipBreak}
-              className="neo-btn bg-white text-[#3F292B] px-6 py-3 text-sm font-extrabold cursor-pointer"
+              className="neo-btn bg-white text-[#3F292B] px-6 py-3 text-[1rem] font-bold cursor-pointer"
             >
               end break
             </button>
@@ -247,24 +261,27 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
       </div>
 
       {/* Bottom: Distraction Blocker Commitment Card */}
-      <div className="max-w-2xl w-full mx-auto bg-[#FFFDD0] text-[#3F292B] border-[3px] border-[#000000] rounded-[24px] p-5 space-y-3.5">
+      <div className="max-w-2xl w-full mx-auto bg-[#FFFDD0] text-[#3F292B] border-2 border-[#000000] rounded-[24px] p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <ShieldAlert className="w-5 h-5 text-[#670626]" />
-            <h3 className="text-base font-extrabold">🚫 stay away from</h3>
+            <h3 className="font-display text-[1.125rem] font-bold inline-flex items-center gap-2">
+              <Emoji name="prohibited" size={20} />
+              <span>stay away from</span>
+            </h3>
           </div>
-          <span className="font-mono-label text-[10px] font-bold text-[#3F292B]/70">
+          <span className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/75">
             commitment list · saved to your profile
           </span>
         </div>
 
-        <p className="text-xs font-semibold text-[#3F292B]/75">
+        <p className="text-[0.875rem] font-medium text-[#3F292B]/80">
           honest note: a web app cannot block other apps or sites on your device—use this lock
           screen as your commitment check to stay off your distraction list.
         </p>
 
         {distractions.length === 0 ? (
-          <p className="font-mono-label text-xs text-[#3F292B]/65 py-1">
+          <p className="font-mono-label text-[0.875rem] text-[#3F292B]/70 py-1">
             no distracting sites/apps listed yet — add the ones that steal your focus below.
           </p>
         ) : (
@@ -274,14 +291,15 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
                 key={item.id}
                 className="neo-pill bg-[#FFBDC5] text-[#3F292B] pl-3 pr-1.5 py-1 inline-flex items-center gap-1.5"
               >
-                <span>🚫 {item.label}</span>
+                <Emoji name="prohibited" size={16} />
+                <span>{item.label}</span>
                 <button
                   type="button"
                   onClick={() => void onDeleteDistraction(item.id)}
                   aria-label={`remove ${item.label}`}
-                  className="w-5 h-5 rounded-full hover:bg-[#3F292B]/15 flex items-center justify-center cursor-pointer"
+                  className="w-6 h-6 rounded-full hover:bg-[#3F292B]/15 flex items-center justify-center cursor-pointer"
                 >
-                  <Trash2 className="w-3 h-3" />
+                  <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </span>
             ))}
@@ -295,12 +313,12 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
             onChange={(e) => setNewSite(e.target.value)}
             placeholder="e.g. instagram.com, youtube shorts, discord..."
             maxLength={80}
-            className="flex-1 min-h-[44px] px-3.5 rounded-xl border-2 border-[#3F292B] bg-white text-xs sm:text-sm font-bold text-[#3F292B]"
+            className="neo-input flex-1 min-h-[44px] px-3.5 bg-white text-[0.875rem] sm:text-[1rem] font-semibold text-[#3F292B]"
           />
           <button
             type="submit"
             disabled={!newSite.trim()}
-            className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+            className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-[0.875rem] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Plus className="w-4 h-4" />
             <span>add</span>
@@ -312,20 +330,23 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
       {confirmExit && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <div className="neo-card max-w-sm w-full p-6 text-center space-y-4">
-            <div className="text-4xl">👀</div>
-            <h3 className="text-xl font-extrabold text-[#3F292B]">
+            <div className="flex justify-center">
+              <Emoji name="eyes" size={56} />
+            </div>
+            <h3 className="font-display text-[1.25rem] font-bold text-[#3F292B]">
               wait — break your focus lock?
             </h3>
-            <p className="text-xs font-semibold text-[#3F292B]/80">
-              you committed to staying off {distractions.length > 0 ? distractions.map((d) => d.label).slice(0, 3).join(', ') : 'distractions'}. stay locked in or end & save your progress so far.
+            <p className="text-[0.875rem] font-medium text-[#3F292B]/80">
+              you committed to staying off {distractions.length > 0 ? distractions.map((d) => d.label).slice(0, 3).join(', ') : 'distractions'}. stay locked in or end &amp; save your progress so far.
             </p>
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <button
                 type="button"
                 onClick={() => setConfirmExit(false)}
-                className="neo-btn w-full bg-[#004F49] text-[#FFFDD0] py-2.5 text-sm font-extrabold cursor-pointer"
+                className="neo-btn w-full bg-[#670626] text-[#FFFDD0] py-2.5 text-[1rem] font-bold cursor-pointer inline-flex items-center justify-center gap-2"
               >
-                💪 stay locked in
+                <Emoji name="muscle" size={20} />
+                <span>stay locked in</span>
               </button>
               <button
                 type="button"
@@ -333,9 +354,9 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
                   setConfirmExit(false);
                   void onStopAndSave();
                 }}
-                className="neo-btn w-full bg-[#FFBDC5] text-[#3F292B] py-2.5 text-sm font-bold cursor-pointer"
+                className="neo-btn w-full bg-white text-[#3F292B] py-2.5 text-[0.875rem] font-bold cursor-pointer"
               >
-                exit & save session
+                exit &amp; save session
               </button>
             </div>
           </div>

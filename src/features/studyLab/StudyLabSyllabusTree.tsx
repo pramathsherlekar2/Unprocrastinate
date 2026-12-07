@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Calendar, CheckSquare, Edit3, Plus, Trash2, X } from 'lucide-react';
+import { Emoji } from '../../components/Emoji';
 import type { CalendarEvent, StudySubject, StudyUnit } from '../../types';
 import { getWeakTopicsForSubject } from './useStudyLab';
 
@@ -44,7 +45,7 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
 
   const triggerAddTask = async (label: string) => {
     await onAddRevisionTask(label, linkedEvent);
-    setTaskAddedToast(`added "${label}" to to-do ✅`);
+    setTaskAddedToast(`added "${label}" to to-do`);
     window.setTimeout(() => setTaskAddedToast(null), 2500);
   };
 
@@ -120,7 +121,7 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
   };
 
   return (
-    <div className="neo-card p-4 sm:p-5 space-y-4">
+    <div className="neo-card p-5 space-y-4">
       {/* Subject Header & Exam Calendar Link */}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-1">
@@ -131,15 +132,16 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
                 value={subjectNameDraft}
                 onChange={(e) => setSubjectNameDraft(e.target.value)}
                 onBlur={() => void handleRenameSubject()}
-                className="w-full rounded-xl border-2 border-[#3F292B] bg-white px-2.5 py-1 text-sm font-extrabold text-[#3F292B]"
+                className="neo-input w-full px-3 py-1.5 text-[0.9375rem] font-extrabold text-[#3F292B]"
               />
             </div>
           ) : (
-            <h2 className="text-lg font-extrabold text-[#3F292B] break-words">
-              📚 {subject.name}
+            <h2 className="font-display text-[1.125rem] font-extrabold text-[#3F292B] break-words inline-flex items-center gap-2">
+              <Emoji name="books" size={20} />
+              <span>{subject.name}</span>
             </h2>
           )}
-          <p className="font-mono-label text-[10px] text-[#3F292B]/70">
+          <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70">
             {subject.units.length} {subject.units.length === 1 ? 'unit' : 'units'} ·{' '}
             {subject.sourceFileName ? `from ${subject.sourceFileName}` : 'from pasted notes'}
           </p>
@@ -153,28 +155,28 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
               setEditingTree((v) => !v);
             }}
             aria-label="edit syllabus units and topics"
-            className={`neo-pill px-2.5 py-1 text-[11px] inline-flex items-center gap-1 cursor-pointer ${
-              editingTree ? 'bg-[#3F292B] text-[#FFFDD0]' : 'bg-[#FEFFAF] text-[#3F292B]'
+            className={`neo-pill px-3 py-1.5 text-[0.8125rem] inline-flex items-center gap-1 cursor-pointer ${
+              editingTree ? 'bg-[#3F292B] text-[#FFFDD0]' : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
             }`}
           >
-            <Edit3 className="w-3 h-3" />
+            <Edit3 className="w-3.5 h-3.5" />
             <span>{editingTree ? 'done' : 'edit'}</span>
           </button>
           <button
             type="button"
             onClick={() => void onDeleteSubject(subject.id)}
             aria-label={`delete subject "${subject.name}"`}
-            className="w-8 h-8 rounded-xl border-2 border-[#3F292B] bg-[#FFBDC5] text-[#670626] flex items-center justify-center cursor-pointer"
+            className="w-9 h-9 rounded-[14px] border-2 border-[#3F292B] bg-[#FFBDC5] text-[#670626] flex items-center justify-center cursor-pointer"
           >
-            <Trash2 className="w-3.5 h-3.5" />
+            <Trash2 className="w-4 h-4" />
           </button>
         </div>
       </div>
 
       {/* Link Subject to Exam in Event Calendar */}
-      <div className="rounded-2xl border-2 border-[#3F292B] bg-[#FFFDD0] p-3 space-y-1.5">
-        <label className="font-mono-label text-[10px] font-bold text-[#3F292B]/75 flex items-center gap-1">
-          <Calendar className="w-3 h-3" />
+      <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FFFDD0] p-3.5 space-y-1.5">
+        <label className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/80 flex items-center gap-1.5">
+          <Calendar className="w-3.5 h-3.5" />
           <span>linked calendar exam</span>
         </label>
         <select
@@ -184,7 +186,7 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
               linkedEventId: e.target.value || null,
             })
           }
-          className="w-full rounded-xl border-2 border-[#3F292B] bg-white px-2.5 py-1.5 text-xs font-bold text-[#3F292B]"
+          className="w-full rounded-[14px] border-2 border-[#3F292B] bg-white px-3 py-2 text-[0.875rem] font-bold text-[#3F292B]"
         >
           <option value="">not linked to an exam yet</option>
           {examEvents.map((ev) => (
@@ -199,28 +201,32 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
           ))}
         </select>
         {linkedEvent && (
-          <p className="font-mono-label text-[10px] font-bold text-[#004F49]">
-            🗓️ synced due date:{' '}
-            {linkedEvent.startAt.toDate().toLocaleDateString('en-US', {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-            })}
+          <p className="font-mono-label text-[0.8125rem] font-medium text-[#004F49] inline-flex items-center gap-1.5 pt-0.5">
+            <Emoji name="spiral-calendar" size={14} />
+            <span>
+              synced due date:{' '}
+              {linkedEvent.startAt.toDate().toLocaleDateString('en-US', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              })}
+            </span>
           </p>
         )}
       </div>
 
       {/* Weak Topics Alert Strip */}
       {weakTopics.length > 0 && (
-        <div className="rounded-2xl border-2 border-[#3F292B] bg-[#FFBDC5] p-3 space-y-1">
-          <p className="font-mono-label text-[10px] font-extrabold text-[#670626]">
-            ⚠️ weak topics detected from quizzes
+        <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FFBDC5] p-3.5 space-y-1.5">
+          <p className="font-mono-label text-[0.8125rem] font-medium text-[#670626] inline-flex items-center gap-1.5">
+            <Emoji name="warning" size={16} />
+            <span>weak topics detected from quizzes</span>
           </p>
           <div className="flex flex-wrap gap-1.5">
             {weakTopics.slice(0, 4).map((w) => (
               <span
                 key={w.topicTitle}
-                className="neo-pill bg-[#FFFDD0] text-[#3F292B] px-2 py-0.5 text-[10px]"
+                className="neo-pill bg-[#FFFDD0] text-[#3F292B] px-2.5 py-1 text-[0.8125rem]"
               >
                 {w.topicTitle} ({w.accuracyPct}%)
               </span>
@@ -230,19 +236,20 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
       )}
 
       {taskAddedToast && (
-        <div className="rounded-xl border-2 border-[#3F292B] bg-[#004F49] text-[#FFFDD0] px-3 py-1.5 font-mono-label text-[11px] font-bold">
-          {taskAddedToast}
+        <div className="rounded-[14px] border-2 border-[#3F292B] bg-[#004F49] text-[#FFFDD0] px-3.5 py-2 font-mono-label text-[0.8125rem] font-medium inline-flex items-center gap-1.5 w-full">
+          <Emoji name="check" size={16} />
+          <span>{taskAddedToast}</span>
         </div>
       )}
 
       {/* Units -> Topics Tree */}
-      <div className="space-y-3 max-h-[460px] overflow-y-auto pr-0.5">
+      <div className="space-y-3 max-h-[460px] overflow-y-auto pr-0.5 sidebar-scroll">
         {subject.units.map((unit) => {
           const unitSelected = selectedUnitId === unit.id && selectedTopicId === null;
           return (
             <div
               key={unit.id}
-              className="rounded-2xl border-2 border-[#3F292B] bg-white p-3 space-y-2"
+              className="rounded-[18px] border-2 border-[#3F292B] bg-white p-3.5 space-y-2.5"
             >
               <div className="flex items-center justify-between gap-2">
                 {editingTree ? (
@@ -250,19 +257,20 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
                     type="text"
                     defaultValue={unit.title}
                     onBlur={(e) => void handleRenameUnit(unit.id, e.target.value)}
-                    className="flex-1 min-w-0 rounded-lg border border-[#3F292B] px-2 py-1 text-xs font-extrabold text-[#3F292B]"
+                    className="flex-1 min-w-0 rounded-[14px] border-2 border-[#3F292B] px-2.5 py-1.5 text-[0.875rem] font-extrabold text-[#3F292B]"
                   />
                 ) : (
                   <button
                     type="button"
                     onClick={() => onSelectScope(unit.id, null)}
-                    className={`flex-1 min-w-0 text-left px-2.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition-colors ${
+                    className={`flex-1 min-w-0 text-left px-3 py-2 rounded-[14px] text-[0.875rem] font-extrabold cursor-pointer transition-colors inline-flex items-center gap-2 ${
                       unitSelected
                         ? 'bg-[#3F292B] text-[#FFFDD0]'
                         : 'bg-[#FEFFAF]/80 text-[#3F292B] hover:bg-[#CDBDFF]'
                     }`}
                   >
-                    📂 {unit.title}
+                    <Emoji name="folder" size={16} />
+                    <span className="truncate">{unit.title}</span>
                   </button>
                 )}
 
@@ -276,9 +284,9 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
                         )
                       }
                       title="add revision task to to-do list"
-                      className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-2 py-1 text-[10px] inline-flex items-center gap-1 cursor-pointer hover:bg-[#CDBDFF]"
+                      className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-2.5 py-1 text-[0.8125rem] inline-flex items-center gap-1 cursor-pointer hover:bg-[#CDBDFF]"
                     >
-                      <CheckSquare className="w-3 h-3" />
+                      <CheckSquare className="w-3.5 h-3.5" />
                       <span>+ task</span>
                     </button>
                   )}
@@ -287,15 +295,15 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
                       type="button"
                       onClick={() => void handleDeleteUnit(unit.id)}
                       aria-label={`delete unit "${unit.title}"`}
-                      className="w-7 h-7 rounded-lg hover:bg-[#FFBDC5] text-[#670626] flex items-center justify-center cursor-pointer"
+                      className="w-8 h-8 rounded-[10px] hover:bg-[#FFBDC5] text-[#670626] flex items-center justify-center cursor-pointer"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-4 h-4" />
                     </button>
                   )}
                 </div>
               </div>
 
-              <ul className="space-y-1 pl-2">
+              <ul className="space-y-1.5 pl-2">
                 {unit.topics.map((topic) => {
                   const topicSelected =
                     selectedUnitId === unit.id && selectedTopicId === topic.id;
@@ -305,7 +313,7 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
                       <button
                         type="button"
                         onClick={() => onSelectScope(unit.id, topic.id)}
-                        className={`flex-1 min-w-0 text-left px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                        className={`flex-1 min-w-0 text-left px-3 py-2 rounded-[14px] border text-[0.875rem] font-bold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                           topicSelected
                             ? 'border-[#3F292B] bg-[#CDBDFF] text-[#3F292B]'
                             : 'border-[#3F292B]/25 bg-[#FFFDD0]/65 text-[#3F292B] hover:bg-[#FEFFAF]'
@@ -313,7 +321,7 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
                       >
                         <span className="truncate">{topic.title}</span>
                         {weakPct !== undefined && (
-                          <span className="rounded-full bg-[#670626] text-[#FFFDD0] px-1.5 py-0.5 font-mono-label text-[9px] shrink-0">
+                          <span className="rounded-full bg-[#670626] text-[#FFFDD0] px-2 py-0.5 font-mono-label text-[0.8125rem] shrink-0">
                             {weakPct}%
                           </span>
                         )}
@@ -323,9 +331,9 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
                           type="button"
                           onClick={() => void handleDeleteTopic(unit.id, topic.id)}
                           aria-label={`remove topic "${topic.title}"`}
-                          className="w-6 h-6 rounded-lg hover:bg-[#FFBDC5] text-[#670626] flex items-center justify-center shrink-0 cursor-pointer"
+                          className="w-7 h-7 rounded-[10px] hover:bg-[#FFBDC5] text-[#670626] flex items-center justify-center shrink-0 cursor-pointer"
                         >
-                          <X className="w-3 h-3" />
+                          <X className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </li>
@@ -334,7 +342,7 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
               </ul>
 
               {editingTree && (
-                <div className="flex gap-1.5 pt-1 pl-2">
+                <div className="flex gap-2 pt-1 pl-2">
                   <input
                     type="text"
                     value={newTopicDrafts[unit.id] ?? ''}
@@ -342,12 +350,12 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
                       setNewTopicDrafts((p) => ({ ...p, [unit.id]: e.target.value }))
                     }
                     placeholder="add topic..."
-                    className="flex-1 min-w-0 rounded-lg border border-[#3F292B] px-2 py-1 text-xs"
+                    className="flex-1 min-w-0 rounded-[14px] border-2 border-[#3F292B] px-3 py-1.5 text-[0.875rem]"
                   />
                   <button
                     type="button"
                     onClick={() => void handleAddTopic(unit.id)}
-                    className="neo-pill bg-[#004F49] text-[#FFFDD0] px-2.5 py-1 text-[10px] cursor-pointer"
+                    className="neo-pill bg-[#004F49] text-[#FFFDD0] px-3 py-1.5 text-[0.8125rem] cursor-pointer"
                   >
                     + topic
                   </button>
@@ -358,20 +366,20 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
         })}
 
         {editingTree && (
-          <div className="flex gap-1.5 pt-1">
+          <div className="flex gap-2 pt-1">
             <input
               type="text"
               value={newUnitTitle}
               onChange={(e) => setNewUnitTitle(e.target.value)}
               placeholder="new unit title..."
-              className="flex-1 min-w-0 rounded-xl border-2 border-[#3F292B] bg-white px-2.5 py-1.5 text-xs"
+              className="flex-1 min-w-0 rounded-[14px] border-2 border-[#3F292B] bg-white px-3 py-2 text-[0.875rem]"
             />
             <button
               type="button"
               onClick={() => void handleAddUnit()}
-              className="neo-btn bg-[#670626] text-[#FFFDD0] px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              className="neo-btn bg-[#670626] text-[#FFFDD0] px-3.5 py-2 text-[0.875rem] font-bold inline-flex items-center gap-1 cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-4 h-4" />
               <span>unit</span>
             </button>
           </div>

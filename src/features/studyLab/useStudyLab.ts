@@ -12,6 +12,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
 import type {
   StudyCheatSheet,
   StudyDifficulty,
@@ -351,8 +352,7 @@ export function useStudyLab() {
         });
         return refDoc.id;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Failed to upload syllabus.';
-        setError(msg);
+        setError(sanitizeAiErrorMessage(err));
         return null;
       } finally {
         setBusyAction(null);
@@ -575,8 +575,7 @@ export function useStudyLab() {
         });
         return docRef.id;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Generation failed.';
-        setError(msg);
+        setError(sanitizeAiErrorMessage(err));
         return null;
       } finally {
         setBusyAction(null);
@@ -873,8 +872,7 @@ export function useStudyLab() {
         });
         return refDoc.id;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Failed to analyze PYQ paper.';
-        setError(msg);
+        setError(sanitizeAiErrorMessage(err));
         return null;
       } finally {
         setBusyAction(null);

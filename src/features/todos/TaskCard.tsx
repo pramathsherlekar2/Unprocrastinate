@@ -1,7 +1,9 @@
 import React from 'react';
-import { ArrowDown, ArrowUp, Check, Moon, Pencil, Trash2 } from 'lucide-react';
-import { QUADRANTS, TASK_FONTS, type TaskItem } from '../../types';
+import { ArrowDown, ArrowUp, Moon, Pencil, Trash2 } from 'lucide-react';
+import { Emoji } from '../../components/Emoji';
+import { triggerTaskConfetti } from '../../lib/confetti';
 import { formatDueTimestamp, isOverdue } from '../../lib/date';
+import { QUADRANTS, TASK_FONTS, type TaskItem } from '../../types';
 
 interface TaskCardProps {
   task: TaskItem;
@@ -37,7 +39,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const quadrantMeta = QUADRANTS[task.quadrant];
   const fontCss =
     TASK_FONTS.find((f) => f.id === task.font)?.cssFamily ||
-    "'Bricolage Grotesque', sans-serif";
+    "'Plus Jakarta Sans', sans-serif";
   const overdue = isOverdue(task.dueAt, task.completed);
   const dueText = formatDueTimestamp(task.dueAt);
 
@@ -55,23 +57,43 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         e.preventDefault();
         onDrop?.(task.id);
       }}
-      className={`group bg-white border-[2px] border-[#3F292B] rounded-2xl transition-transform ${
-        compact ? 'p-2.5' : 'p-3.5 shadow-[3px_3px_0_#3F292B]'
+      className={`group bg-white border-2 border-[#3F292B] rounded-[20px] transition-all duration-200 hover:-translate-y-0.5 ${
+        compact
+          ? 'p-3 shadow-[3px_3px_0_#3F292B] hover:shadow-[4px_4px_0_#3F292B]'
+          : 'p-4 sm:p-5 rounded-[24px] shadow-[4px_4px_0_#3F292B] hover:shadow-[6px_6px_0_#3F292B]'
       }`}
     >
-      <div className="flex items-start gap-2.5">
+      <div className="flex items-start gap-3">
         <button
           type="button"
-          onClick={() => onToggle(task)}
+          onClick={(e) => {
+            if (!task.completed) {
+              triggerTaskConfetti(e.currentTarget);
+            }
+            onToggle(task);
+          }}
           aria-label={task.completed ? `mark "${task.title}" incomplete` : `complete "${task.title}"`}
           className="min-w-[36px] min-h-[36px] -m-1.5 flex items-center justify-center shrink-0 cursor-pointer"
         >
           <span
-            className={`w-5 h-5 rounded-md border-2 border-[#3F292B] flex items-center justify-center transition-colors ${
-              task.completed ? 'bg-[#CDBDFF]' : 'bg-white hover:bg-[#FEFFAF]'
+            className={`w-6 h-6 rounded-lg border-2 border-[#3F292B] flex items-center justify-center transition-colors duration-150 ${
+              task.completed ? 'bg-[#CDBDFF] animate-tick-pop' : 'bg-white hover:bg-[#FEFFAF]'
             }`}
           >
-            {task.completed && <Check className="w-3.5 h-3.5 text-[#3F292B]" strokeWidth={3} />}
+            {task.completed && (
+              <svg
+                viewBox="0 0 20 20"
+                className="w-4 h-4 text-[#3F292B]"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4.5 10.5L8.5 14.5L15.5 6.5" className="animate-tick-stroke" />
+              </svg>
+            )}
           </span>
         </button>
 
@@ -86,51 +108,61 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             }}
           >
             <span
-              className={`block break-words leading-snug font-bold ${
-                compact ? 'text-[13.5px]' : 'text-[15px]'
-              } ${task.completed ? 'line-through opacity-55' : ''}`}
+              className={`block break-words leading-snug font-bold text-[1rem] ${
+                task.completed ? 'line-through opacity-55' : ''
+              }`}
             >
               {task.title}
             </span>
           </button>
 
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <span
-              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono-label text-[10px] font-bold border border-[#3F292B]"
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono-label text-[0.8125rem] font-medium border border-[#3F292B]"
               style={{
                 backgroundColor: quadrantMeta.bgHex,
                 color: quadrantMeta.textHex,
               }}
             >
-              {compact ? quadrantMeta.shortLabel : `${quadrantMeta.emoji} ${quadrantMeta.label}`}
+              {compact ? (
+                <span>{quadrantMeta.shortLabel}</span>
+              ) : (
+                <>
+                  <Emoji emoji={quadrantMeta.emoji} size={16} />
+                  <span>{quadrantMeta.label}</span>
+                </>
+              )}
             </span>
 
             <span
-              className={`font-mono-label text-[10px] font-bold ${
-                overdue ? 'text-[#670626] underline' : 'text-[#3F292B]/70'
+              className={`font-mono-label text-[0.8125rem] font-medium ${
+                overdue ? 'text-[#670626] underline' : 'text-[#3F292B]/75'
               }`}
             >
               {dueText}
             </span>
 
             {task.source === 'classroom' && (
-              <span className="font-mono-label text-[10px] font-bold text-[#004F49]">
-                🏫 via classroom
+              <span className="inline-flex items-center gap-1 font-mono-label text-[0.8125rem] font-medium text-[#004F49]">
+                <Emoji name="school" size={16} />
+                <span>via classroom</span>
               </span>
             )}
 
             {task.source === 'gmail' && (
-              <span className="font-mono-label text-[10px] font-bold text-[#66023C]">
-                📧 via gmail
+              <span className="inline-flex items-center gap-1 font-mono-label text-[0.8125rem] font-medium text-[#66023C]">
+                <Emoji name="email" size={16} />
+                <span>via gmail</span>
               </span>
             )}
 
             {task.snoozeCount > 0 && (
               <span
                 title={`snoozed ${task.snoozeCount} time${task.snoozeCount === 1 ? '' : 's'}`}
-                className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-mono-label text-[10px] font-bold bg-[#FEFFAF] border border-[#3F292B] text-[#3F292B]"
+                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono-label text-[0.8125rem] font-medium bg-[#FEFFAF] border border-[#3F292B] text-[#3F292B]"
               >
-                😴 {task.snoozeCount}
+                <Emoji name="sleep" size={16} />
+                <span>{task.snoozeCount}</span>
               </span>
             )}
 
@@ -138,9 +170,9 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               <span
                 title={`future-you note: "${task.futureNote}"`}
                 aria-label="has future-you note"
-                className="text-[11px] leading-none"
+                className="inline-flex items-center"
               >
-                💌
+                <Emoji name="love-letter" size={18} />
               </span>
             )}
           </div>
@@ -149,8 +181,10 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         {/* Actions: edit, snooze, reorder up/down, delete */}
         <div
           className={`flex items-center gap-0.5 shrink-0 ${
-            compact ? 'opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100' : 'opacity-100'
-          } transition-opacity`}
+            compact
+              ? 'opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100'
+              : 'opacity-100'
+          } transition-opacity duration-150`}
         >
           {!task.completed && onSnooze && (
             <button
@@ -158,9 +192,9 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               onClick={() => onSnooze(task)}
               aria-label={`snooze "${task.title}"`}
               title="snooze task"
-              className="w-7 h-7 rounded-lg hover:bg-[#FEFFAF] flex items-center justify-center text-[#3F292B] cursor-pointer"
+              className="w-8 h-8 rounded-lg hover:bg-[#FEFFAF] flex items-center justify-center text-[#3F292B] cursor-pointer transition-colors"
             >
-              <Moon className="w-3.5 h-3.5" />
+              <Moon className="w-4 h-4" />
             </button>
           )}
           <button
@@ -169,9 +203,9 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             disabled={!canMoveUp}
             aria-label="move task up"
             title="move up"
-            className="w-7 h-7 rounded-lg hover:bg-[#FEFFAF] flex items-center justify-center text-[#3F292B] disabled:opacity-25 cursor-pointer"
+            className="w-8 h-8 rounded-lg hover:bg-[#FEFFAF] flex items-center justify-center text-[#3F292B] disabled:opacity-25 cursor-pointer transition-colors"
           >
-            <ArrowUp className="w-3.5 h-3.5" />
+            <ArrowUp className="w-4 h-4" />
           </button>
           <button
             type="button"
@@ -179,27 +213,27 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             disabled={!canMoveDown}
             aria-label="move task down"
             title="move down"
-            className="w-7 h-7 rounded-lg hover:bg-[#FEFFAF] flex items-center justify-center text-[#3F292B] disabled:opacity-25 cursor-pointer"
+            className="w-8 h-8 rounded-lg hover:bg-[#FEFFAF] flex items-center justify-center text-[#3F292B] disabled:opacity-25 cursor-pointer transition-colors"
           >
-            <ArrowDown className="w-3.5 h-3.5" />
+            <ArrowDown className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={() => onEdit(task)}
             aria-label="edit task"
             title="edit"
-            className="w-7 h-7 rounded-lg hover:bg-[#CDBDFF] flex items-center justify-center text-[#3F292B] cursor-pointer"
+            className="w-8 h-8 rounded-lg hover:bg-[#CDBDFF] flex items-center justify-center text-[#3F292B] cursor-pointer transition-colors"
           >
-            <Pencil className="w-3.5 h-3.5" />
+            <Pencil className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={() => onDelete(task.id)}
             aria-label="delete task"
             title="delete"
-            className="w-7 h-7 rounded-lg hover:bg-[#FFBDC5] flex items-center justify-center text-[#670626] cursor-pointer"
+            className="w-8 h-8 rounded-lg hover:bg-[#FFBDC5] flex items-center justify-center text-[#670626] cursor-pointer transition-colors"
           >
-            <Trash2 className="w-3.5 h-3.5" />
+            <Trash2 className="w-4 h-4" />
           </button>
         </div>
       </div>

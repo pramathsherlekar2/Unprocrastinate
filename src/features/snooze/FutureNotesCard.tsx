@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { Trash2 } from 'lucide-react';
+import { Emoji } from '../../components/Emoji';
+import { EmptyState } from '../../components/EmptyState';
+import { SkeletonCard } from '../../components/Skeleton';
 import type { FutureNote } from '../../types';
 
 interface FutureNotesCardProps {
@@ -33,17 +36,21 @@ export const FutureNotesCard: React.FC<FutureNotesCardProps> = ({
   return (
     <section
       aria-label="future-you messages"
-      className="neo-card bg-[#FEFFAF] p-5 space-y-3.5"
+      className="neo-card bg-[#FEFFAF] p-5 sm:p-6 space-y-4"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-lg font-extrabold text-[#3F292B]">💌 future-you notes</h2>
-        <span className="font-mono-label text-[10px] font-bold text-[#3F292B]/70 tabular-nums">
+        <h2 className="font-display text-[1.125rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+          <Emoji name="love-letter" size={22} />
+          <span>future-you notes</span>
+        </h2>
+        <span className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/75 tabular-nums">
           {notes.length} saved
         </span>
       </div>
 
-      <p className="text-xs font-semibold text-[#3F292B]/80">
-        write a promise to future-you. if you try to snooze a task, this pops up first 👀
+      <p className="text-[0.875rem] font-medium text-[#3F292B]/80 inline-flex flex-wrap items-center gap-1.5">
+        <span>write a promise to future-you. if you try to snooze a task, this pops up first</span>
+        <Emoji name="eyes" size={18} />
       </p>
 
       <form onSubmit={handleSubmit} className="flex items-center gap-2">
@@ -51,42 +58,47 @@ export const FutureNotesCard: React.FC<FutureNotesCardProps> = ({
           type="text"
           value={message}
           onChange={(e) => setMessage(e.target.value)}
-          placeholder="e.g. bro don't skip tonight 😭"
+          placeholder="e.g. bro don't skip tonight"
           maxLength={280}
-          className="flex-1 min-h-[42px] px-3 rounded-xl border-2 border-[#3F292B] bg-white font-hand text-base font-bold text-[#3F292B] placeholder:text-[#3F292B]/40"
+          className="neo-input flex-1 min-h-[44px] px-3.5 bg-white font-hand text-[1.25rem] font-bold text-[#3F292B] placeholder:text-[#3F292B]/40"
         />
         <button
           type="submit"
           disabled={!message.trim() || saving}
-          className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-xs font-extrabold cursor-pointer disabled:opacity-50"
+          className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-[0.875rem] font-bold cursor-pointer disabled:opacity-50"
         >
           save
         </button>
       </form>
 
       {loading ? (
-        <div className="h-12 rounded-xl border-2 border-[#3F292B]/25 bg-white/70 animate-pulse" />
+        <SkeletonCard heightClass="h-14" className="bg-white/75" />
       ) : notes.length === 0 ? (
-        <p className="font-mono-label text-[11px] text-[#3F292B]/65 text-center py-2">
-          no future-you notes yet ✨ add one above or attach one to any task
-        </p>
+        <EmptyState
+          compact
+          emoji="love-letter"
+          emojiSize={48}
+          title="no future-you notes yet"
+          description="add one above or attach one to any task."
+          className="bg-white/60"
+        />
       ) : (
-        <ul className="space-y-2 max-h-44 overflow-y-auto pr-1">
+        <ul className="space-y-2.5 max-h-48 overflow-y-auto pr-1">
           {notes.map((n) => (
             <li
               key={n.id}
-              className="bg-white border-2 border-[#3F292B] rounded-xl px-3 py-2 flex items-start justify-between gap-2"
+              className="bg-white border-2 border-[#3F292B] rounded-[14px] px-3.5 py-2.5 flex items-start justify-between gap-2"
             >
-              <p className="font-hand text-lg font-bold text-[#3F292B] leading-snug break-words">
+              <p className="font-hand text-[1.25rem] font-bold text-[#3F292B] leading-snug break-words">
                 &ldquo;{n.message}&rdquo;
               </p>
               <button
                 type="button"
                 onClick={() => void onDeleteNote(n.id)}
                 aria-label="delete future-you note"
-                className="w-7 h-7 rounded-lg hover:bg-[#FFBDC5] flex items-center justify-center text-[#670626] shrink-0 cursor-pointer"
+                className="w-8 h-8 rounded-lg hover:bg-[#FFBDC5] flex items-center justify-center text-[#670626] shrink-0 cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 className="w-4 h-4" />
               </button>
             </li>
           ))}

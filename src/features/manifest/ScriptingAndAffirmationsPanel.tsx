@@ -6,6 +6,8 @@ import type {
   ManifestGoal,
   ScriptingEntry,
 } from '../../types';
+import { Emoji } from '../../components/Emoji';
+import { EmptyState } from '../../components/EmptyState';
 import { AFFIRMATION_PACKS, SCRIPTING_PROMPTS } from './manifestPacks';
 
 interface DailyAffirmationsPanelProps {
@@ -63,8 +65,9 @@ export const DailyAffirmationsPanel: React.FC<DailyAffirmationsPanelProps> = ({
       {/* Morning Affirmation Hero Card */}
       <div className="neo-card p-6 bg-[#670626] text-[#FFFDD0] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 text-[11px]">
-            🌅 morning affirmation card
+          <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-1 text-[0.8125rem] inline-flex items-center gap-1.5">
+            <Emoji name="sunrise" size={16} />
+            <span>morning affirmation card</span>
           </span>
           {affirmations.length > 1 && (
             <button
@@ -72,9 +75,9 @@ export const DailyAffirmationsPanel: React.FC<DailyAffirmationsPanelProps> = ({
               onClick={() =>
                 setManualIndex((prev) => ((prev ?? 0) + 1) % affirmations.length)
               }
-              className="neo-pill bg-white/15 text-[#FFFDD0] border-[#FFFDD0]/50 px-3 py-1 inline-flex items-center gap-1 cursor-pointer hover:bg-white/25"
+              className="neo-pill bg-white/15 text-[#FFFDD0] border-[#FFFDD0]/50 px-3.5 py-1 text-[0.8125rem] inline-flex items-center gap-1.5 cursor-pointer hover:bg-white/25"
             >
-              <Shuffle className="w-3 h-3" />
+              <Shuffle className="w-3.5 h-3.5" />
               <span>next</span>
             </button>
           )}
@@ -82,33 +85,34 @@ export const DailyAffirmationsPanel: React.FC<DailyAffirmationsPanelProps> = ({
 
         {displayedMorning ? (
           <>
-            <p className="font-hand text-3xl sm:text-4xl font-bold leading-snug text-[#FFFDD0]">
+            <p className="font-hand text-[2rem] sm:text-[2.375rem] font-bold leading-snug text-[#FFFDD0]">
               “{displayedMorning.text}”
             </p>
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <span className="font-mono-label text-[11px] text-[#FFBDC5]">
+              <span className="font-mono-label text-[0.875rem] text-[#FFBDC5]">
                 pack: {displayedMorning.pack}
               </span>
               <button
                 type="button"
                 onClick={() => void onCheckInToday(displayedMorning)}
-                className={`neo-pill px-4 py-1.5 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
+                className={`neo-pill px-4 py-2 text-[0.8125rem] font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
                   isCheckedToday
                     ? 'bg-[#CAD183] text-[#3F292B]'
                     : 'bg-[#FFFDD0] text-[#3F292B] hover:bg-[#FEFFAF]'
                 }`}
               >
-                <Check className="w-3.5 h-3.5" />
+                <Check className="w-4 h-4" />
                 <span>{isCheckedToday ? 'claimed today ✓' : 'claim for today'}</span>
               </button>
             </div>
           </>
         ) : (
           <div className="space-y-2 py-2">
-            <p className="text-lg font-extrabold text-[#FFFDD0]">
-              no affirmations saved yet ✨ write one below or pick from a themed pack
+            <p className="font-display text-[1.125rem] font-bold text-[#FFFDD0] flex items-center gap-2">
+              <Emoji name="sparkles" size={22} />
+              <span>no affirmations saved yet — write one below or pick a pack</span>
             </p>
-            <p className="text-xs text-[#FFBDC5]">
+            <p className="text-[0.875rem] text-[#FFBDC5]">
               your morning card updates automatically from the affirmations you save here.
             </p>
           </div>
@@ -116,23 +120,24 @@ export const DailyAffirmationsPanel: React.FC<DailyAffirmationsPanelProps> = ({
       </div>
 
       {/* Write Your Own */}
-      <form onSubmit={handleAddCustom} className="neo-card p-5 space-y-3 bg-white">
-        <label className="font-mono-label text-xs font-bold text-[#3F292B] block">
-          ✍️ write your own affirmation
+      <form onSubmit={handleAddCustom} className="neo-card p-5 sm:p-6 space-y-3.5 bg-white">
+        <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] flex items-center gap-1.5">
+          <Emoji name="writing" size={18} />
+          <span>write your own affirmation</span>
         </label>
-        <div className="flex flex-col sm:flex-row gap-2.5">
+        <div className="flex flex-col sm:flex-row gap-3">
           <input
             type="text"
             value={customText}
             onChange={(e) => setCustomText(e.target.value)}
             maxLength={300}
             placeholder="e.g. i lock in calmly and finish what i start today."
-            className="flex-1 min-h-[44px] px-3.5 rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/50 text-sm font-bold text-[#3F292B]"
+            className="neo-input flex-1 min-h-[44px] px-3.5 bg-[#FFFDD0]/50 text-[0.9375rem] font-bold text-[#3F292B]"
           />
           <button
             type="submit"
             disabled={saving || !customText.trim()}
-            className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-sm font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-[0.875rem] font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             <Plus className="w-4 h-4" />
             <span>save</span>
@@ -141,41 +146,47 @@ export const DailyAffirmationsPanel: React.FC<DailyAffirmationsPanelProps> = ({
       </form>
 
       {/* Themed Affirmation Packs */}
-      <div className="neo-card p-5 space-y-4 bg-[#FFFDD0]">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="neo-card p-5 sm:p-6 space-y-4 bg-[#FFFDD0]">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-lg font-extrabold text-[#3F292B]">📦 themed affirmation packs</h3>
-            <p className="font-mono-label text-[11px] text-[#3F292B]/70">
+            <h3 className="font-display text-[1.125rem] font-bold text-[#3F292B] flex items-center gap-2">
+              <Emoji name="package" size={20} />
+              <span>themed affirmation packs</span>
+            </h3>
+            <p className="font-mono-label text-[0.875rem] text-[#3F292B]/75 mt-1">
               built-in starter packs you can save to your personal morning deck
             </p>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             {AFFIRMATION_PACKS.map((pack) => (
               <button
                 key={pack.id}
                 type="button"
                 onClick={() => setActivePackTab(pack.id)}
-                className={`neo-pill px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
+                className={`neo-pill px-3.5 py-2 text-[0.8125rem] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
                   activePackTab === pack.id
                     ? 'bg-[#3F292B] text-[#FFFDD0]'
                     : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
                 }`}
               >
-                {pack.emoji} {pack.label}
+                <Emoji emoji={pack.emoji} size={16} />
+                <span>{pack.label}</span>
               </button>
             ))}
           </div>
         </div>
 
-        <ul className="space-y-2">
+        <ul className="space-y-2.5">
           {selectedPack.items.map((line) => {
             const alreadySaved = savedSet.has(line.toLowerCase());
             return (
               <li
                 key={line}
-                className="rounded-2xl border-2 border-[#3F292B] bg-white px-4 py-3 flex items-center justify-between gap-3"
+                className="rounded-[18px] border-2 border-[#3F292B] bg-white px-4 py-3 flex items-center justify-between gap-3"
               >
-                <span className="text-sm font-bold text-[#3F292B] leading-snug">{line}</span>
+                <span className="text-[0.9375rem] font-bold text-[#3F292B] leading-snug">
+                  {line}
+                </span>
                 <button
                   type="button"
                   disabled={alreadySaved}
@@ -186,7 +197,7 @@ export const DailyAffirmationsPanel: React.FC<DailyAffirmationsPanelProps> = ({
                       pinned: true,
                     })
                   }
-                  className={`neo-pill px-3 py-1 text-[11px] shrink-0 ${
+                  className={`neo-pill px-3.5 py-1.5 text-[0.8125rem] shrink-0 ${
                     alreadySaved
                       ? 'bg-[#CAD183] text-[#3F292B] cursor-default'
                       : 'bg-[#CDBDFF] text-[#3F292B] cursor-pointer hover:bg-[#FEFFAF]'
@@ -202,40 +213,50 @@ export const DailyAffirmationsPanel: React.FC<DailyAffirmationsPanelProps> = ({
 
       {/* Saved Affirmations List */}
       {affirmations.length > 0 && (
-        <div className="neo-card p-5 space-y-3 bg-white">
-          <h3 className="text-base font-extrabold text-[#3F292B]">
-            🌅 your saved deck ({affirmations.length})
+        <div className="neo-card p-5 sm:p-6 space-y-3.5 bg-white">
+          <h3 className="font-display text-[1.125rem] font-bold text-[#3F292B] flex items-center gap-2">
+            <Emoji name="sunrise" size={20} />
+            <span>your saved deck ({affirmations.length})</span>
           </h3>
-          <ul className="space-y-2">
+          <ul className="space-y-2.5">
             {affirmations.map((aff) => (
               <li
                 key={aff.id}
-                className="rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/60 px-3.5 py-2.5 flex items-center justify-between gap-2"
+                className="rounded-[18px] border-2 border-[#3F292B] bg-[#FFFDD0]/60 px-4 py-3 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-[#3F292B] break-words">{aff.text}</p>
-                  <p className="font-mono-label text-[10px] text-[#3F292B]/65 mt-0.5">
-                    {aff.pack} {aff.pinned ? '· 📌 pinned for morning card' : ''}
+                  <p className="text-[0.9375rem] font-bold text-[#3F292B] break-words">
+                    {aff.text}
+                  </p>
+                  <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 mt-1 inline-flex items-center gap-1.5">
+                    <span>{aff.pack}</span>
+                    {aff.pinned && (
+                      <>
+                        <span>·</span>
+                        <Emoji name="pushpin" size={14} />
+                        <span>pinned for morning card</span>
+                      </>
+                    )}
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => void onTogglePinned(aff)}
                     title={aff.pinned ? 'unpin' : 'pin for morning card'}
-                    className={`w-8 h-8 rounded-lg border-2 border-[#3F292B] flex items-center justify-center cursor-pointer ${
+                    className={`w-9 h-9 rounded-[12px] border-2 border-[#3F292B] flex items-center justify-center cursor-pointer ${
                       aff.pinned ? 'bg-[#FEFFAF]' : 'bg-white'
                     }`}
                   >
-                    <Pin className="w-3.5 h-3.5" />
+                    <Pin className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
                     onClick={() => void onDeleteAffirmation(aff.id)}
                     aria-label="delete affirmation"
-                    className="w-8 h-8 rounded-lg border-2 border-[#3F292B] bg-white hover:bg-[#FFBDC5] flex items-center justify-center cursor-pointer"
+                    className="w-9 h-9 rounded-[12px] border-2 border-[#3F292B] bg-white hover:bg-[#FFBDC5] flex items-center justify-center cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </li>
@@ -293,34 +314,37 @@ export const ScriptingJournalPanel: React.FC<ScriptingJournalPanelProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="neo-card p-4 sm:p-5 bg-[#9ABCD7]/55">
-        <h2 className="text-xl font-extrabold text-[#3F292B]">✍️ scripting journal</h2>
-        <p className="font-mono-label text-xs text-[#3F292B]/80 mt-0.5">
+    <div className="space-y-6">
+      <div className="neo-card p-5 sm:p-6 bg-[#9ABCD7]/55">
+        <h2 className="font-display text-[1.25rem] sm:text-[1.375rem] font-bold text-[#3F292B] flex items-center gap-2">
+          <Emoji name="writing" size={24} />
+          <span>scripting journal</span>
+        </h2>
+        <p className="font-mono-label text-[0.875rem] text-[#3F292B]/80 mt-1">
           write about your goal in the present or past tense — as if it already happened
         </p>
       </div>
 
       {/* Prompt Picker + Editor */}
-      <form onSubmit={handleSubmit} className="neo-card p-5 space-y-4 bg-white">
-        <div className="space-y-2">
-          <span className="font-mono-label text-xs font-bold text-[#3F292B] block">
+      <form onSubmit={handleSubmit} className="neo-card p-5 sm:p-6 space-y-4 bg-white">
+        <div className="space-y-2.5">
+          <span className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block">
             pick a guided prompt
           </span>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {SCRIPTING_PROMPTS.map((p, idx) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => setSelectedPromptIdx(idx)}
-                className={`text-left rounded-2xl border-2 border-[#3F292B] p-3 text-xs font-bold cursor-pointer transition-colors ${
+                className={`text-left rounded-[18px] border-2 border-[#3F292B] p-3.5 text-[0.875rem] font-bold cursor-pointer transition-colors flex items-start gap-2.5 ${
                   selectedPromptIdx === idx
-                    ? 'bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B]'
+                    ? 'bg-[#FEFFAF] shadow-[4px_4px_0_#3F292B]'
                     : 'bg-[#FFFDD0]/50 hover:bg-[#FEFFAF]/60'
                 }`}
               >
-                <span className="mr-1.5">{p.emoji}</span>
-                <span>{p.prompt}</span>
+                <Emoji emoji={p.emoji} size={20} className="mt-0.5" />
+                <span className="leading-snug">{p.prompt}</span>
               </button>
             ))}
           </div>
@@ -328,18 +352,18 @@ export const ScriptingJournalPanel: React.FC<ScriptingJournalPanelProps> = ({
 
         {goals.length > 0 && (
           <div>
-            <label className="font-mono-label text-xs font-bold text-[#3F292B] block mb-1">
+            <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block mb-1.5">
               connect to a goal (optional)
             </label>
             <select
               value={goalId}
               onChange={(e) => setGoalId(e.target.value)}
-              className="w-full min-h-[42px] px-3 rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/50 text-sm font-bold text-[#3F292B]"
+              className="neo-input w-full min-h-[44px] px-3.5 bg-[#FFFDD0]/50 text-[0.9375rem] font-bold text-[#3F292B]"
             >
               <option value="">-- general future reality --</option>
               {goals.map((g) => (
                 <option key={g.id} value={g.id}>
-                  {g.emoji} {g.title}
+                  {g.title}
                 </option>
               ))}
             </select>
@@ -347,8 +371,9 @@ export const ScriptingJournalPanel: React.FC<ScriptingJournalPanelProps> = ({
         )}
 
         <div>
-          <label className="font-mono-label text-xs font-bold text-[#3F292B] block mb-1">
-            write as if it already happened ✨
+          <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] flex items-center gap-1.5 mb-1.5">
+            <span>write as if it already happened</span>
+            <Emoji name="sparkles" size={16} />
           </label>
           <textarea
             value={body}
@@ -357,7 +382,7 @@ export const ScriptingJournalPanel: React.FC<ScriptingJournalPanelProps> = ({
             rows={5}
             maxLength={6000}
             placeholder="i still can't believe it actually happened today..."
-            className="w-full p-3.5 rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/40 text-sm font-medium text-[#3F292B] leading-relaxed"
+            className="neo-input w-full p-4 bg-[#FFFDD0]/40 text-[1rem] font-medium text-[#3F292B] leading-relaxed"
           />
         </div>
 
@@ -365,33 +390,35 @@ export const ScriptingJournalPanel: React.FC<ScriptingJournalPanelProps> = ({
           <button
             type="submit"
             disabled={saving || !body.trim()}
-            className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-sm font-extrabold cursor-pointer disabled:opacity-50"
+            className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-[0.875rem] font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
           >
-            {saving ? 'saving...' : 'save scripting entry ✍️'}
+            <Emoji name="writing" size={18} />
+            <span>{saving ? 'saving...' : 'save scripting entry'}</span>
           </button>
         </div>
       </form>
 
       {/* Past Entries */}
       {scripts.length === 0 ? (
-        <div className="neo-card p-8 text-center space-y-2">
-          <div className="text-4xl">📖</div>
-          <p className="text-base font-extrabold text-[#3F292B]">
-            no scripting entries yet ✨ write your first scene above
-          </p>
-        </div>
+        <EmptyState
+          emoji="open-book"
+          emojiSize={56}
+          title="no scripting entries yet — write your first scene above"
+        />
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {scripts.map((entry) => (
-            <article key={entry.id} className="neo-card p-5 space-y-2.5 bg-[#FFFDD0]">
+            <article key={entry.id} className="neo-card p-5 sm:p-6 space-y-3 bg-[#FFFDD0]">
               <div className="flex items-start justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-2.5 py-0.5 text-[10px]">
-                    {entry.emoji} {entry.dateKey}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3 py-1 text-[0.8125rem] inline-flex items-center gap-1.5">
+                    <Emoji emoji={entry.emoji} size={14} />
+                    <span>{entry.dateKey}</span>
                   </span>
                   {entry.goalTitle && (
-                    <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-2.5 py-0.5 text-[10px]">
-                      🎯 {entry.goalTitle}
+                    <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 text-[0.8125rem] inline-flex items-center gap-1.5">
+                      <Emoji name="target" size={14} />
+                      <span>{entry.goalTitle}</span>
                     </span>
                   )}
                 </div>
@@ -399,15 +426,15 @@ export const ScriptingJournalPanel: React.FC<ScriptingJournalPanelProps> = ({
                   type="button"
                   onClick={() => void onDeleteScript(entry.id)}
                   aria-label="delete entry"
-                  className="w-8 h-8 rounded-xl border-2 border-[#3F292B] bg-white hover:bg-[#FFBDC5] flex items-center justify-center cursor-pointer"
+                  className="w-9 h-9 rounded-[14px] border-2 border-[#3F292B] bg-white hover:bg-[#FFBDC5] flex items-center justify-center cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="w-4 h-4" />
                 </button>
               </div>
-              <p className="font-mono-label text-[11px] font-bold text-[#670626]">
+              <p className="font-mono-label text-[0.875rem] font-bold text-[#670626]">
                 prompt: {entry.prompt}
               </p>
-              <p className="text-sm font-medium text-[#3F292B] whitespace-pre-wrap leading-relaxed">
+              <p className="text-[1rem] font-medium text-[#3F292B] whitespace-pre-wrap leading-relaxed">
                 {entry.body}
               </p>
             </article>

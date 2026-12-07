@@ -210,7 +210,7 @@ function loadCanvasImage(src: string): Promise<HTMLImageElement | null> {
 }
 
 function fontCssForCanvas(font: TaskFont, sizePx: number, weight = 700): string {
-  return `${weight} ${sizePx}px ${font}, Bricolage Grotesque, sans-serif`;
+  return `${weight} ${sizePx}px ${font}, "Plus Jakarta Sans", sans-serif`;
 }
 
 export async function downloadVisionBoardWallpaper(params: {
@@ -247,12 +247,12 @@ export async function downloadVisionBoardWallpaper(params: {
   const padX = ratio === 'desktop' ? 76 : 56;
   const headerY = ratio === 'desktop' ? 68 : 88;
   ctx.fillStyle = '#3F292B';
-  ctx.font = '800 44px Bricolage Grotesque, sans-serif';
+  ctx.font = '800 42px Unbounded, sans-serif';
   ctx.fillText(`✨ ${userName.toLowerCase()}'s vision board`, padX, headerY);
 
   ctx.fillStyle = 'rgba(63, 41, 43, 0.72)';
-  ctx.font = '700 22px Space Mono, monospace';
-  ctx.fillText('manifested on unprocrastinate', padX, headerY + 38);
+  ctx.font = '500 22px "DM Mono", monospace';
+  ctx.fillText('manifested on Unprocrastinate', padX, headerY + 38);
 
   const cols = ratio === 'desktop' ? 4 : 2;
   const visibleItems = items.slice(0, ratio === 'desktop' ? 8 : 6);
@@ -291,8 +291,8 @@ export async function downloadVisionBoardWallpaper(params: {
     const x = -cellW / 2;
     const y = -cellH / 2;
 
-    // Hard neo-brutalist offset shadow
-    drawRoundedRect(ctx, x + 10, y + 10, cellW, cellH, 24);
+    // Hard offset shadow
+    drawRoundedRect(ctx, x + 8, y + 8, cellW, cellH, 24);
     ctx.fillStyle = '#3F292B';
     ctx.fill();
 
@@ -300,7 +300,7 @@ export async function downloadVisionBoardWallpaper(params: {
     drawRoundedRect(ctx, x, y, cellW, cellH, 24);
     ctx.fillStyle = item.bgHex || '#FEFFAF';
     ctx.fill();
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 4;
     ctx.strokeStyle = '#3F292B';
     ctx.stroke();
 
@@ -352,7 +352,7 @@ export async function downloadVisionBoardWallpaper(params: {
       const emoji = linkedGoal?.emoji || '🎯';
       const title = linkedGoal?.title || item.title || 'my goal';
       ctx.fillStyle = item.textColor || '#3F292B';
-      ctx.font = '700 44px Bricolage Grotesque, sans-serif';
+      ctx.font = '700 44px "Plus Jakarta Sans", sans-serif';
       ctx.fillText(emoji, x + 26, y + 66);
 
       ctx.font = fontCssForCanvas(item.font, 26, 800);
@@ -362,7 +362,7 @@ export async function downloadVisionBoardWallpaper(params: {
       });
 
       if (item.caption) {
-        ctx.font = '700 18px Space Mono, monospace';
+        ctx.font = '500 18px "DM Mono", monospace';
         const capLines = wrapCanvasText(ctx, item.caption, cellW - 52).slice(0, 2);
         capLines.forEach((line, idx) => {
           ctx.fillText(line, x + 26, y + cellH - 48 + idx * 22);
@@ -378,7 +378,7 @@ export async function downloadVisionBoardWallpaper(params: {
         ctx.fillText(line, x + 26, startY + idx * 36);
       });
       if (item.title && item.caption) {
-        ctx.font = '700 18px Space Mono, monospace';
+        ctx.font = '500 18px "DM Mono", monospace';
         ctx.fillText(`— ${item.caption.slice(0, 34)}`, x + 26, y + cellH - 28);
       }
     }
@@ -395,11 +395,11 @@ export async function downloadVisionBoardWallpaper(params: {
   ctx.stroke();
 
   ctx.fillStyle = '#3F292B';
-  ctx.font = '800 19px Space Mono, monospace';
-  ctx.fillText('U  unprocrastinate', width - 290, height - 45);
+  ctx.font = '500 19px "DM Mono", monospace';
+  ctx.fillText('U  Unprocrastinate', width - 290, height - 45);
 
   const link = document.createElement('a');
-  link.download = `unprocrastinate-vision-board-${ratio}.png`;
+  link.download = `Unprocrastinate-vision-board-${ratio}.png`;
   link.href = canvas.toDataURL('image/png');
   link.click();
 }

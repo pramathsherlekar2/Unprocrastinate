@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Emoji, type EmojiName } from '../../components/Emoji';
 import {
   TASK_FONTS,
   type FutureNote,
@@ -21,17 +22,17 @@ interface SnoozeModalProps {
   ) => Promise<void>;
 }
 
-const SNOOZE_OPTIONS: { id: SnoozeOption; emoji: string; label: string; hint: string }[] = [
-  { id: '1h', emoji: '⏰', label: '1 hour', hint: 'quick breather' },
-  { id: 'tonight', emoji: '🌙', label: 'tonight', hint: '9:00 pm today' },
-  { id: 'tomorrow', emoji: '☀️', label: 'tomorrow', hint: '9:00 am next day' },
+const SNOOZE_OPTIONS: { id: SnoozeOption; emoji: EmojiName; label: string; hint: string }[] = [
+  { id: '1h', emoji: 'alarm', label: '1 hour', hint: 'quick breather' },
+  { id: 'tonight', emoji: 'moon', label: 'tonight', hint: '9:00 pm today' },
+  { id: 'tomorrow', emoji: 'sun', label: 'tomorrow', hint: '9:00 am next day' },
 ];
 
-const STUCK_REASONS: { id: StuckReason; emoji: string; label: string }[] = [
-  { id: 'too_big', emoji: '🐘', label: 'too big' },
-  { id: 'unclear', emoji: '🌫️', label: 'unclear' },
-  { id: 'boring', emoji: '🥱', label: 'boring' },
-  { id: 'other', emoji: '💭', label: 'other' },
+const STUCK_REASONS: { id: StuckReason; emoji: EmojiName; label: string }[] = [
+  { id: 'too_big', emoji: 'elephant', label: 'too big' },
+  { id: 'unclear', emoji: 'fog', label: 'unclear' },
+  { id: 'boring', emoji: 'yawn', label: 'boring' },
+  { id: 'other', emoji: 'thought', label: 'other' },
 ];
 
 export const SnoozeModal: React.FC<SnoozeModalProps> = ({
@@ -72,7 +73,7 @@ export const SnoozeModal: React.FC<SnoozeModalProps> = ({
   const handleConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (needsStuckReflection && !stuckReason) {
-      setError('tell us why you are stuck first 🤔');
+      setError('tell us why you are stuck first');
       return;
     }
     setSaving(true);
@@ -101,27 +102,28 @@ export const SnoozeModal: React.FC<SnoozeModalProps> = ({
       aria-label="snooze task"
     >
       <div
-        className="bg-[#FFFDD0] border-t-[3px] sm:border-[3px] border-[#3F292B] rounded-t-[28px] sm:rounded-[28px] shadow-[6px_6px_0_#3F292B] w-full max-w-md max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4"
+        className="bg-[#FFFDD0] border-t-2 sm:border-2 border-[#3F292B] rounded-t-[24px] sm:rounded-[24px] shadow-[4px_4px_0_#3F292B] w-full max-w-md max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         {needsPromisePopup ? (
-          /* Future-You Sticker Pop-up ("bro you promised 😭") */
           <div className="space-y-4 text-center py-2">
-            <span className="neo-pill bg-[#FFBDC5] text-[#3F292B] px-3.5 py-1 inline-block">
-              💌 future-you note
+            <span className="neo-pill bg-[#FFBDC5] text-[#3F292B] px-3.5 py-1 inline-flex items-center gap-1.5">
+              <Emoji name="love-letter" size={16} />
+              <span>future-you note</span>
             </span>
 
-            <h2 className="text-2xl font-extrabold text-[#3F292B]">
-              bro you promised 😭
+            <h2 className="font-display text-[1.375rem] font-bold text-[#3F292B] inline-flex items-center justify-center gap-2">
+              <span>bro you promised</span>
+              <Emoji name="cry" size={26} />
             </h2>
 
-            <div className="bg-[#FEFFAF] border-[3px] border-[#3F292B] rounded-2xl p-5 shadow-[5px_5px_0_#3F292B] -rotate-1">
-              <p className="font-hand text-2xl font-bold text-[#3F292B] leading-snug break-words">
+            <div className="bg-[#FEFFAF] border-2 border-[#3F292B] rounded-[20px] p-5 shadow-[4px_4px_0_#3F292B] -rotate-1">
+              <p className="font-hand text-[1.625rem] font-bold text-[#3F292B] leading-snug break-words">
                 &ldquo;{taskSpecificNote}&rdquo;
               </p>
             </div>
 
-            <p className="font-mono-label text-xs text-[#3F292B]/75">
+            <p className="font-mono-label text-[0.875rem] text-[#3F292B]/80">
               task: <span className="font-bold">{task.title}</span>
             </p>
 
@@ -129,26 +131,30 @@ export const SnoozeModal: React.FC<SnoozeModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="neo-btn w-full bg-[#004F49] text-[#FFFDD0] py-3 px-4 text-sm font-extrabold cursor-pointer"
+                className="neo-btn w-full bg-[#670626] text-[#FFFDD0] py-3 px-4 text-[1rem] font-bold cursor-pointer inline-flex items-center justify-center gap-2"
               >
-                💪 okay, i&apos;ll do it now
+                <Emoji name="muscle" size={20} />
+                <span>okay, i&apos;ll do it now</span>
               </button>
               <button
                 type="button"
                 onClick={() => setAcknowledgedNote(true)}
-                className="neo-btn w-full bg-white text-[#3F292B] py-2.5 px-4 text-xs font-bold cursor-pointer hover:bg-[#FFBDC5]"
+                className="neo-btn w-full bg-white text-[#3F292B] py-2.5 px-4 text-[0.875rem] font-bold cursor-pointer hover:bg-[#FFBDC5] inline-flex items-center justify-center gap-2"
               >
-                😴 still snooze anyway
+                <Emoji name="sleep" size={18} />
+                <span>still snooze anyway</span>
               </button>
             </div>
           </div>
         ) : (
-          /* Snooze Preset + 3+ Stuck Prompt */
           <form onSubmit={handleConfirm} className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-xl font-extrabold text-[#3F292B]">😴 snooze task</h2>
-                <p className="font-mono-label text-[11px] text-[#3F292B]/70 mt-0.5">
+                <h2 className="font-display text-[1.25rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+                  <Emoji name="sleep" size={22} />
+                  <span>snooze task</span>
+                </h2>
+                <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/75 mt-0.5">
                   snooze #{nextSnoozeCount} · {task.title}
                 </p>
               </div>
@@ -156,7 +162,7 @@ export const SnoozeModal: React.FC<SnoozeModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="close snooze modal"
-                className="min-h-[44px] min-w-[44px] rounded-xl border-2 border-[#3F292B] bg-white font-bold text-[#3F292B] cursor-pointer shrink-0"
+                className="min-h-[44px] min-w-[44px] rounded-[14px] border-2 border-[#3F292B] bg-white font-bold text-[#3F292B] cursor-pointer shrink-0"
               >
                 ✕
               </button>
@@ -164,25 +170,26 @@ export const SnoozeModal: React.FC<SnoozeModalProps> = ({
 
             {hypeQuote?.quote && (
               <div
-                className="rounded-2xl border-2 border-[#3F292B] shadow-[3px_3px_0_#3F292B] p-3.5 space-y-1"
+                className="rounded-[18px] border-2 border-[#3F292B] shadow-[4px_4px_0_#3F292B] p-4 space-y-1.5"
                 style={{
                   backgroundColor: hypeQuote.quote.bgHex,
                   color: hypeQuote.quote.textColor,
                   fontFamily:
                     TASK_FONTS.find((f) => f.id === hypeQuote.quote?.font)?.cssFamily ||
-                    "'Bricolage Grotesque', sans-serif",
+                    "'Plus Jakarta Sans', sans-serif",
                 }}
               >
-                <p className="font-mono-label text-[10px] font-bold opacity-80">
-                  💬 hype wall reminder
+                <p className="font-mono-label text-[0.8125rem] font-medium opacity-85 inline-flex items-center gap-1.5">
+                  <Emoji name="speech" size={16} />
+                  <span>hype wall reminder</span>
                 </p>
-                <p className="text-sm font-extrabold leading-snug">
+                <p className="text-[1rem] font-bold leading-snug">
                   “{hypeQuote.quote.text}”
                 </p>
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2.5">
               {SNOOZE_OPTIONS.map((opt) => {
                 const active = option === opt.id;
                 return (
@@ -190,15 +197,15 @@ export const SnoozeModal: React.FC<SnoozeModalProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => setOption(opt.id)}
-                    className={`min-h-[68px] p-2.5 rounded-2xl border-2 border-[#3F292B] text-center flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-transform ${
+                    className={`min-h-[78px] p-2.5 rounded-[16px] border-2 border-[#3F292B] text-center flex flex-col items-center justify-center gap-1 cursor-pointer transition-all duration-150 ${
                       active
-                        ? 'bg-[#CDBDFF] shadow-[3px_3px_0_#3F292B] -translate-y-0.5'
+                        ? 'bg-[#CDBDFF] shadow-[4px_4px_0_#3F292B] -translate-y-0.5'
                         : 'bg-white hover:bg-[#FEFFAF]'
                     }`}
                   >
-                    <span className="text-lg">{opt.emoji}</span>
-                    <span className="text-xs font-extrabold text-[#3F292B]">{opt.label}</span>
-                    <span className="font-mono-label text-[9px] text-[#3F292B]/70">
+                    <Emoji name={opt.emoji} size={22} />
+                    <span className="text-[0.875rem] font-bold text-[#3F292B]">{opt.label}</span>
+                    <span className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 leading-tight">
                       {opt.hint}
                     </span>
                   </button>
@@ -207,13 +214,14 @@ export const SnoozeModal: React.FC<SnoozeModalProps> = ({
             </div>
 
             {needsStuckReflection && (
-              <div className="bg-[#FFBDC5] border-[2.5px] border-[#3F292B] rounded-2xl p-4 space-y-3">
+              <div className="bg-[#FFBDC5] border-2 border-[#3F292B] rounded-[20px] p-4 space-y-3">
                 <div>
-                  <span className="font-mono-label text-[10px] font-bold text-[#670626]">
+                  <span className="font-mono-label text-[0.8125rem] font-medium text-[#670626]">
                     snoozed {nextSnoozeCount}x
                   </span>
-                  <h3 className="text-base font-extrabold text-[#3F292B]">
-                    🤔 why are you stuck?
+                  <h3 className="font-display text-[1.125rem] font-bold text-[#3F292B] inline-flex items-center gap-2 mt-0.5">
+                    <Emoji name="thinking" size={20} />
+                    <span>why are you stuck?</span>
                   </h3>
                 </div>
 
@@ -225,13 +233,13 @@ export const SnoozeModal: React.FC<SnoozeModalProps> = ({
                         key={r.id}
                         type="button"
                         onClick={() => setStuckReason(r.id)}
-                        className={`min-h-[44px] px-3 rounded-xl border-2 border-[#3F292B] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer ${
+                        className={`min-h-[44px] px-3 rounded-[14px] border-2 border-[#3F292B] text-[0.875rem] font-bold flex items-center gap-2 cursor-pointer ${
                           active
                             ? 'bg-[#3F292B] text-[#FFFDD0]'
                             : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
                         }`}
                       >
-                        <span>{r.emoji}</span>
+                        <Emoji name={r.emoji} size={18} />
                         <span>{r.label}</span>
                       </button>
                     );
@@ -245,14 +253,14 @@ export const SnoozeModal: React.FC<SnoozeModalProps> = ({
                     onChange={(e) => setStuckNote(e.target.value)}
                     placeholder="what's holding you back?"
                     maxLength={200}
-                    className="w-full min-h-[42px] px-3 rounded-xl border-2 border-[#3F292B] bg-white text-xs font-bold text-[#3F292B]"
+                    className="neo-input w-full min-h-[44px] px-3.5 bg-white text-[0.875rem] font-semibold text-[#3F292B]"
                   />
                 )}
               </div>
             )}
 
             {error && (
-              <div className="p-2.5 rounded-xl border-2 border-[#3F292B] bg-[#FFBDC5] text-xs font-bold text-[#3F292B]">
+              <div className="p-3 rounded-[14px] border-2 border-[#3F292B] bg-[#FFBDC5] text-[0.875rem] font-bold text-[#3F292B]">
                 {error}
               </div>
             )}
@@ -260,9 +268,10 @@ export const SnoozeModal: React.FC<SnoozeModalProps> = ({
             <button
               type="submit"
               disabled={saving}
-              className="neo-btn w-full bg-[#670626] text-[#FFFDD0] py-3 text-sm font-extrabold cursor-pointer disabled:opacity-60"
+              className="neo-btn w-full bg-[#670626] text-[#FFFDD0] py-3 text-[1rem] font-bold cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2"
             >
-              {saving ? 'snoozing...' : `confirm snooze (${option}) 😴`}
+              <Emoji name="sleep" size={18} />
+              <span>{saving ? 'snoozing...' : `confirm snooze (${option})`}</span>
             </button>
           </form>
         )}

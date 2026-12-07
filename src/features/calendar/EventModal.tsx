@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Timestamp } from 'firebase/firestore';
+import { Emoji } from '../../components/Emoji';
 import {
   EVENT_TYPES,
   type CalendarEvent,
@@ -144,11 +145,11 @@ export const EventModal: React.FC<EventModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      setError('give your event a title first 📅');
+      setError('give your event a title first');
       return;
     }
     if (!date) {
-      setError('pick an event date 📅');
+      setError('pick an event date');
       return;
     }
 
@@ -215,17 +216,24 @@ export const EventModal: React.FC<EventModalProps> = ({
       aria-label={initialEvent ? 'edit event' : 'add event'}
     >
       <div
-        className="bg-[#FFFDD0] border-t-[3px] sm:border-[3px] border-[#3F292B] rounded-t-[28px] sm:rounded-[28px] shadow-[6px_6px_0_#3F292B] w-full max-w-lg max-h-[92vh] overflow-y-auto p-5 sm:p-6 space-y-4"
+        className="bg-[#FFFDD0] border-t-2 sm:border-2 border-[#3F292B] rounded-t-[24px] sm:rounded-[24px] shadow-[6px_6px_0_#3F292B] w-full max-w-lg max-h-[92vh] overflow-y-auto p-5 sm:p-6 space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-xl sm:text-2xl font-extrabold text-[#3F292B]">
-              {initialEvent ? '✏️ edit event' : prefill ? '📸 confirm scanned event' : '📅 add event'}
+            <h2 className="font-display text-[1.25rem] md:text-[1.375rem] font-extrabold text-[#3F292B] inline-flex items-center gap-2">
+              <Emoji
+                name={initialEvent ? 'pencil' : prefill ? 'camera' : 'calendar'}
+                size={22}
+              />
+              <span>
+                {initialEvent ? 'edit event' : prefill ? 'confirm scanned event' : 'add event'}
+              </span>
             </h2>
             {prefill && (
-              <p className="font-mono-label text-[11px] font-bold text-[#004F49]">
-                extracted by Gemini — review & tweak before saving ✨
+              <p className="font-mono-label text-[0.8125rem] font-medium text-[#004F49] inline-flex items-center gap-1.5 mt-0.5">
+                <span>extracted by Gemini — review & tweak before saving</span>
+                <Emoji name="sparkles" size={14} />
               </p>
             )}
           </div>
@@ -234,16 +242,17 @@ export const EventModal: React.FC<EventModalProps> = ({
               <button
                 type="button"
                 onClick={onOpenPosterScan}
-                className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-2 cursor-pointer hover:bg-[#CDBDFF]"
+                className="neo-pill bg-white text-[#3F292B] px-3 py-2 cursor-pointer hover:bg-[#FEFFAF] inline-flex items-center gap-1.5"
               >
-                📸 scan poster
+                <Emoji name="camera" size={16} />
+                <span>scan poster</span>
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
               aria-label="close event modal"
-              className="min-h-[44px] min-w-[44px] rounded-xl border-2 border-[#3F292B] bg-white font-bold text-[#3F292B] cursor-pointer"
+              className="min-h-[44px] min-w-[44px] rounded-[14px] border-2 border-[#3F292B] bg-white font-bold text-[#3F292B] cursor-pointer"
             >
               ✕
             </button>
@@ -253,7 +262,7 @@ export const EventModal: React.FC<EventModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Title */}
           <div>
-            <label htmlFor="event-title" className="block font-mono-label text-xs font-bold mb-1.5">
+            <label htmlFor="event-title" className="block font-mono-label text-[0.875rem] font-medium mb-1.5">
               event title
             </label>
             <input
@@ -264,13 +273,13 @@ export const EventModal: React.FC<EventModalProps> = ({
               placeholder="e.g. DBMS mid-sem exam or Smart India Hackathon"
               maxLength={200}
               autoFocus
-              className="w-full min-h-[46px] px-4 rounded-2xl border-[2.5px] border-[#3F292B] bg-white text-sm font-bold text-[#3F292B]"
+              className="neo-input w-full min-h-[46px] px-4 text-[0.9375rem] font-bold text-[#3F292B]"
             />
           </div>
 
           {/* Type Chips */}
           <div>
-            <span className="block font-mono-label text-xs font-bold mb-1.5">event type</span>
+            <span className="block font-mono-label text-[0.875rem] font-medium mb-1.5">event type</span>
             <div className="flex flex-wrap gap-2">
               {(Object.keys(EVENT_TYPES) as CalendarEventType[]).map((tKey) => {
                 const meta = EVENT_TYPES[tKey];
@@ -285,8 +294,8 @@ export const EventModal: React.FC<EventModalProps> = ({
                         setCreatePrepTasks(true);
                       }
                     }}
-                    className={`min-h-[40px] px-3 py-1.5 rounded-full border-2 border-[#3F292B] font-mono-label text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-transform ${
-                      active ? 'shadow-[3px_3px_0_#3F292B] -translate-y-0.5' : 'bg-white opacity-80 hover:opacity-100'
+                    className={`min-h-[40px] px-3.5 py-1.5 rounded-full border-2 border-[#3F292B] font-mono-label text-[0.8125rem] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-transform ${
+                      active ? 'shadow-[3px_3px_0_#3F292B] -translate-y-0.5' : 'bg-white opacity-85 hover:opacity-100'
                     }`}
                     style={
                       active
@@ -294,7 +303,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                         : { backgroundColor: '#ffffff', color: '#3F292B' }
                     }
                   >
-                    <span>{meta.emoji}</span>
+                    <Emoji emoji={meta.emoji} size={16} />
                     <span>{meta.label}</span>
                   </button>
                 );
@@ -307,15 +316,15 @@ export const EventModal: React.FC<EventModalProps> = ({
                 onChange={(e) => setCustomTypeLabel(e.target.value)}
                 placeholder="custom tag name (e.g. club audition)"
                 maxLength={40}
-                className="mt-2 w-full min-h-[42px] px-3.5 rounded-xl border-2 border-[#3F292B] bg-white text-xs font-bold text-[#3F292B]"
+                className="neo-input mt-2 w-full min-h-[44px] px-3.5 text-[0.875rem] font-bold text-[#3F292B]"
               />
             )}
           </div>
 
           {/* Date & Time */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label htmlFor="event-date" className="block font-mono-label text-xs font-bold mb-1">
+              <label htmlFor="event-date" className="block font-mono-label text-[0.875rem] font-medium mb-1">
                 date
               </label>
               <input
@@ -323,11 +332,11 @@ export const EventModal: React.FC<EventModalProps> = ({
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-2xl border-2 border-[#3F292B] bg-white font-mono-label text-xs font-bold"
+                className="neo-input w-full min-h-[44px] px-3 font-mono-label text-[0.875rem] font-medium"
               />
             </div>
             <div>
-              <label htmlFor="event-start" className="block font-mono-label text-xs font-bold mb-1">
+              <label htmlFor="event-start" className="block font-mono-label text-[0.875rem] font-medium mb-1">
                 start time
               </label>
               <input
@@ -335,11 +344,11 @@ export const EventModal: React.FC<EventModalProps> = ({
                 type="time"
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-2xl border-2 border-[#3F292B] bg-white font-mono-label text-xs font-bold"
+                className="neo-input w-full min-h-[44px] px-3 font-mono-label text-[0.875rem] font-medium"
               />
             </div>
             <div>
-              <label htmlFor="event-end" className="block font-mono-label text-xs font-bold mb-1">
+              <label htmlFor="event-end" className="block font-mono-label text-[0.875rem] font-medium mb-1">
                 end time
               </label>
               <input
@@ -347,16 +356,17 @@ export const EventModal: React.FC<EventModalProps> = ({
                 type="time"
                 value={endTime}
                 onChange={(e) => setEndTime(e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-2xl border-2 border-[#3F292B] bg-white font-mono-label text-xs font-bold"
+                className="neo-input w-full min-h-[44px] px-3 font-mono-label text-[0.875rem] font-medium"
               />
             </div>
           </div>
 
           {/* Separate Registration Deadline (optional) */}
-          <div className="bg-white border-2 border-[#3F292B] rounded-2xl p-3 space-y-2">
+          <div className="bg-white border-2 border-[#3F292B] rounded-[18px] p-3.5 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-mono-label text-xs font-bold text-[#3F292B]">
-                ⏳ registration deadline (optional)
+              <span className="font-mono-label text-[0.875rem] font-medium text-[#3F292B] inline-flex items-center gap-1.5">
+                <Emoji name="hourglass" size={16} />
+                <span>registration deadline (optional)</span>
               </span>
               {regDeadlineDate && (
                 <button
@@ -365,19 +375,19 @@ export const EventModal: React.FC<EventModalProps> = ({
                     setRegDeadlineDate('');
                     setRegDeadlineTime('');
                   }}
-                  className="font-mono-label text-[11px] font-bold text-[#670626] underline cursor-pointer"
+                  className="font-mono-label text-[0.8125rem] font-medium text-[#670626] underline cursor-pointer"
                 >
                   clear
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <input
                 type="date"
                 aria-label="registration deadline date"
                 value={regDeadlineDate}
                 onChange={(e) => setRegDeadlineDate(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/60 font-mono-label text-xs font-bold"
+                className="w-full min-h-[42px] px-3 rounded-[14px] border-2 border-[#3F292B] bg-[#FFFDD0]/60 font-mono-label text-[0.875rem] font-medium"
               />
               <input
                 type="time"
@@ -385,14 +395,14 @@ export const EventModal: React.FC<EventModalProps> = ({
                 value={regDeadlineTime}
                 disabled={!regDeadlineDate}
                 onChange={(e) => setRegDeadlineTime(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/60 font-mono-label text-xs font-bold disabled:opacity-50"
+                className="w-full min-h-[42px] px-3 rounded-[14px] border-2 border-[#3F292B] bg-[#FFFDD0]/60 font-mono-label text-[0.875rem] font-medium disabled:opacity-50"
               />
             </div>
           </div>
 
           {/* Venue or Link */}
           <div>
-            <label htmlFor="event-venue" className="block font-mono-label text-xs font-bold mb-1">
+            <label htmlFor="event-venue" className="block font-mono-label text-[0.875rem] font-medium mb-1">
               venue or registration link (optional)
             </label>
             <input
@@ -402,13 +412,13 @@ export const EventModal: React.FC<EventModalProps> = ({
               onChange={(e) => setVenueOrLink(e.target.value)}
               placeholder="e.g. Main Auditorium or https://devfolio.co/..."
               maxLength={300}
-              className="w-full min-h-[44px] px-3.5 rounded-2xl border-2 border-[#3F292B] bg-white text-xs sm:text-sm font-bold"
+              className="neo-input w-full min-h-[44px] px-3.5 text-[0.875rem] font-bold"
             />
           </div>
 
           {/* Notes */}
           <div>
-            <label htmlFor="event-notes" className="block font-mono-label text-xs font-bold mb-1">
+            <label htmlFor="event-notes" className="block font-mono-label text-[0.875rem] font-medium mb-1">
               notes (optional)
             </label>
             <textarea
@@ -418,13 +428,13 @@ export const EventModal: React.FC<EventModalProps> = ({
               onChange={(e) => setNotes(e.target.value)}
               placeholder="syllabus chapters, team details, dress code..."
               maxLength={1000}
-              className="w-full p-3 rounded-2xl border-2 border-[#3F292B] bg-white text-xs sm:text-sm font-semibold"
+              className="neo-input w-full p-3.5 text-[0.875rem] font-semibold"
             />
           </div>
 
           {/* Auto-create prep tasks offer for exams & hackathons */}
           {isPrepEligible && onCreatePrepTasks && (
-            <div className="bg-[#CDBDFF] border-[2.5px] border-[#3F292B] rounded-2xl p-3.5 space-y-2">
+            <div className="bg-[#CDBDFF] border-2 border-[#3F292B] rounded-[18px] p-4 space-y-2">
               <label className="flex items-start gap-2.5 cursor-pointer">
                 <input
                   type="checkbox"
@@ -432,14 +442,15 @@ export const EventModal: React.FC<EventModalProps> = ({
                   onChange={(e) => setCreatePrepTasks(e.target.checked)}
                   className="w-5 h-5 mt-0.5 accent-[#670626] rounded cursor-pointer"
                 />
-                <span className="text-xs font-extrabold text-[#3F292B]">
-                  ✅ auto-create {prepPreview.length} prep tasks in my to-do list
+                <span className="text-[0.875rem] font-extrabold text-[#3F292B] inline-flex items-center gap-1.5 flex-wrap">
+                  <Emoji name="check" size={16} />
+                  <span>auto-create {prepPreview.length} prep tasks in my to-do list</span>
                 </span>
               </label>
               {createPrepTasks && (
                 <ul className="pl-7 space-y-1">
                   {prepPreview.map((p, idx) => (
-                    <li key={idx} className="font-mono-label text-[10px] font-bold text-[#3F292B]/80">
+                    <li key={idx} className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/85">
                       • {p.title}
                     </li>
                   ))}
@@ -449,7 +460,7 @@ export const EventModal: React.FC<EventModalProps> = ({
           )}
 
           {error && (
-            <div className="p-3 rounded-2xl border-2 border-[#3F292B] bg-[#FFBDC5] text-xs font-bold">
+            <div className="p-3 rounded-[14px] border-2 border-[#3F292B] bg-[#FFBDC5] text-[0.875rem] font-bold">
               {error}
             </div>
           )}
@@ -468,17 +479,19 @@ export const EventModal: React.FC<EventModalProps> = ({
                     setSaving(false);
                   }
                 }}
-                className="neo-btn bg-[#FFBDC5] text-[#3F292B] px-4 py-2.5 text-sm font-bold cursor-pointer disabled:opacity-60"
+                className="neo-btn bg-white text-[#670626] px-4 py-2.5 text-[0.875rem] font-bold cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5"
               >
-                🗑️ delete
+                <Emoji name="trash" size={16} />
+                <span>delete</span>
               </button>
             )}
             <button
               type="submit"
               disabled={saving}
-              className="neo-btn flex-1 bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-sm font-extrabold cursor-pointer disabled:opacity-60"
+              className="neo-btn flex-1 bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-[0.9375rem] font-extrabold cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2"
             >
-              {saving ? 'saving...' : initialEvent ? 'save event ✨' : 'add to calendar 🚀'}
+              <span>{saving ? 'saving...' : initialEvent ? 'save event' : 'add to calendar'}</span>
+              {!saving && <Emoji name={initialEvent ? 'sparkles' : 'rocket'} size={18} />}
             </button>
           </div>
         </form>

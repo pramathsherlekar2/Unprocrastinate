@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import type { MonthlyResetRecord } from '../../types';
+import { Emoji } from '../../components/Emoji';
 
 interface MonthlyResetPanelProps {
   currentMonthKey: string;
@@ -76,40 +77,49 @@ export const MonthlyResetPanel: React.FC<MonthlyResetPanelProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="neo-card p-5 bg-[#FEFFAF] flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-6">
+      <div className="neo-card p-5 sm:p-6 bg-[#FEFFAF] flex flex-wrap items-center justify-between gap-4">
         <div>
-          <span className="neo-pill bg-[#670626] text-[#FFFDD0] px-3 py-0.5 text-[10px]">
-            {isFirstOfMonth ? '✨ 1st of the month ritual' : '🗓️ monthly reset ritual'}
+          <span className="neo-pill bg-[#670626] text-[#FFFDD0] px-3.5 py-1 text-[0.8125rem] inline-flex items-center gap-1.5">
+            <Emoji name={isFirstOfMonth ? 'sparkles' : 'spiral-calendar'} size={16} />
+            <span>
+              {isFirstOfMonth ? '1st of the month ritual' : 'monthly reset ritual'}
+            </span>
           </span>
-          <h2 className="text-2xl font-extrabold text-[#3F292B] mt-2">
+          <h2 className="font-display text-[1.25rem] sm:text-[1.375rem] font-bold text-[#3F292B] mt-2.5">
             {formatMonthHeading(currentMonthKey)} reset
           </h2>
-          <p className="font-mono-label text-xs text-[#3F292B]/75 mt-0.5">
+          <p className="font-mono-label text-[0.875rem] text-[#3F292B]/75 mt-1">
             reflect on real progress, clear mental clutter, and lock in your 3 intentions
           </p>
         </div>
 
         {/* Real Activity Snapshot */}
-        <div className="flex flex-wrap gap-2">
-          <div className="rounded-xl border-2 border-[#3F292B] bg-white px-3 py-2 text-center">
-            <p className="text-lg font-extrabold tabular-nums">{realStats.completedTasks}</p>
-            <p className="font-mono-label text-[10px] text-[#3F292B]/70">tasks done</p>
+        <div className="flex flex-wrap gap-2.5">
+          <div className="rounded-[16px] border-2 border-[#3F292B] bg-white px-3.5 py-2.5 text-center">
+            <p className="font-display text-[1.125rem] font-bold tabular-nums">
+              {realStats.completedTasks}
+            </p>
+            <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/75">tasks done</p>
           </div>
-          <div className="rounded-xl border-2 border-[#3F292B] bg-white px-3 py-2 text-center">
-            <p className="text-lg font-extrabold tabular-nums">{realStats.habitCheckins}</p>
-            <p className="font-mono-label text-[10px] text-[#3F292B]/70">habit loops</p>
+          <div className="rounded-[16px] border-2 border-[#3F292B] bg-white px-3.5 py-2.5 text-center">
+            <p className="font-display text-[1.125rem] font-bold tabular-nums">
+              {realStats.habitCheckins}
+            </p>
+            <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/75">habit loops</p>
           </div>
-          <div className="rounded-xl border-2 border-[#3F292B] bg-white px-3 py-2 text-center">
-            <p className="text-lg font-extrabold tabular-nums">{realStats.focusMinutes}m</p>
-            <p className="font-mono-label text-[10px] text-[#3F292B]/70">focus time</p>
+          <div className="rounded-[16px] border-2 border-[#3F292B] bg-white px-3.5 py-2.5 text-center">
+            <p className="font-display text-[1.125rem] font-bold tabular-nums">
+              {realStats.focusMinutes}m
+            </p>
+            <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/75">focus time</p>
           </div>
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="neo-card p-5 sm:p-6 space-y-4 bg-white">
+      <form onSubmit={handleSubmit} className="neo-card p-5 sm:p-6 space-y-5 bg-white">
         <div>
-          <label className="font-mono-label text-xs font-bold text-[#3F292B] block mb-1">
+          <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block mb-1.5">
             1. one word to define {formatMonthHeading(currentMonthKey)}
           </label>
           <input
@@ -119,13 +129,13 @@ export const MonthlyResetPanel: React.FC<MonthlyResetPanelProps> = ({
             required
             maxLength={40}
             placeholder="e.g. momentum, fearless, steady"
-            className="w-full min-h-[44px] px-3.5 rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/60 text-base font-extrabold text-[#3F292B]"
+            className="neo-input w-full min-h-[44px] px-3.5 bg-[#FFFDD0]/60 text-[1rem] font-extrabold text-[#3F292B]"
           />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="font-mono-label text-xs font-bold text-[#3F292B] block mb-1">
+            <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block mb-1.5">
               2. wins &amp; things you&apos;re proud of from last month
             </label>
             <textarea
@@ -134,12 +144,12 @@ export const MonthlyResetPanel: React.FC<MonthlyResetPanelProps> = ({
               rows={4}
               maxLength={2000}
               placeholder="even small wins count..."
-              className="w-full p-3 rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/40 text-sm font-medium text-[#3F292B]"
+              className="neo-input w-full p-3.5 bg-[#FFFDD0]/40 text-[0.9375rem] font-medium text-[#3F292B]"
             />
           </div>
 
           <div>
-            <label className="font-mono-label text-xs font-bold text-[#3F292B] block mb-1">
+            <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block mb-1.5">
               3. what drained you / what are you leaving behind?
             </label>
             <textarea
@@ -148,13 +158,13 @@ export const MonthlyResetPanel: React.FC<MonthlyResetPanelProps> = ({
               rows={4}
               maxLength={2000}
               placeholder="e.g. doomscrolling at 1am, saying yes to everything..."
-              className="w-full p-3 rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/40 text-sm font-medium text-[#3F292B]"
+              className="neo-input w-full p-3.5 bg-[#FFFDD0]/40 text-[0.9375rem] font-medium text-[#3F292B]"
             />
           </div>
         </div>
 
-        <div className="space-y-2">
-          <label className="font-mono-label text-xs font-bold text-[#3F292B] block">
+        <div className="space-y-2.5">
+          <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block">
             4. top 3 intentions for this month
           </label>
           {[
@@ -169,13 +179,13 @@ export const MonthlyResetPanel: React.FC<MonthlyResetPanelProps> = ({
               onChange={(e) => item.set(e.target.value)}
               maxLength={140}
               placeholder={item.ph}
-              className="w-full min-h-[42px] px-3.5 rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/50 text-sm font-bold text-[#3F292B]"
+              className="neo-input w-full min-h-[44px] px-3.5 bg-[#FFFDD0]/50 text-[0.9375rem] font-bold text-[#3F292B]"
             />
           ))}
         </div>
 
         {savedNotice && (
-          <div className="rounded-xl border-2 border-[#004F49] bg-[#CAD183]/45 px-3.5 py-2 text-xs font-extrabold text-[#3F292B] inline-flex items-center gap-1.5">
+          <div className="rounded-[14px] border-2 border-[#004F49] bg-[#CAD183]/45 px-4 py-2.5 text-[0.875rem] font-extrabold text-[#3F292B] inline-flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-[#004F49]" />
             <span>monthly reset saved for {formatMonthHeading(currentMonthKey)}!</span>
           </div>
@@ -185,36 +195,42 @@ export const MonthlyResetPanel: React.FC<MonthlyResetPanelProps> = ({
           <button
             type="submit"
             disabled={saving || !oneWord.trim()}
-            className="neo-btn bg-[#670626] text-[#FFFDD0] px-6 py-2.5 text-sm font-extrabold cursor-pointer disabled:opacity-50"
+            className="neo-btn bg-[#670626] text-[#FFFDD0] px-6 py-2.5 text-[0.875rem] font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
           >
-            {saving
-              ? 'saving...'
-              : currentReset
-              ? 'update monthly reset ✨'
-              : 'complete monthly reset ✨'}
+            <Emoji name="sparkles" size={18} />
+            <span>
+              {saving
+                ? 'saving...'
+                : currentReset
+                ? 'update monthly reset'
+                : 'complete monthly reset'}
+            </span>
           </button>
         </div>
       </form>
 
       {/* Previous Resets Archive */}
       {allResets.filter((r) => r.monthKey !== currentMonthKey).length > 0 && (
-        <div className="neo-card p-5 space-y-3 bg-[#FFFDD0]">
-          <h3 className="text-base font-extrabold text-[#3F292B]">📚 past monthly resets</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="neo-card p-5 sm:p-6 space-y-4 bg-[#FFFDD0]">
+          <h3 className="font-display text-[1.125rem] font-bold text-[#3F292B] flex items-center gap-2">
+            <Emoji name="books" size={20} />
+            <span>past monthly resets</span>
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {allResets
               .filter((r) => r.monthKey !== currentMonthKey)
               .map((r) => (
-                <div key={r.monthKey} className="rounded-2xl border-2 border-[#3F292B] bg-white p-4 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono-label text-xs font-bold text-[#670626]">
+                <div key={r.monthKey} className="rounded-[18px] border-2 border-[#3F292B] bg-white p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-label text-[0.875rem] font-bold text-[#670626]">
                       {formatMonthHeading(r.monthKey)}
                     </span>
-                    <span className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-2.5 py-0.5 text-[10px]">
+                    <span className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3 py-0.5 text-[0.8125rem]">
                       {r.oneWord}
                     </span>
                   </div>
                   {r.intentions.length > 0 && (
-                    <ul className="text-xs font-bold text-[#3F292B] list-disc pl-4 space-y-0.5">
+                    <ul className="text-[0.875rem] font-bold text-[#3F292B] list-disc pl-5 space-y-1">
                       {r.intentions.map((intent, i) => (
                         <li key={i}>{intent}</li>
                       ))}

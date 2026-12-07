@@ -1,10 +1,16 @@
 import React, { useState } from 'react';
+import { Emoji, type EmojiName } from '../../components/Emoji';
 import { Logo } from '../../components/Logo';
 import { useAuth } from './AuthContext';
 
 type AuthMode = 'signin' | 'signup' | 'reset';
 
-function mapAuthError(err: unknown): string {
+interface AuthMessage {
+  text: string;
+  emoji: EmojiName;
+}
+
+function mapAuthError(err: unknown): AuthMessage {
   const code =
     typeof err === 'object' && err !== null && 'code' in err
       ? String((err as { code?: string }).code)
@@ -14,21 +20,27 @@ function mapAuthError(err: unknown): string {
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
-      return 'wrong email or password — check and try again 😅';
+      return { text: 'wrong email or password — check and try again', emoji: 'sweat-smile' };
     case 'auth/email-already-in-use':
-      return 'that email already has an account. try signing in instead!';
+      return { text: 'that email already has an account. try signing in instead!', emoji: 'sparkles' };
     case 'auth/weak-password':
-      return 'password needs at least 6 characters.';
+      return { text: 'password needs at least 6 characters.', emoji: 'key' };
     case 'auth/invalid-email':
-      return 'that email does not look valid.';
+      return { text: 'that email does not look valid.', emoji: 'email' };
     case 'auth/popup-closed-by-user':
-      return 'google sign-in popup was closed before finishing.';
+      return { text: 'google sign-in popup was closed before finishing.', emoji: 'sweat-smile' };
     case 'auth/operation-not-allowed':
-      return 'email/password sign-in needs to be enabled in your Firebase Console (Authentication → Sign-in method). Google sign-in is ready!';
+      return {
+        text: 'email/password sign-in needs to be enabled in your Firebase Console (Authentication → Sign-in method). Google sign-in is ready!',
+        emoji: 'key',
+      };
     case 'auth/too-many-requests':
-      return 'too many tries! wait a moment and try again.';
+      return { text: 'too many tries! wait a moment and try again.', emoji: 'warning' };
     default:
-      return err instanceof Error ? err.message : 'could not sign you in right now.';
+      return {
+        text: err instanceof Error ? err.message : 'could not sign you in right now.',
+        emoji: 'sweat-smile',
+      };
   }
 }
 
@@ -39,8 +51,8 @@ export const AuthScreen: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<AuthMessage | null>(null);
+  const [infoMsg, setInfoMsg] = useState<AuthMessage | null>(null);
   const [legalModal, setLegalModal] = useState<'terms' | 'privacy' | null>(null);
 
   const switchMode = (next: AuthMode) => {
@@ -68,7 +80,7 @@ export const AuthScreen: React.FC = () => {
     setInfoMsg(null);
 
     if (!email.trim()) {
-      setErrorMsg('drop your email first 📧');
+      setErrorMsg({ text: 'drop your email first', emoji: 'email' });
       return;
     }
 
@@ -76,7 +88,10 @@ export const AuthScreen: React.FC = () => {
       setLoading(true);
       try {
         await sendResetEmail(email);
-        setInfoMsg('password reset email sent! check your inbox (and spam) ✉️');
+        setInfoMsg({
+          text: 'password reset email sent! check your inbox (and spam)',
+          emoji: 'envelope',
+        });
       } catch (err) {
         setErrorMsg(mapAuthError(err));
       } finally {
@@ -86,12 +101,12 @@ export const AuthScreen: React.FC = () => {
     }
 
     if (mode === 'signup' && !name.trim()) {
-      setErrorMsg('tell us your name so we can hype you up properly 👋');
+      setErrorMsg({ text: 'tell us your name so we can hype you up properly', emoji: 'wave' });
       return;
     }
 
     if (password.length < 6) {
-      setErrorMsg('password needs at least 6 characters 🔑');
+      setErrorMsg({ text: 'password needs at least 6 characters', emoji: 'key' });
       return;
     }
 
@@ -113,7 +128,7 @@ export const AuthScreen: React.FC = () => {
     <>
       {mode !== 'reset' ? (
         <div
-          className="bg-[#FEFFAF] border-[2.5px] border-[#3F292B] rounded-2xl p-1 grid grid-cols-2 gap-1 mb-5"
+          className="bg-[#FEFFAF] border-2 border-[#3F292B] rounded-[16px] p-1 grid grid-cols-2 gap-1 mb-6"
           role="tablist"
           aria-label="authentication mode"
         >
@@ -122,7 +137,7 @@ export const AuthScreen: React.FC = () => {
             role="tab"
             aria-selected={mode === 'signin'}
             onClick={() => switchMode('signin')}
-            className={`min-h-[44px] rounded-xl font-bold text-sm transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] rounded-[12px] font-bold text-[0.875rem] transition-colors cursor-pointer whitespace-nowrap ${
               mode === 'signin'
                 ? 'bg-[#3F292B] text-[#FFFDD0]'
                 : 'text-[#3F292B] hover:bg-[#3F292B]/10'
@@ -135,7 +150,7 @@ export const AuthScreen: React.FC = () => {
             role="tab"
             aria-selected={mode === 'signup'}
             onClick={() => switchMode('signup')}
-            className={`min-h-[44px] rounded-xl font-bold text-sm transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] rounded-[12px] font-bold text-[0.875rem] transition-colors cursor-pointer whitespace-nowrap ${
               mode === 'signup'
                 ? 'bg-[#3F292B] text-[#FFFDD0]'
                 : 'text-[#3F292B] hover:bg-[#3F292B]/10'
@@ -148,19 +163,25 @@ export const AuthScreen: React.FC = () => {
         <button
           type="button"
           onClick={() => switchMode('signin')}
-          className="inline-flex items-center gap-1.5 text-sm font-bold text-[#670626] hover:underline mb-4 cursor-pointer min-h-[44px]"
+          className="inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-[#670626] hover:underline mb-4 cursor-pointer min-h-[44px]"
         >
           ← back to sign in
         </button>
       )}
 
-      <div className="mb-5">
-        <h2 className="text-2xl md:text-[28px] font-extrabold text-[#3F292B] leading-tight">
-          {mode === 'signin' && 'welcome back 👋'}
-          {mode === 'signup' && 'join the club 🚀'}
-          {mode === 'reset' && 'forgot your password? 😅'}
+      <div className="mb-6">
+        <h2 className="font-display text-[1.5rem] md:text-[1.75rem] font-bold text-[#3F292B] leading-tight inline-flex items-center gap-2">
+          <span>
+            {mode === 'signin' && 'welcome back'}
+            {mode === 'signup' && 'join the club'}
+            {mode === 'reset' && 'forgot your password?'}
+          </span>
+          <Emoji
+            name={mode === 'signin' ? 'wave' : mode === 'signup' ? 'rocket' : 'sweat-smile'}
+            size={26}
+          />
         </h2>
-        <p className="text-sm text-[#3F292B]/75 mt-1 font-semibold">
+        <p className="text-[1rem] text-[#3F292B]/75 mt-1.5 font-medium">
           {mode === 'signin' && 'your tasks missed you. (they did not do themselves.)'}
           {mode === 'signup' && 'your future self will thank you. probably.'}
           {mode === 'reset' && 'no stress. drop your email and we will send a reset link.'}
@@ -173,31 +194,32 @@ export const AuthScreen: React.FC = () => {
             type="button"
             disabled={loading}
             onClick={handleGoogle}
-            className="neo-btn w-full bg-white text-[#3F292B] font-bold text-sm px-4 py-3 flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60"
+            className="neo-btn w-full bg-white text-[#3F292B] font-bold text-[1rem] px-4 py-3 flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60"
           >
-            <span className="w-7 h-7 rounded-full bg-[#FEFFAF] border-2 border-[#3F292B] flex items-center justify-center font-extrabold text-sm">
+            <span className="w-7 h-7 rounded-full bg-[#FEFFAF] border-2 border-[#3F292B] flex items-center justify-center font-extrabold text-[0.875rem]">
               G
             </span>
             <span>continue with Google</span>
           </button>
 
-          <div className="flex items-center gap-3 my-4">
-            <div className="h-[1.5px] bg-[#3F292B]/20 flex-1" />
-            <span className="font-mono-label text-[11px] text-[#3F292B]/70">or use email</span>
-            <div className="h-[1.5px] bg-[#3F292B]/20 flex-1" />
+          <div className="flex items-center gap-3 my-5">
+            <div className="h-[2px] bg-[#3F292B]/15 flex-1" />
+            <span className="font-mono-label text-[0.8125rem] text-[#3F292B]/70">or use email</span>
+            <div className="h-[2px] bg-[#3F292B]/15 flex-1" />
           </div>
         </>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {mode === 'signup' && (
           <div>
             {!compact && (
               <label
                 htmlFor="auth-name"
-                className="block text-xs font-bold text-[#3F292B] mb-1.5"
+                className="inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-[#3F292B] mb-1.5"
               >
-                name 🪪
+                <span>name</span>
+                <Emoji name="id" size={18} />
               </label>
             )}
             <input
@@ -206,9 +228,9 @@ export const AuthScreen: React.FC = () => {
               autoComplete="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={compact ? '🪪 your name' : 'your first name'}
+              placeholder="your first name"
               maxLength={120}
-              className="w-full min-h-[46px] px-4 rounded-2xl border-[2.5px] border-[#3F292B] bg-white text-[#3F292B] text-sm font-semibold placeholder:text-[#3F292B]/45"
+              className="neo-input w-full min-h-[48px] px-4 bg-white text-[#3F292B] text-[1rem] font-semibold placeholder:text-[#3F292B]/45"
             />
           </div>
         )}
@@ -217,9 +239,10 @@ export const AuthScreen: React.FC = () => {
           {!compact && (
             <label
               htmlFor="auth-email"
-              className="block text-xs font-bold text-[#3F292B] mb-1.5"
+              className="inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-[#3F292B] mb-1.5"
             >
-              email 📧
+              <span>email</span>
+              <Emoji name="email" size={18} />
             </label>
           )}
           <input
@@ -228,8 +251,8 @@ export const AuthScreen: React.FC = () => {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder={compact ? '📧 you@college.edu' : 'you@college.edu'}
-            className="w-full min-h-[46px] px-4 rounded-2xl border-[2.5px] border-[#3F292B] bg-white text-[#3F292B] text-sm font-semibold placeholder:text-[#3F292B]/45"
+            placeholder="you@college.edu"
+            className="neo-input w-full min-h-[48px] px-4 bg-white text-[#3F292B] text-[1rem] font-semibold placeholder:text-[#3F292B]/45"
           />
         </div>
 
@@ -237,16 +260,21 @@ export const AuthScreen: React.FC = () => {
           <div>
             {!compact && (
               <div className="flex items-center justify-between mb-1.5">
-                <label htmlFor="auth-password" className="text-xs font-bold text-[#3F292B]">
-                  password 🔑
+                <label
+                  htmlFor="auth-password"
+                  className="inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-[#3F292B]"
+                >
+                  <span>password</span>
+                  <Emoji name="key" size={18} />
                 </label>
                 {mode === 'signin' && (
                   <button
                     type="button"
                     onClick={() => switchMode('reset')}
-                    className="text-xs font-bold text-[#670626] underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[0.875rem] font-bold text-[#670626] underline cursor-pointer"
                   >
-                    forgot it? 😅
+                    <span>forgot it?</span>
+                    <Emoji name="sweat-smile" size={16} />
                   </button>
                 )}
               </div>
@@ -257,17 +285,18 @@ export const AuthScreen: React.FC = () => {
               autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={compact ? '🔑 password' : '••••••••'}
-              className="w-full min-h-[46px] px-4 rounded-2xl border-[2.5px] border-[#3F292B] bg-white text-[#3F292B] text-sm font-semibold placeholder:text-[#3F292B]/45"
+              placeholder={compact ? 'password' : '••••••••'}
+              className="neo-input w-full min-h-[48px] px-4 bg-white text-[#3F292B] text-[1rem] font-semibold placeholder:text-[#3F292B]/45"
             />
             {compact && mode === 'signin' && (
               <div className="flex justify-end mt-1.5">
                 <button
                   type="button"
                   onClick={() => switchMode('reset')}
-                  className="text-xs font-bold text-[#670626] underline cursor-pointer min-h-[36px] px-1"
+                  className="inline-flex items-center gap-1 text-[0.875rem] font-bold text-[#670626] underline cursor-pointer min-h-[36px] px-1"
                 >
-                  forgot it? 😅
+                  <span>forgot it?</span>
+                  <Emoji name="sweat-smile" size={16} />
                 </button>
               </div>
             )}
@@ -277,37 +306,42 @@ export const AuthScreen: React.FC = () => {
         {errorMsg && (
           <div
             role="alert"
-            className="p-3 rounded-2xl border-2 border-[#3F292B] bg-[#FFBDC5] text-[#3F292B] text-xs font-bold"
+            className="p-3.5 rounded-[14px] border-2 border-[#3F292B] bg-[#FFBDC5] text-[#3F292B] text-[0.875rem] font-bold flex items-center gap-2"
           >
-            {errorMsg}
+            <Emoji name={errorMsg.emoji} size={20} />
+            <span>{errorMsg.text}</span>
           </div>
         )}
 
         {infoMsg && (
           <div
             role="status"
-            className="p-3 rounded-2xl border-2 border-[#3F292B] bg-[#CAD183] text-[#3F292B] text-xs font-bold"
+            className="p-3.5 rounded-[14px] border-2 border-[#3F292B] bg-[#CAD183] text-[#3F292B] text-[0.875rem] font-bold flex items-center gap-2"
           >
-            {infoMsg}
+            <Emoji name={infoMsg.emoji} size={20} />
+            <span>{infoMsg.text}</span>
           </div>
         )}
 
         <button
           type="submit"
           disabled={loading}
-          className="neo-btn w-full bg-[#670626] text-[#FFFDD0] font-extrabold text-base py-3 px-5 cursor-pointer disabled:opacity-60 mt-1"
+          className="neo-btn w-full bg-[#670626] text-[#FFFDD0] font-extrabold text-[1rem] py-3 px-5 cursor-pointer disabled:opacity-60 mt-1 inline-flex items-center justify-center gap-2"
         >
-          {loading
-            ? 'loading...'
-            : mode === 'signin'
-            ? 'sign in 🚀'
-            : mode === 'signup'
-            ? 'create account 🚀'
-            : 'send reset link ✉️'}
+          <span>
+            {loading
+              ? 'loading...'
+              : mode === 'signin'
+              ? 'sign in'
+              : mode === 'signup'
+              ? 'create account'
+              : 'send reset link'}
+          </span>
+          {!loading && <Emoji name={mode === 'reset' ? 'envelope' : 'rocket'} size={20} />}
         </button>
       </form>
 
-      <p className="text-[11px] text-center text-[#3F292B]/70 mt-4">
+      <p className="text-[0.875rem] text-center text-[#3F292B]/75 mt-5">
         by continuing you agree to the{' '}
         <button
           type="button"
@@ -328,7 +362,7 @@ export const AuthScreen: React.FC = () => {
 
       <div className="mt-4 flex justify-center">
         <span className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-4 py-1.5 inline-flex items-center gap-1.5">
-          <span>🔒</span>
+          <Emoji name="lock" size={16} />
           <span>secured by Firebase Authentication</span>
         </span>
       </div>
@@ -336,107 +370,122 @@ export const AuthScreen: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-[#FFFDD0] text-[#3F292B]">
+    <div className="min-h-screen bg-[#FFFDD0] bg-cream-dots text-[#3F292B]">
       {/* Desktop Split Screen (>=768px) */}
       <div className="hidden md:grid md:grid-cols-2 min-h-screen">
         {/* Left Claret Hero */}
-        <section className="bg-[#670626] text-[#FFFDD0] p-10 lg:p-14 flex flex-col justify-between border-r-[3px] border-[#3F292B]">
+        <section className="bg-[#670626] text-[#FFFDD0] p-10 lg:p-14 flex flex-col justify-between border-r-2 border-[#3F292B]">
           <div>
             <Logo size="lg" wordmarkColor="#FFFDD0" />
             <div className="mt-10 max-w-lg">
-              <h1 className="text-5xl lg:text-[56px] font-extrabold leading-[1.03] tracking-[-0.04em]">
+              <h1 className="font-display text-[2.5rem] lg:text-[3.25rem] font-extrabold leading-[1.06] tracking-[-0.02em]">
                 <span className="block text-[#FFFDD0]">stop scrolling.</span>
-                <span className="block text-[#FFBDC5]">start doing. ✨</span>
+                <span className="inline-flex items-center gap-3 text-[#FFBDC5]">
+                  <span>start doing.</span>
+                  <Emoji name="sparkles" size={40} />
+                </span>
               </h1>
-              <p className="mt-4 text-base lg:text-lg text-[#FFFDD0]/90 font-semibold leading-snug max-w-md">
-                your to-dos, habits, exams, hackathons and an AI sidekick, all in one very
-                aesthetic place. 📚🔥
+              <p className="mt-5 text-[1.0625rem] text-[#FFFDD0]/90 font-medium leading-relaxed max-w-md inline-flex flex-wrap items-center gap-1.5">
+                <span>
+                  your to-dos, habits, exams, hackathons and an AI sidekick, all in one very
+                  aesthetic place.
+                </span>
+                <Emoji name="books" size={20} />
+                <Emoji name="fire" size={20} />
               </p>
             </div>
 
-            {/* Tilted Sticker Cards matching mockup 01 */}
-            <div className="mt-10 space-y-3.5 max-w-md">
+            {/* Tilted Sticker Cards */}
+            <div className="mt-10 space-y-4 max-w-md">
               <div className="flex flex-wrap items-center gap-3.5">
-                <div
-                  className="bg-[#CDBDFF] text-[#3F292B] border-[3px] border-[#3F292B] rounded-2xl px-4 py-2.5 shadow-[5px_5px_0_#3F292B] font-bold text-sm -rotate-2"
-                >
-                  ✅ <span className="line-through">submit DBMS assignment</span>
+                <div className="bg-[#CDBDFF] text-[#3F292B] border-2 border-[#3F292B] rounded-[18px] px-4 py-2.5 shadow-[4px_4px_0_#3F292B] font-bold text-[0.875rem] -rotate-2 inline-flex items-center gap-2">
+                  <Emoji name="check" size={18} />
+                  <span className="line-through">submit DBMS assignment</span>
                 </div>
-                <div
-                  className="bg-[#FFBDC5] text-[#3F292B] border-[3px] border-[#3F292B] rounded-2xl px-4 py-2.5 shadow-[5px_5px_0_#3F292B] font-bold text-sm rotate-2"
-                >
-                  🔥 21-day streak
+                <div className="bg-[#FFBDC5] text-[#3F292B] border-2 border-[#3F292B] rounded-[18px] px-4 py-2.5 shadow-[4px_4px_0_#3F292B] font-bold text-[0.875rem] rotate-2 inline-flex items-center gap-2">
+                  <Emoji name="fire" size={18} />
+                  <span>21-day streak</span>
                 </div>
               </div>
 
-              <div
-                className="inline-block bg-[#FEFFAF] text-[#3F292B] border-[3px] border-[#3F292B] rounded-2xl px-4 py-2.5 shadow-[5px_5px_0_#3F292B] font-bold text-sm -rotate-1"
-              >
-                📜 your monthly lore drop is here
+              <div className="inline-flex items-center gap-2 bg-[#FEFFAF] text-[#3F292B] border-2 border-[#3F292B] rounded-[18px] px-4 py-2.5 shadow-[4px_4px_0_#3F292B] font-bold text-[0.875rem] -rotate-1">
+                <Emoji name="scroll" size={18} />
+                <span>your monthly lore drop is here</span>
               </div>
 
               <div>
-                <div
-                  className="inline-block bg-[#9ABCD7] text-[#3F292B] border-[3px] border-[#3F292B] rounded-2xl px-4 py-2.5 shadow-[5px_5px_0_#3F292B] font-bold text-sm rotate-1"
-                >
-                  🤖 sidekick: you got this, bestie
+                <div className="inline-flex items-center gap-2 bg-[#9ABCD7] text-[#3F292B] border-2 border-[#3F292B] rounded-[18px] px-4 py-2.5 shadow-[4px_4px_0_#3F292B] font-bold text-[0.875rem] rotate-1">
+                  <Emoji name="robot" size={18} />
+                  <span>sidekick: you got this, bestie</span>
                 </div>
               </div>
 
               <div>
-                <div
-                  className="inline-block bg-[#CAD183] text-[#3F292B] border-[3px] border-[#3F292B] rounded-2xl px-4 py-2.5 shadow-[5px_5px_0_#3F292B] font-mono-label font-bold text-sm -rotate-1"
-                >
-                  ⏱️ 25:00 · locked in
+                <div className="inline-flex items-center gap-2 bg-[#CAD183] text-[#3F292B] border-2 border-[#3F292B] rounded-[18px] px-4 py-2.5 shadow-[4px_4px_0_#3F292B] font-mono-label font-medium text-[0.875rem] -rotate-1">
+                  <Emoji name="stopwatch" size={18} />
+                  <span>25:00 · locked in</span>
                 </div>
               </div>
             </div>
           </div>
 
-          <p className="font-mono-label text-xs text-[#FFFDD0]/80 mt-8">
-            made for students who mean to start &quot;in 5 minutes&quot; 💀
+          <p className="font-mono-label text-[0.875rem] text-[#FFFDD0]/85 mt-8 inline-flex items-center gap-1.5">
+            <span>made for students who mean to start &quot;in 5 minutes&quot;</span>
+            <Emoji name="skull" size={18} />
           </p>
         </section>
 
         {/* Right Cream Auth Card */}
-        <section className="relative bg-[#FFFDD0] flex items-center justify-center p-8 lg:p-12 overflow-hidden">
+        <section className="relative flex items-center justify-center p-8 lg:p-12 overflow-hidden">
           <span
             aria-hidden="true"
-            className="absolute top-10 right-12 text-3xl select-none pointer-events-none"
+            className="absolute top-10 right-12 select-none pointer-events-none"
           >
-            ✨
+            <Emoji name="sparkles" size={36} />
           </span>
           <span
             aria-hidden="true"
-            className="absolute bottom-10 left-12 text-3xl select-none pointer-events-none"
+            className="absolute bottom-10 left-12 select-none pointer-events-none"
           >
-            📚
+            <Emoji name="books" size={36} />
           </span>
           <span
             aria-hidden="true"
-            className="absolute bottom-16 right-12 text-3xl select-none pointer-events-none"
+            className="absolute bottom-16 right-12 select-none pointer-events-none"
           >
-            🎯
+            <Emoji name="target" size={36} />
           </span>
 
-          <div className="neo-card w-full max-w-[440px] p-8 relative z-10">
+          <div className="neo-card w-full max-w-[460px] p-6 sm:p-8 relative z-10">
             {renderFormContent(false)}
           </div>
         </section>
       </div>
 
       {/* Mobile Compact Header + Form (<768px) */}
-      <div className="md:hidden min-h-screen flex flex-col bg-[#FFFDD0]">
-        <header className="bg-[#670626] text-[#FFFDD0] px-5 pt-6 pb-7 rounded-b-[28px] border-b-[3px] border-[#3F292B]">
+      <div className="md:hidden min-h-screen flex flex-col">
+        <header className="bg-[#670626] text-[#FFFDD0] px-5 pt-6 pb-7 rounded-b-[24px] border-b-2 border-[#3F292B]">
           <Logo size="md" wordmarkColor="#FFFDD0" />
-          <h1 className="mt-5 text-[34px] font-extrabold leading-[1.03] tracking-[-0.04em]">
+          <h1 className="font-display mt-5 text-[2rem] font-extrabold leading-[1.06] tracking-[-0.02em]">
             <span className="block text-[#FFFDD0]">stop scrolling.</span>
-            <span className="block text-[#FFBDC5]">start doing. ✨</span>
+            <span className="inline-flex items-center gap-2 text-[#FFBDC5]">
+              <span>start doing.</span>
+              <Emoji name="sparkles" size={28} />
+            </span>
           </h1>
           <div className="mt-4 flex flex-wrap gap-2">
-            <span className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3 py-1">✅ task done</span>
-            <span className="neo-pill bg-[#FFBDC5] text-[#3F292B] px-3 py-1">🔥 21-day streak</span>
-            <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1">📜 lore drop</span>
+            <span className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3 py-1 inline-flex items-center gap-1">
+              <Emoji name="check" size={15} />
+              <span>task done</span>
+            </span>
+            <span className="neo-pill bg-[#FFBDC5] text-[#3F292B] px-3 py-1 inline-flex items-center gap-1">
+              <Emoji name="fire" size={15} />
+              <span>21-day streak</span>
+            </span>
+            <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 inline-flex items-center gap-1">
+              <Emoji name="scroll" size={15} />
+              <span>lore drop</span>
+            </span>
           </div>
         </header>
 
@@ -452,33 +501,35 @@ export const AuthScreen: React.FC = () => {
           onClick={() => setLegalModal(null)}
         >
           <div
-            className="neo-card max-w-md w-full p-6 space-y-3"
+            className="neo-card max-w-md w-full p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-xl font-extrabold">
-                {legalModal === 'terms' ? 'terms of use 📜' : 'privacy policy 🔒'}
+              <h3 className="font-display text-[1.25rem] font-bold inline-flex items-center gap-2">
+                <span>{legalModal === 'terms' ? 'terms of use' : 'privacy policy'}</span>
+                <Emoji name={legalModal === 'terms' ? 'scroll' : 'lock'} size={22} />
               </h3>
               <button
                 type="button"
                 onClick={() => setLegalModal(null)}
-                className="min-h-[44px] min-w-[44px] rounded-xl border-2 border-[#3F292B] bg-[#FEFFAF] font-bold cursor-pointer"
+                className="min-h-[44px] min-w-[44px] rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF] font-bold cursor-pointer"
                 aria-label="close modal"
               >
                 ✕
               </button>
             </div>
-            <p className="text-sm text-[#3F292B]/85 leading-relaxed">
+            <p className="text-[1rem] text-[#3F292B]/85 leading-relaxed">
               {legalModal === 'terms'
-                ? 'unprocrastinate stores your personal tasks and study records privately under your authenticated account. Be kind, keep your account credentials safe, and crush your deadlines.'
+                ? 'Unprocrastinate stores your personal tasks and study records privately under your authenticated account. Be kind, keep your account credentials safe, and crush your deadlines.'
                 : 'Your tasks, profile, and timestamps live privately inside your own Firebase Firestore path (users/{uid}/...) protected by strict uid-only security rules. Nobody else can read or modify your data.'}
             </p>
             <button
               type="button"
               onClick={() => setLegalModal(null)}
-              className="neo-btn w-full bg-[#670626] text-[#FFFDD0] font-bold text-sm py-2.5 cursor-pointer"
+              className="neo-btn w-full bg-[#670626] text-[#FFFDD0] font-bold text-[1rem] py-2.5 cursor-pointer inline-flex items-center justify-center gap-2"
             >
-              got it ✨
+              <span>got it</span>
+              <Emoji name="sparkles" size={18} />
             </button>
           </div>
         </div>

@@ -1,18 +1,14 @@
 import type {
   CalendarEvent,
-  Habit,
-  HabitLog,
   MemoryCategory,
   SidekickChat,
   SidekickMemory,
   SidekickMode,
   TaskItem,
-  TimetableSlot,
   UserProfile,
 } from '../../types';
 import { formatDueTimestamp } from '../../lib/date';
 import { getNowInTimezone } from '../habits/habitUtils';
-import { computeDayAvailability } from '../timetable/timetableUtils';
 
 export interface SidekickModeMeta {
   id: SidekickMode;
@@ -150,94 +146,134 @@ export function deriveChatTitleAndEmoji(
   return { title: short, emoji };
 }
 
+export interface SidekickContextPayload {
+  summaryText: string;
+  studentName: string;
+  todayDate: string;
+  timezone: string;
+  streak: number;
+  memoryEnabled: boolean;
+}
+
+const QUADRANT_PRIORITY: Record<string, number> = {
+  q1: 0,
+  q2: 1,
+  q3: 2,
+  q4: 3,
+};
+
+function clampWords(text: string, maxWords: number): string {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= maxWords) return words.join(' ');
+  return `${words.slice(0, maxWords).join(' ')}…`;
+}
+
+function selectNextFiveTasks(tasks: TaskItem[]) {
+  return tasks
+    .filter((t) => !t.completed)
+    .sort((a, b) => {
+      const aDue = a.dueAt ? a.dueAt.toMillis() : Number.MAX_SAFE_INTEGER;
+      const bDue = b.dueAt ? b.dueAt.toMillis() : Number.MAX_SAFE_INTEGER;
+      if (aDue !== bDue) return aDue - bDue;
+      return (QUADRANT_PRIORITY[a.quadrant] ?? 9) - (QUADRANT_PRIORITY[b.quadrant] ?? 9);
+    })
+    .slice(0, 5);
+}
+
+function selectNextThreeEvents(events: CalendarEvent[]) {
+  const cutoff = Date.now() - 3600000;
+  return events
+    .filter((e) => e.endAt.toMillis() >= cutoff)
+    .sort((a, b) => a.startAt.toMillis() - b.startAt.toMillis())
+    .slice(0, 3);
+}
+
+export function getPersonalContextFingerprint(params: {
+  firstName: string;
+  profile: UserProfile | null;
+  timezone: string;
+  tasks: TaskItem[];
+  events: CalendarEvent[];
+  memories: SidekickMemory[];
+}): string {
+  const { firstName, profile, timezone, tasks, events, memories } = params;
+  const zoned = getNowInTimezone(timezone);
+  const topTasks = selectNextFiveTasks(tasks).map(
+    (t) => `${t.id}:${t.title}:${t.quadrant}:${t.dueAt ? t.dueAt.toMillis() : 0}`
+  );
+  const topEvents = selectNextThreeEvents(events).map(
+    (e) => `${e.id}:${e.title}:${e.type}:${e.startAt.toMillis()}`
+  );
+  const memPart =
+    profile?.memoryEnabled === false
+      ? ['off']
+      : memories.slice(0, 12).map((m) => `${m.id}:${m.category}:${m.fact}`);
+
+  return JSON.stringify({
+    name: profile?.name || firstName,
+    date: zoned.dateKey,
+    tz: timezone,
+    streak: profile?.currentStreak ?? 0,
+    memOn: profile?.memoryEnabled !== false,
+    tasks: topTasks,
+    events: topEvents,
+    mem: memPart,
+  });
+}
+
 export function buildPersonalContextSummary(params: {
   firstName: string;
   profile: UserProfile | null;
   timezone: string;
   tasks: TaskItem[];
   events: CalendarEvent[];
-  habits: Habit[];
-  habitLogs: HabitLog[];
-  timetableSlots: TimetableSlot[];
   memories: SidekickMemory[];
-}) {
-  const {
-    firstName,
-    profile,
-    timezone,
-    tasks,
-    events,
-    habits,
-    habitLogs,
-    timetableSlots,
-    memories,
-  } = params;
+}): SidekickContextPayload {
+  const { firstName, profile, timezone, tasks, events, memories } = params;
 
   const zoned = getNowInTimezone(timezone);
-  const tomorrowDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  const tomorrowAvail = computeDayAvailability(timetableSlots, tomorrowDate.getDay());
-  const todayAvail = computeDayAvailability(timetableSlots, zoned.weekday);
+  const studentName = (profile?.name || firstName || 'student').slice(0, 50);
+  const streak = profile?.currentStreak ?? 0;
+  const memoryEnabled = profile?.memoryEnabled !== false;
 
-  const openTasks = tasks
-    .filter((t) => !t.completed)
-    .slice(0, 25)
-    .map((t) => ({
-      id: t.id,
-      title: t.title,
-      quadrant: t.quadrant,
-      dueLabel: formatDueTimestamp(t.dueAt),
-    }));
-
-  const cutoff = Date.now() - 3600000;
-  const upcomingEvents = events
-    .filter((e) => e.endAt.toMillis() >= cutoff)
-    .slice(0, 12)
-    .map((e) => ({
-      title: e.title,
-      type: e.type === 'custom' && e.customTypeLabel ? e.customTypeLabel : e.type,
-      dateLabel: e.startAt.toDate().toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-      }),
-    }));
-
-  const todayDoneSet = new Set(
-    habitLogs.filter((l) => l.date === zoned.dateKey && l.done).map((l) => l.habitId)
+  const openTasks = selectNextFiveTasks(tasks).map(
+    (t) => `[${t.id}] "${t.title.slice(0, 50)}" (${t.quadrant}, ${formatDueTimestamp(t.dueAt)})`
   );
-  const todayHabits = habits
-    .filter((h) => !h.archived && h.days.includes(zoned.weekday))
-    .slice(0, 15)
-    .map((h) => ({
-      name: h.name,
-      emoji: h.emoji,
-      done: todayDoneSet.has(h.id),
-    }));
+
+  const upcomingEvents = selectNextThreeEvents(events).map((e) => {
+    const label = e.type === 'custom' && e.customTypeLabel ? e.customTypeLabel : e.type;
+    const when = e.startAt.toDate().toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    return `"${e.title.slice(0, 45)}" (${label}, ${when})`;
+  });
+
+  const memoryItems = memoryEnabled
+    ? memories.slice(0, 8).map((m) => `[${m.category}] ${m.fact.slice(0, 80)}`)
+    : [];
+
+  const summaryText = clampWords(
+    [
+      `Student: ${studentName} | Today: ${zoned.dateKey} (${timezone}) | Streak: ${streak}d`,
+      `Next 5 tasks: ${openTasks.length > 0 ? openTasks.join('; ') : 'none'}`,
+      `Next 3 events: ${upcomingEvents.length > 0 ? upcomingEvents.join('; ') : 'none'}`,
+      `Memories: ${
+        !memoryEnabled ? 'off' : memoryItems.length > 0 ? memoryItems.join('; ') : 'none'
+      }`,
+    ].join('\n'),
+    150
+  );
 
   return {
-    studentName: profile?.name || firstName,
+    summaryText,
+    studentName,
     todayDate: zoned.dateKey,
     timezone,
-    streak: profile?.currentStreak ?? 0,
-    level: profile?.level ?? 0,
-    xp: profile?.xp ?? 0,
-    memoryEnabled: profile?.memoryEnabled !== false,
-    freeHoursToday:
-      timetableSlots.length > 0
-        ? `${todayAvail.freeHoursLabel} (${todayAvail.freeWindows.join(', ')})`
-        : 'no timetable entered yet',
-    freeHoursTomorrow:
-      timetableSlots.length > 0
-        ? `${tomorrowAvail.freeHoursLabel} (${tomorrowAvail.freeWindows.join(', ')})`
-        : 'no timetable entered yet',
-    openTasks,
-    upcomingEvents,
-    todayHabits,
-    memories: memories.slice(0, 20).map((m) => ({
-      category: m.category,
-      fact: m.fact,
-    })),
+    streak,
+    memoryEnabled,
   };
 }
 

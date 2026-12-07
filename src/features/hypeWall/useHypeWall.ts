@@ -12,6 +12,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
 import type {
   CalendarEvent,
   HypeContextTag,
@@ -381,9 +382,7 @@ export function useHypeWall(params: {
         });
         return id;
       } catch (err) {
-        setError(
-          err instanceof Error ? err.message : 'Failed to generate Sidekick quote.'
-        );
+        setError(sanitizeAiErrorMessage(err));
         return null;
       } finally {
         setGeneratingAi(false);

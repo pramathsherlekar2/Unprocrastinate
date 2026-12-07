@@ -1,11 +1,12 @@
 {
-  "projectId": "copper-block-hbpf3",
-  "appId": "1:119464627426:web:b232269d4338c7ddb8a2bb",
-  "apiKey": "AIzaSyD1aZVXr_VBJvN9uf0Ys4TTrhKtz5N_MFQ",
-  "authDomain": "copper-block-hbpf3.firebaseapp.com",
-  "storageBucket": "copper-block-hbpf3.firebasestorage.app",
-  "messagingSenderId": "119464627426",
+  "projectId": "cellular-entry-5g33w",
+  "appId": "1:47301439297:web:042c525a4aa94f27bb3bc0",
+  "apiKey": "AIzaSyA2SFA-2DoDfdWAimTJp2oMQ70thfA1mN0",
+  "authDomain": "cellular-entry-5g33w.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-unprocrastinate-5fc64107-36f2-449a-8ae2-3004662591d3",
+  "storageBucket": "cellular-entry-5g33w.firebasestorage.app",
+  "messagingSenderId": "47301439297",
   "measurementId": "",
-  "oAuthClientId": "119464627426-01f7aine1js0meopujdlqssuk4lkd7n8.apps.googleusercontent.com",
+  "oAuthClientId": "47301439297-kkkt77n8g2cfj7d3hr1aoctmdnb6h8c0.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

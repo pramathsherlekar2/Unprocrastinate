@@ -9,6 +9,8 @@ import type {
   TaskItem,
   VisionItemKind,
 } from '../../types';
+import { Emoji } from '../../components/Emoji';
+import { EmptyState } from '../../components/EmptyState';
 import { GOAL_CATEGORIES } from './manifestPacks';
 import { computeGoalProgress } from './useManifest';
 
@@ -142,18 +144,21 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="neo-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 bg-[#CDBDFF]">
+    <div className="space-y-6">
+      <div className="neo-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 bg-[#CDBDFF]">
         <div>
-          <h2 className="text-xl font-extrabold text-[#3F292B]">🎯 goals &amp; real progress</h2>
-          <p className="font-mono-label text-xs text-[#3F292B]/80 mt-0.5">
+          <h2 className="font-display text-[1.25rem] sm:text-[1.375rem] font-bold text-[#3F292B] flex items-center gap-2">
+            <Emoji name="target" size={24} />
+            <span>goals &amp; real progress</span>
+          </h2>
+          <p className="font-mono-label text-[0.875rem] text-[#3F292B]/80 mt-1">
             link each goal to real tasks &amp; habits so the bar moves only when you do
           </p>
         </div>
         <button
           type="button"
           onClick={() => (formOpen ? setFormOpen(false) : openNew())}
-          className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-[0.875rem] font-bold inline-flex items-center gap-2 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>{formOpen ? 'close' : 'new goal'}</span>
@@ -161,31 +166,34 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
       </div>
 
       {pinnedMsg && (
-        <div className="rounded-2xl border-2 border-[#3F292B] bg-[#FEFFAF] px-4 py-2 text-xs font-extrabold text-[#3F292B]">
-          📌 {pinnedMsg}
+        <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FEFFAF] px-4 py-2.5 text-[0.875rem] font-extrabold text-[#3F292B] flex items-center gap-2">
+          <Emoji name="pushpin" size={18} />
+          <span>{pinnedMsg}</span>
         </div>
       )}
 
       {formOpen && (
-        <form onSubmit={handleSave} className="neo-card p-5 space-y-4 bg-white">
+        <form onSubmit={handleSave} className="neo-card p-5 sm:p-6 space-y-5 bg-white">
           <div className="flex flex-wrap items-center gap-2">
             {GOAL_EMOJIS.map((em) => (
               <button
                 key={em}
                 type="button"
                 onClick={() => setEmoji(em)}
-                className={`w-10 h-10 rounded-xl border-2 border-[#3F292B] text-lg cursor-pointer ${
-                  emoji === em ? 'bg-[#FEFFAF] shadow-[2px_2px_0_#3F292B]' : 'bg-white'
+                className={`w-11 h-11 rounded-[14px] border-2 border-[#3F292B] flex items-center justify-center cursor-pointer transition-transform ${
+                  emoji === em
+                    ? 'bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B] -translate-y-0.5'
+                    : 'bg-white hover:bg-[#FFFDD0]'
                 }`}
               >
-                {em}
+                <Emoji emoji={em} size={22} />
               </button>
             ))}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
-              <label className="font-mono-label text-xs font-bold text-[#3F292B] block mb-1">
+              <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block mb-1.5">
                 goal title
               </label>
               <input
@@ -195,19 +203,19 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
                 required
                 maxLength={160}
                 placeholder="e.g. land summer SWE internship / 9.2 SGPA"
-                className="w-full min-h-[42px] px-3 rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/50 text-sm font-bold text-[#3F292B]"
+                className="neo-input w-full min-h-[44px] px-3.5 bg-[#FFFDD0]/50 text-[0.9375rem] font-bold text-[#3F292B]"
               />
             </div>
 
             <div>
-              <label className="font-mono-label text-xs font-bold text-[#3F292B] block mb-1">
+              <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block mb-1.5">
                 target date (optional)
               </label>
               <input
                 type="date"
                 value={targetDate}
                 onChange={(e) => setTargetDate(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/50 text-sm font-bold text-[#3F292B]"
+                className="neo-input w-full min-h-[44px] px-3.5 bg-[#FFFDD0]/50 text-[0.9375rem] font-bold text-[#3F292B]"
               />
             </div>
           </div>
@@ -218,35 +226,37 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
                 key={cat.id}
                 type="button"
                 onClick={() => setCategory(cat.id)}
-                className={`neo-pill px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
+                className={`neo-pill px-3.5 py-2 text-[0.8125rem] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
                   category === cat.id
                     ? 'bg-[#3F292B] text-[#FFFDD0]'
                     : 'bg-[#FFFDD0] text-[#3F292B]'
                 }`}
               >
-                {cat.emoji} {cat.label}
+                <Emoji emoji={cat.emoji} size={16} />
+                <span>{cat.label}</span>
               </button>
             ))}
           </div>
 
           {/* Link real tasks and habits */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-            <div className="rounded-2xl border-2 border-[#3F292B] bg-[#FFFDD0]/60 p-3.5 space-y-2">
-              <p className="font-mono-label text-xs font-bold text-[#3F292B]">
-                ✅ link tasks ({linkedTaskIds.length} selected)
+            <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FFFDD0]/60 p-4 space-y-2.5">
+              <p className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-1.5">
+                <Emoji name="check" size={16} />
+                <span>link tasks ({linkedTaskIds.length} selected)</span>
               </p>
               {tasks.length === 0 ? (
-                <p className="text-xs text-[#3F292B]/65">
+                <p className="text-[0.875rem] text-[#3F292B]/70">
                   no tasks in your to-do list yet — add tasks anytime and link them here.
                 </p>
               ) : (
-                <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
                   {tasks.slice(0, 35).map((t) => {
                     const checked = linkedTaskIds.includes(t.id);
                     return (
                       <label
                         key={t.id}
-                        className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border cursor-pointer text-xs font-bold ${
+                        className={`flex items-center gap-2.5 px-3 py-2 rounded-[14px] border-2 cursor-pointer text-[0.875rem] font-bold ${
                           checked
                             ? 'bg-[#CDBDFF] border-[#3F292B]'
                             : 'bg-white border-[#3F292B]/30'
@@ -258,7 +268,7 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
                           onChange={() =>
                             setLinkedTaskIds((prev) => toggleId(prev, t.id, 50))
                           }
-                          className="accent-[#670626]"
+                          className="accent-[#670626] w-4 h-4"
                         />
                         <span className={`truncate ${t.completed ? 'line-through opacity-60' : ''}`}>
                           {t.title}
@@ -270,22 +280,23 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
               )}
             </div>
 
-            <div className="rounded-2xl border-2 border-[#3F292B] bg-[#FFFDD0]/60 p-3.5 space-y-2">
-              <p className="font-mono-label text-xs font-bold text-[#3F292B]">
-                🔥 link habits ({linkedHabitIds.length} selected)
+            <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FFFDD0]/60 p-4 space-y-2.5">
+              <p className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-1.5">
+                <Emoji name="fire" size={16} />
+                <span>link habits ({linkedHabitIds.length} selected)</span>
               </p>
               {activeHabits.length === 0 ? (
-                <p className="text-xs text-[#3F292B]/65">
+                <p className="text-[0.875rem] text-[#3F292B]/70">
                   no habits created yet — add habits in Habit tracker to link them here.
                 </p>
               ) : (
-                <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
                   {activeHabits.map((h) => {
                     const checked = linkedHabitIds.includes(h.id);
                     return (
                       <label
                         key={h.id}
-                        className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border cursor-pointer text-xs font-bold ${
+                        className={`flex items-center gap-2.5 px-3 py-2 rounded-[14px] border-2 cursor-pointer text-[0.875rem] font-bold ${
                           checked
                             ? 'bg-[#FEFFAF] border-[#3F292B]'
                             : 'bg-white border-[#3F292B]/30'
@@ -297,11 +308,10 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
                           onChange={() =>
                             setLinkedHabitIds((prev) => toggleId(prev, h.id, 30))
                           }
-                          className="accent-[#004F49]"
+                          className="accent-[#004F49] w-4 h-4"
                         />
-                        <span className="truncate">
-                          {h.emoji} {h.name}
-                        </span>
+                        <Emoji emoji={h.emoji} size={18} />
+                        <span className="truncate">{h.name}</span>
                       </label>
                     );
                   })}
@@ -310,18 +320,18 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
             </div>
           </div>
 
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2.5">
             <button
               type="button"
               onClick={() => setFormOpen(false)}
-              className="neo-pill bg-white text-[#3F292B] px-4 py-2 cursor-pointer"
+              className="neo-pill bg-white text-[#3F292B] px-4 py-2 text-[0.875rem] cursor-pointer"
             >
               cancel
             </button>
             <button
               type="submit"
               disabled={saving || !title.trim()}
-              className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2 text-sm font-extrabold cursor-pointer disabled:opacity-50"
+              className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-[0.875rem] font-bold cursor-pointer disabled:opacity-50"
             >
               {saving ? 'saving...' : editingGoalId ? 'update goal' : 'create goal'}
             </button>
@@ -330,54 +340,47 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
       )}
 
       {goals.length === 0 ? (
-        <div className="neo-card p-8 text-center space-y-3">
-          <div className="text-4xl">🎯</div>
-          <h3 className="text-xl font-extrabold text-[#3F292B]">
-            no goals set yet ✨ add your first goal
-          </h3>
-          <p className="text-sm text-[#3F292B]/75 max-w-md mx-auto">
-            attach real tasks and daily habits to any goal so every checkbox moves your goal
-            progress bar in real time.
-          </p>
-          <button
-            type="button"
-            onClick={openNew}
-            className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>add your first goal</span>
-          </button>
-        </div>
+        <EmptyState
+          emoji="target"
+          emojiSize={64}
+          title="no goals set yet — add your first goal"
+          description="attach real tasks and daily habits to any goal so every checkbox moves your goal progress bar in real time."
+          ctaLabel="add your first goal"
+          onCta={openNew}
+        />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {goals.map((g) => {
             const stats = computeGoalProgress(g, tasks, habits, habitLogs, todayKey);
             const catMeta =
               GOAL_CATEGORIES.find((c) => c.id === g.category) ?? GOAL_CATEGORIES[0];
 
             return (
-              <div key={g.id} className="neo-card p-5 space-y-3.5 bg-white">
+              <div key={g.id} className="neo-card p-5 sm:p-6 space-y-4 bg-white">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-1.5">
                       <span
-                        className="neo-pill px-2.5 py-0.5 text-[10px]"
+                        className="neo-pill px-3 py-0.5 text-[0.8125rem] inline-flex items-center gap-1"
                         style={{ backgroundColor: g.accentHex, color: '#FFFDD0' }}
                       >
-                        {catMeta.emoji} {catMeta.label}
+                        <Emoji emoji={catMeta.emoji} size={14} />
+                        <span>{catMeta.label}</span>
                       </span>
                       {g.targetDate && (
-                        <span className="font-mono-label text-[10px] font-bold text-[#3F292B]/70">
-                          🗓️ {g.targetDate}
+                        <span className="font-mono-label text-[0.8125rem] font-bold text-[#3F292B]/75 inline-flex items-center gap-1">
+                          <Emoji name="spiral-calendar" size={14} />
+                          <span>{g.targetDate}</span>
                         </span>
                       )}
                     </div>
-                    <h3 className="text-lg font-extrabold text-[#3F292B] leading-snug">
-                      {g.emoji} {g.title}
+                    <h3 className="font-display text-[1.125rem] font-bold text-[#3F292B] leading-snug flex items-center gap-2">
+                      <Emoji emoji={g.emoji} size={22} />
+                      <span>{g.title}</span>
                     </h3>
                   </div>
 
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       title="pin goal to vision board"
@@ -395,38 +398,38 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
                         });
                         setPinnedMsg(`pinned "${g.title}" to your vision board!`);
                       }}
-                      className="w-8 h-8 rounded-xl border-2 border-[#3F292B] bg-[#FEFFAF] flex items-center justify-center cursor-pointer hover:bg-[#CDBDFF]"
+                      className="w-9 h-9 rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF] flex items-center justify-center cursor-pointer hover:bg-[#CDBDFF]"
                     >
-                      <Pin className="w-3.5 h-3.5" />
+                      <Pin className="w-4 h-4" />
                     </button>
                     <button
                       type="button"
                       onClick={() => openEdit(g)}
                       aria-label="edit goal"
-                      className="w-8 h-8 rounded-xl border-2 border-[#3F292B] bg-white flex items-center justify-center cursor-pointer hover:bg-[#FEFFAF]"
+                      className="w-9 h-9 rounded-[14px] border-2 border-[#3F292B] bg-white flex items-center justify-center cursor-pointer hover:bg-[#FEFFAF]"
                     >
-                      <Edit3 className="w-3.5 h-3.5" />
+                      <Edit3 className="w-4 h-4" />
                     </button>
                     <button
                       type="button"
                       onClick={() => void onDeleteGoal(g.id)}
                       aria-label="delete goal"
-                      className="w-8 h-8 rounded-xl border-2 border-[#3F292B] bg-white flex items-center justify-center cursor-pointer hover:bg-[#FFBDC5]"
+                      className="w-9 h-9 rounded-[14px] border-2 border-[#3F292B] bg-white flex items-center justify-center cursor-pointer hover:bg-[#FFBDC5]"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
 
                 {/* Real Progress Bar */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between font-mono-label text-xs font-bold text-[#3F292B]">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between font-mono-label text-[0.875rem] font-bold text-[#3F292B]">
                     <span>
                       {stats.tasksTotal === 0 && stats.habitsTotal === 0
                         ? 'no tasks or habits linked yet'
                         : `${stats.tasksDone}/${stats.tasksTotal} tasks · ${stats.habitsDoneToday}/${stats.habitsTotal} habits today`}
                     </span>
-                    <span className="tabular-nums text-sm">{stats.percent}%</span>
+                    <span className="tabular-nums text-[1rem]">{stats.percent}%</span>
                   </div>
                   <div className="h-4 rounded-full border-2 border-[#3F292B] bg-[#FFFDD0] overflow-hidden">
                     <div

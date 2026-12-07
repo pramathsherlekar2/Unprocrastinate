@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import JSZip from 'jszip';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -24,30 +24,583 @@ function loadFirebaseConfig(): FirebaseClientConfig {
   }
 }
 
+import {
+  FEATURE_MODELS,
+  GEMINI_RETRY_BACKOFF_MS,
+  GEMINI_TIMEOUT_MS,
+  LARGE_MEDIA_BASE64_THRESHOLD,
+  TTS_CANDIDATE_MODELS,
+} from './geminiConfig';
+
 const firebaseConfig = loadFirebaseConfig();
 
-function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    throw new Error('GEMINI_API_KEY is not configured on the server.');
+const RETRY_BACKOFF_MS = GEMINI_RETRY_BACKOFF_MS;
+const GEMINI_ATTEMPT_TIMEOUT_MS = GEMINI_TIMEOUT_MS;
+
+const OFFLINE_AI_KEY_MESSAGE = '🤖 sidekick is offline: AI key not configured';
+const SETUP_ISSUE_MESSAGE = '🤖 sidekick setup issue';
+const BUSY_AI_MESSAGE = '🤖 sidekick is a bit busy right now, try again in a minute';
+const GENERIC_AI_SNAG_MESSAGE = '🤖 sidekick hit a small snag right now — please retry';
+
+class AiKeyConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AiKeyConfigError';
   }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
+}
+
+class ClientValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ClientValidationError';
+  }
+}
+
+function extractGeminiErrorMeta(err: unknown): {
+  httpStatus: number;
+  apiStatus: string;
+  rawMessage: string;
+} {
+  const rawMessage = err instanceof Error ? err.message : typeof err === 'string' ? err : String(err ?? '');
+  let httpStatus = NaN;
+  let apiStatus = '';
+
+  if (err && typeof err === 'object') {
+    const obj = err as Record<string, unknown>;
+    const directStatus = Number(obj.status ?? obj.statusCode ?? obj.code);
+    if (Number.isFinite(directStatus) && directStatus > 0) {
+      httpStatus = directStatus;
+    }
+    if (typeof obj.apiStatus === 'string') {
+      apiStatus = obj.apiStatus;
+    }
+    if (obj.error && typeof obj.error === 'object') {
+      const nested = obj.error as Record<string, unknown>;
+      const nestedCode = Number(nested.code ?? nested.statusCode);
+      if (!Number.isFinite(httpStatus) && Number.isFinite(nestedCode)) {
+        httpStatus = nestedCode;
+      }
+      if (typeof nested.status === 'string') {
+        apiStatus = nested.status;
+      }
+    }
+  }
+
+  const jsonMatch = rawMessage.match(/\{[\s\S]*\}/);
+  if (jsonMatch) {
+    try {
+      const parsed = JSON.parse(jsonMatch[0]) as {
+        error?: { code?: unknown; status?: unknown; message?: unknown };
+        code?: unknown;
+        status?: unknown;
+      };
+      const parsedCode = Number(parsed.error?.code ?? parsed.code);
+      if (!Number.isFinite(httpStatus) && Number.isFinite(parsedCode)) {
+        httpStatus = parsedCode;
+      }
+      const parsedStatus = parsed.error?.status ?? parsed.status;
+      if (!apiStatus && typeof parsedStatus === 'string') {
+        apiStatus = parsedStatus;
+      }
+    } catch {
+      // Ignore non-JSON text inside error message
+    }
+  }
+
+  return { httpStatus, apiStatus, rawMessage };
+}
+
+function isMissingEnvKeyError(err: unknown): boolean {
+  return err instanceof AiKeyConfigError;
+}
+
+function isSetupIssueError(err: unknown): {
+  isSetup: boolean;
+  httpStatus: number;
+  apiStatus: string;
+  rawMessage: string;
+} {
+  const { httpStatus, apiStatus, rawMessage } = extractGeminiErrorMeta(err);
+  if (httpStatus === 400 || httpStatus === 401 || httpStatus === 403 || httpStatus === 404) {
+    return { isSetup: true, httpStatus, apiStatus, rawMessage };
+  }
+  if (
+    apiStatus === 'INVALID_ARGUMENT' ||
+    apiStatus === 'UNAUTHENTICATED' ||
+    apiStatus === 'PERMISSION_DENIED' ||
+    apiStatus === 'NOT_FOUND'
+  ) {
+    return { isSetup: true, httpStatus, apiStatus, rawMessage };
+  }
+  if (
+    /API_KEY_INVALID|API key not valid|API key is invalid|PERMISSION_DENIED|UNAUTHENTICATED|NOT_FOUND|INVALID_ARGUMENT|no longer available|not found for API version|permission_denied|unregistered callers|model.*not.*found/i.test(
+      rawMessage
+    )
+  ) {
+    return { isSetup: true, httpStatus, apiStatus, rawMessage };
+  }
+  return { isSetup: false, httpStatus, apiStatus, rawMessage };
+}
+
+class GeminiAttemptTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(`Gemini attempt timed out after ${Math.round(timeoutMs / 1000)}s`);
+    this.name = 'GeminiAttemptTimeoutError';
+  }
+}
+
+function isAttemptTimeoutError(err: unknown): boolean {
+  if (err instanceof GeminiAttemptTimeoutError) return true;
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return /timed out|AbortError|aborted/i.test(msg);
+}
+
+function isReal503Error(err: unknown): boolean {
+  if (isMissingEnvKeyError(err) || isSetupIssueError(err).isSetup) return false;
+  const { httpStatus, apiStatus, rawMessage } = extractGeminiErrorMeta(err);
+  if (httpStatus === 503 || apiStatus === 'UNAVAILABLE') return true;
+  return /\b503\b|UNAVAILABLE/i.test(rawMessage);
+}
+
+function isRetryableGeminiError(err: unknown): boolean {
+  if (isMissingEnvKeyError(err) || isSetupIssueError(err).isSetup) return false;
+  if (isAttemptTimeoutError(err)) return true;
+  const { httpStatus, apiStatus, rawMessage } = extractGeminiErrorMeta(err);
+  if (httpStatus === 503 || httpStatus === 429) return true;
+  if (apiStatus === 'UNAVAILABLE' || apiStatus === 'RESOURCE_EXHAUSTED') return true;
+  return /\b(503|429)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|temporarily unavailable|too many requests|rate[- ]?limit/i.test(
+    rawMessage
+  );
+}
+
+function looksTechnicalOrJson(msg: string): boolean {
+  const trimmed = msg.trim();
+  if (!trimmed) return true;
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) return true;
+  if (/"error"\s*:|"code"\s*:\s*\d+|"status"\s*:\s*"/i.test(trimmed)) return true;
+  return /ApiError|GoogleGenAI|SyntaxError|TypeError|Unexpected token|fetch failed|ECONN|ETIMEDOUT|AbortError|timed out|stack:/i.test(
+    trimmed
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function createAttemptTimeout(timeoutMs = GEMINI_ATTEMPT_TIMEOUT_MS): {
+  signal: AbortSignal;
+  race: <T>(promise: Promise<T>) => Promise<T>;
+  cleanup: () => void;
+} {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let rejectTimeout: ((reason?: unknown) => void) | null = null;
+
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    rejectTimeout = reject;
+    timer = setTimeout(() => {
+      const timeoutErr = new GeminiAttemptTimeoutError(timeoutMs);
+      controller.abort(timeoutErr);
+      reject(timeoutErr);
+    }, timeoutMs);
   });
+  // Prevent unhandled rejection when request completes faster than timeout
+  timeoutPromise.catch(() => undefined);
+
+  const cleanup = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    rejectTimeout = null;
+  };
+
+  const race = <T>(promise: Promise<T>): Promise<T> => {
+    if (controller.signal.aborted) {
+      return Promise.reject(new GeminiAttemptTimeoutError(timeoutMs));
+    }
+    return Promise.race([promise, timeoutPromise]);
+  };
+
+  void rejectTimeout;
+  return { signal: controller.signal, race, cleanup };
+}
+
+function withModelThinkingConfig(
+  baseConfig: Record<string, unknown> | undefined,
+  model: string,
+  abortSignal: AbortSignal
+): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...(baseConfig ?? {}), abortSignal };
+  if (model.startsWith('gemini-4-')) {
+    if (!next.thinkingConfig) {
+      next.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+    }
+  } else {
+    delete next.thinkingConfig;
+  }
+  return next;
+}
+
+function isAuthOrKeySetupError(err: unknown): boolean {
+  if (isMissingEnvKeyError(err)) return true;
+  const { httpStatus, apiStatus, rawMessage } = extractGeminiErrorMeta(err);
+  if (httpStatus === 401 || httpStatus === 403) return true;
+  if (apiStatus === 'UNAUTHENTICATED' || apiStatus === 'PERMISSION_DENIED') return true;
+  return /API_KEY_INVALID|API key not valid|API key is invalid|PERMISSION_DENIED|UNAUTHENTICATED|unregistered callers/i.test(
+    rawMessage
+  );
+}
+
+interface MediaEscalationOptions {
+  isLargeMedia: boolean;
+  heavyModel?: string;
+}
+
+async function generateContentWithRetry(
+  ai: GoogleGenAI,
+  request: Parameters<GoogleGenAI['models']['generateContent']>[0],
+  context: string,
+  fallbackModel: string = FEATURE_MODELS.sidekick.fallback,
+  mediaEscalation?: MediaEscalationOptions
+) {
+  const runOnce = async (model: string) => {
+    const attemptTimeout = createAttemptTimeout(GEMINI_ATTEMPT_TIMEOUT_MS);
+    try {
+      const baseConfig =
+        request.config && typeof request.config === 'object'
+          ? (request.config as Record<string, unknown>)
+          : undefined;
+      return await attemptTimeout.race(
+        ai.models.generateContent({
+          ...request,
+          model,
+          config: withModelThinkingConfig(baseConfig, model, attemptTimeout.signal) as never,
+        })
+      );
+    } finally {
+      attemptTimeout.cleanup();
+    }
+  };
+
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= RETRY_BACKOFF_MS.length; attempt += 1) {
+    try {
+      return await runOnce(String(request.model));
+    } catch (err) {
+      lastErr = err;
+      if (isAuthOrKeySetupError(err)) {
+        throw err;
+      }
+
+      const canEscalateHeavy = Boolean(
+        mediaEscalation?.isLargeMedia &&
+          mediaEscalation.heavyModel &&
+          mediaEscalation.heavyModel !== request.model
+      );
+      const hasFallback = Boolean(fallbackModel && fallbackModel !== request.model);
+      const willRetryOrFallback =
+        isAttemptTimeoutError(err) || canEscalateHeavy
+          ? hasFallback || canEscalateHeavy
+          : isRetryableGeminiError(err) && (attempt < RETRY_BACKOFF_MS.length || hasFallback);
+
+      const logFn = willRetryOrFallback ? console.warn : console.error;
+      logFn(
+        `[${context}] Gemini attempt ${attempt + 1}/${RETRY_BACKOFF_MS.length + 1} failed (${request.model}):`,
+        err instanceof Error ? err.message : err
+      );
+
+      if (isAttemptTimeoutError(err)) {
+        break;
+      }
+      if (!isRetryableGeminiError(err)) {
+        if (canEscalateHeavy) {
+          break;
+        }
+        throw err;
+      }
+      if (attempt < RETRY_BACKOFF_MS.length) {
+        const delayMs = RETRY_BACKOFF_MS[attempt];
+        console.warn(`[${context}] Retrying ${request.model} in ${delayMs}ms...`);
+        await sleep(delayMs);
+      }
+    }
+  }
+
+  // Only escalate to heavy model if fast model failed on a large image/PDF
+  if (
+    mediaEscalation?.isLargeMedia &&
+    mediaEscalation.heavyModel &&
+    mediaEscalation.heavyModel !== request.model
+  ) {
+    console.warn(`[${context}] Fast model failed on large media; trying heavy model ${mediaEscalation.heavyModel}.`);
+    try {
+      return await runOnce(mediaEscalation.heavyModel);
+    } catch (heavyErr) {
+      console.warn(
+        `[${context}] Heavy model ${mediaEscalation.heavyModel} failed:`,
+        heavyErr instanceof Error ? heavyErr.message : heavyErr
+      );
+      const shouldFallbackToFast =
+        !isAuthOrKeySetupError(heavyErr) &&
+        (isReal503Error(heavyErr) || isRetryableGeminiError(heavyErr) || isAttemptTimeoutError(heavyErr));
+      if (shouldFallbackToFast && fallbackModel && fallbackModel !== mediaEscalation.heavyModel) {
+        console.warn(`[${context}] Heavy model returned 503/unavailable; falling back to fast model ${fallbackModel}.`);
+        try {
+          return await runOnce(fallbackModel);
+        } catch (fallbackErr) {
+          console.error(`[${context}] Fast fallback model ${fallbackModel} failed:`, fallbackErr);
+          throw fallbackErr;
+        }
+      }
+      throw heavyErr;
+    }
+  }
+
+  if (fallbackModel && fallbackModel !== request.model) {
+    console.warn(`[${context}] Falling back to ${fallbackModel}.`);
+    try {
+      return await runOnce(fallbackModel);
+    } catch (fallbackErr) {
+      console.error(`[${context}] Fallback model ${fallbackModel} failed:`, fallbackErr);
+      throw fallbackErr;
+    }
+  }
+
+  throw lastErr;
+}
+
+async function streamGeminiWithRetry(params: {
+  ai: GoogleGenAI;
+  primaryModel: string;
+  fallbackModel: string;
+  heavyModel?: string;
+  isLargeMedia?: boolean;
+  contents: unknown;
+  config: Record<string, unknown>;
+  context: string;
+  onDelta: (text: string) => void;
+  onModelPart: (part: Record<string, unknown>) => void;
+  onFunctionCall: (call: { id?: string; name: string; args: Record<string, unknown> }) => void;
+}): Promise<{ modelUsed: string }> {
+  const runModelStream = async (model: string): Promise<void> => {
+    let emittedDelta = false;
+    const bufferedParts: Array<Record<string, unknown>> = [];
+    const bufferedCalls: Array<{ id?: string; name: string; args: Record<string, unknown> }> = [];
+    const attemptTimeout = createAttemptTimeout(GEMINI_ATTEMPT_TIMEOUT_MS);
+    let iterator: AsyncIterator<Awaited<ReturnType<typeof params.ai.models.generateContentStream>> extends AsyncIterable<infer T> ? T : never> | null = null;
+
+    try {
+      const stream = await attemptTimeout.race(
+        params.ai.models.generateContentStream({
+          model,
+          contents: params.contents as never,
+          config: withModelThinkingConfig(params.config, model, attemptTimeout.signal) as never,
+        })
+      );
+
+      iterator = stream[Symbol.asyncIterator]();
+      while (true) {
+        const nextStep = await attemptTimeout.race(iterator.next());
+        if (nextStep.done) break;
+        const chunk = nextStep.value;
+
+        if (chunk.text) {
+          emittedDelta = true;
+          params.onDelta(chunk.text);
+        }
+        const parts = chunk.candidates?.[0]?.content?.parts;
+        if (Array.isArray(parts)) {
+          for (const part of parts) {
+            const p = part as Record<string, unknown>;
+            if (p.functionCall) {
+              bufferedParts.push(p);
+            }
+          }
+        }
+        if (Array.isArray(chunk.functionCalls)) {
+          for (const fc of chunk.functionCalls) {
+            if (fc.name) {
+              bufferedCalls.push({
+                id: fc.id,
+                name: fc.name,
+                args: (fc.args ?? {}) as Record<string, unknown>,
+              });
+            }
+          }
+        }
+      }
+
+      for (const p of bufferedParts) params.onModelPart(p);
+      for (const fc of bufferedCalls) params.onFunctionCall(fc);
+    } catch (err) {
+      (err as { __emittedDelta?: boolean }).__emittedDelta = emittedDelta;
+      if (iterator && typeof iterator.return === 'function') {
+        void iterator.return().catch(() => undefined);
+      }
+      throw err;
+    } finally {
+      attemptTimeout.cleanup();
+    }
+  };
+
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= RETRY_BACKOFF_MS.length; attempt += 1) {
+    try {
+      await runModelStream(params.primaryModel);
+      return { modelUsed: params.primaryModel };
+    } catch (err) {
+      lastErr = err;
+      const emittedDelta = Boolean((err as { __emittedDelta?: boolean })?.__emittedDelta);
+      if (emittedDelta || isAuthOrKeySetupError(err)) {
+        throw err;
+      }
+
+      const canEscalateHeavy = Boolean(
+        params.isLargeMedia && params.heavyModel && params.heavyModel !== params.primaryModel
+      );
+      const hasFallback = Boolean(params.fallbackModel && params.fallbackModel !== params.primaryModel);
+      const willRetryOrFallback =
+        isAttemptTimeoutError(err) || canEscalateHeavy
+          ? hasFallback || canEscalateHeavy
+          : isRetryableGeminiError(err) && (attempt < RETRY_BACKOFF_MS.length || hasFallback);
+
+      const logFn = willRetryOrFallback ? console.warn : console.error;
+      logFn(
+        `[${params.context}] Stream attempt ${attempt + 1}/${RETRY_BACKOFF_MS.length + 1} failed (${params.primaryModel}):`,
+        err instanceof Error ? err.message : err
+      );
+      if (isAttemptTimeoutError(err)) {
+        break;
+      }
+      if (!isRetryableGeminiError(err)) {
+        if (canEscalateHeavy) {
+          break;
+        }
+        throw err;
+      }
+      if (attempt < RETRY_BACKOFF_MS.length) {
+        const delayMs = RETRY_BACKOFF_MS[attempt];
+        console.warn(`[${params.context}] Retrying stream (${params.primaryModel}) in ${delayMs}ms...`);
+        await sleep(delayMs);
+      }
+    }
+  }
+
+  // Only escalate to heavy model if fast model failed on a large image/PDF
+  if (params.isLargeMedia && params.heavyModel && params.heavyModel !== params.primaryModel) {
+    console.warn(`[${params.context}] Fast stream failed on large media; trying heavy model ${params.heavyModel}.`);
+    try {
+      await runModelStream(params.heavyModel);
+      return { modelUsed: params.heavyModel };
+    } catch (heavyErr) {
+      const emittedDelta = Boolean((heavyErr as { __emittedDelta?: boolean })?.__emittedDelta);
+      console.warn(
+        `[${params.context}] Heavy stream (${params.heavyModel}) failed:`,
+        heavyErr instanceof Error ? heavyErr.message : heavyErr
+      );
+      if (emittedDelta || isAuthOrKeySetupError(heavyErr)) {
+        throw heavyErr;
+      }
+      const shouldFallbackToFast =
+        isReal503Error(heavyErr) || isRetryableGeminiError(heavyErr) || isAttemptTimeoutError(heavyErr);
+      if (shouldFallbackToFast && params.fallbackModel && params.fallbackModel !== params.heavyModel) {
+        console.warn(`[${params.context}] Heavy stream returned 503/unavailable; falling back to fast model ${params.fallbackModel}.`);
+        try {
+          await runModelStream(params.fallbackModel);
+          return { modelUsed: params.fallbackModel };
+        } catch (fallbackErr) {
+          console.error(`[${params.context}] Fast fallback stream (${params.fallbackModel}) failed:`, fallbackErr);
+          throw fallbackErr;
+        }
+      }
+      throw heavyErr;
+    }
+  }
+
+  if (params.fallbackModel && params.fallbackModel !== params.primaryModel) {
+    console.warn(`[${params.context}] Falling back stream to ${params.fallbackModel}.`);
+    try {
+      await runModelStream(params.fallbackModel);
+      return { modelUsed: params.fallbackModel };
+    } catch (fallbackErr) {
+      console.error(`[${params.context}] Fallback stream (${params.fallbackModel}) failed:`, fallbackErr);
+      throw fallbackErr;
+    }
+  }
+
+  throw lastErr;
+}
+
+function handleGeminiRouteError(
+  context: string,
+  err: unknown,
+  fallbackStatus = 500,
+  fallbackMessage = GENERIC_AI_SNAG_MESSAGE
+): { status: number; message: string } {
+  if (err instanceof ClientValidationError) {
+    console.warn(`${context} (validation):`, err.message);
+    return { status: 400, message: err.message };
+  }
+  if (isMissingEnvKeyError(err)) {
+    console.error(`${context} (missing GOOGLE_API_KEY):`, err);
+    return { status: 503, message: OFFLINE_AI_KEY_MESSAGE };
+  }
+  const setupMeta = isSetupIssueError(err);
+  if (setupMeta.isSetup) {
+    console.error(
+      `${context} (setup issue status=${setupMeta.httpStatus || 'unknown'} apiStatus=${setupMeta.apiStatus || 'unknown'}):`,
+      setupMeta.rawMessage,
+      err
+    );
+    const safeHttp =
+      Number.isFinite(setupMeta.httpStatus) && setupMeta.httpStatus >= 400 && setupMeta.httpStatus < 500
+        ? setupMeta.httpStatus
+        : 500;
+    return { status: safeHttp, message: SETUP_ISSUE_MESSAGE };
+  }
+  console.error(`${context}:`, err);
+  if (isReal503Error(err)) {
+    return { status: 503, message: BUSY_AI_MESSAGE };
+  }
+  const raw = err instanceof Error ? err.message : '';
+  const safeMessage =
+    raw && !looksTechnicalOrJson(raw) ? raw : fallbackMessage || GENERIC_AI_SNAG_MESSAGE;
+  return { status: fallbackStatus, message: safeMessage };
+}
+
+function readGoogleApiKey(): string {
+  const apiKey = process.env.GOOGLE_API_KEY?.trim();
+  if (!apiKey || apiKey === 'MY_GOOGLE_API_KEY') {
+    throw new AiKeyConfigError('GOOGLE_API_KEY is not configured on the server.');
+  }
+  return apiKey;
+}
+
+let cachedGeminiClient: GoogleGenAI | null = null;
+let cachedGeminiApiKey: string | null = null;
+function getGeminiClient(): GoogleGenAI {
+  const apiKey = readGoogleApiKey();
+  if (!cachedGeminiClient || cachedGeminiApiKey !== apiKey) {
+    cachedGeminiApiKey = apiKey;
+    cachedGeminiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return cachedGeminiClient;
 }
 
 let cachedTtsClient: GoogleGenAI | null = null;
+let cachedTtsApiKey: string | null = null;
 function getTtsGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    throw new Error('GEMINI_API_KEY is not configured on the server.');
-  }
-  if (!cachedTtsClient) {
+  const apiKey = readGoogleApiKey();
+  if (!cachedTtsClient || cachedTtsApiKey !== apiKey) {
+    cachedTtsApiKey = apiKey;
     cachedTtsClient = new GoogleGenAI({
       apiKey,
       apiVersion: 'v1beta',
@@ -568,10 +1121,12 @@ async function startServer() {
           JSON.stringify(unseenEmails),
         ].join('\n');
 
-        const aiRes = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: prompt,
-          config: {
+        const aiRes = await generateContentWithRetry(
+          ai,
+          {
+            model: FEATURE_MODELS.gmailExtraction.primary,
+            contents: prompt,
+            config: {
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -613,7 +1168,10 @@ async function startServer() {
               required: ['items'],
             },
           },
-        });
+        },
+        'Google Workspace Gmail sync',
+        FEATURE_MODELS.gmailExtraction.fallback
+        );
 
         const rawJson = (aiRes.text ?? '').trim();
         if (rawJson) {
@@ -697,9 +1255,13 @@ async function startServer() {
         syncedAtIso: new Date().toISOString(),
       });
     } catch (err) {
-      console.error('Google Workspace sync error:', err);
-      const message = err instanceof Error ? err.message : 'Failed to sync Classroom and Gmail.';
-      res.status(500).json({ error: message });
+      const { status, message } = handleGeminiRouteError(
+        'Google Workspace sync error',
+        err,
+        500,
+        'Failed to sync Classroom and Gmail.'
+      );
+      res.status(status).json({ error: message });
     }
   });
 
@@ -741,9 +1303,11 @@ async function startServer() {
         `- Summarize prizes, eligibility, team size, or important instructions concisely in notes.`,
       ].join('\n');
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: {
+      const response = await generateContentWithRetry(
+        ai,
+        {
+          model: FEATURE_MODELS.posterScan.primary,
+          contents: {
           parts: [
             {
               inlineData: {
@@ -787,7 +1351,14 @@ async function startServer() {
             ],
           },
         },
-      });
+      },
+      'Poster scan',
+      FEATURE_MODELS.posterScan.fallback,
+      {
+        isLargeMedia: imageBase64.length >= LARGE_MEDIA_BASE64_THRESHOLD,
+        heavyModel: FEATURE_MODELS.posterScan.heavy,
+      }
+      );
 
       const rawText = (response.text ?? '').trim();
       if (!rawText) {
@@ -798,10 +1369,13 @@ async function startServer() {
       const parsed = JSON.parse(rawText) as Record<string, string>;
       res.json({ event: parsed });
     } catch (err) {
-      console.error('Poster scan error:', err);
-      const message =
-        err instanceof Error ? err.message : 'Failed to scan poster with Gemini.';
-      res.status(500).json({ error: message });
+      const { status, message } = handleGeminiRouteError(
+        'Poster scan error',
+        err,
+        500,
+        'Failed to scan poster with Gemini.'
+      );
+      res.status(status).json({ error: message });
     }
   });
 
@@ -887,10 +1461,12 @@ async function startServer() {
         `5. Write a warm, encouraging 1-2 sentence summary in lowercase Gen Z student tone.`,
       ].join('\n');
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
+      const response = await generateContentWithRetry(
+        ai,
+        {
+          model: FEATURE_MODELS.examPlanner.primary,
+          contents: prompt,
+          config: {
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -924,7 +1500,10 @@ async function startServer() {
             required: ['summary', 'sessions'],
           },
         },
-      });
+      },
+      'Exam planner',
+      FEATURE_MODELS.examPlanner.fallback
+      );
 
       const rawText = (response.text ?? '').trim();
       if (!rawText) {
@@ -971,31 +1550,46 @@ async function startServer() {
         sessions,
       });
     } catch (err) {
-      console.error('Exam plan error:', err);
-      const message =
-        err instanceof Error ? err.message : 'Failed to generate exam revision plan.';
-      res.status(500).json({ error: message });
+      const { status, message } = handleGeminiRouteError(
+        'Exam plan error',
+        err,
+        500,
+        'Failed to generate exam revision plan.'
+      );
+      res.status(status).json({ error: message });
     }
   });
 
+  function clampWords(text: string, maxWords: number): string {
+    const words = text.trim().split(/\s+/).filter(Boolean);
+    if (words.length <= maxWords) return words.join(' ');
+    return `${words.slice(0, maxWords).join(' ')}…`;
+  }
+
+  function isLongPlanPrompt(text: string): boolean {
+    if (text.length >= 450) return true;
+    return /\b(revision\s+plan|study\s+plan|long\s+plan|full\s+plan|detailed\s+plan|week[- ]by[- ]week|day[- ]by[- ]day|roadmap|sprint\s+plan|multi[- ]?day|full\s+schedule|step[- ]by[- ]step\s+(?:revision\s+)?plan)\b/i.test(
+      text
+    );
+  }
+
   app.post('/api/sidekick/chat', verifyFirebaseUser, async (req: Request, res: Response) => {
+    const requestStartMs = performance.now();
+    const ctxBuildStartMs = requestStartMs;
+
     const { messages, mode, attachment, contextSummary } = req.body as {
       messages?: Array<{ role?: string; text?: string }>;
       mode?: string;
       attachment?: { name?: string; mimeType?: string; dataBase64?: string } | null;
       contextSummary?: {
+        summaryText?: string;
         studentName?: string;
         todayDate?: string;
         timezone?: string;
         streak?: number;
-        level?: number;
-        xp?: number;
         memoryEnabled?: boolean;
-        freeHoursToday?: string;
-        freeHoursTomorrow?: string;
         openTasks?: Array<{ id: string; title: string; quadrant: string; dueLabel: string }>;
         upcomingEvents?: Array<{ title: string; type: string; dateLabel: string }>;
-        todayHabits?: Array<{ name: string; emoji: string; done: boolean }>;
         memories?: Array<{ category: string; fact: string }>;
       };
     };
@@ -1011,7 +1605,7 @@ async function startServer() {
         : 'study';
 
     const sanitizedHistory = messages
-      .slice(-20)
+      .slice(-10)
       .map((m) => ({
         role: m.role === 'model' || m.role === 'assistant' ? ('model' as const) : ('user' as const),
         text: typeof m.text === 'string' ? m.text.slice(0, 12000) : '',
@@ -1048,59 +1642,54 @@ async function startServer() {
 
     const ctx = contextSummary ?? {};
     const memoryEnabled = ctx.memoryEnabled !== false;
-    const contextLines = [
-      `Student name: ${typeof ctx.studentName === 'string' ? ctx.studentName.slice(0, 80) : 'student'}`,
-      `Today: ${typeof ctx.todayDate === 'string' ? ctx.todayDate.slice(0, 20) : new Date().toISOString().slice(0, 10)} (${typeof ctx.timezone === 'string' ? ctx.timezone.slice(0, 80) : 'UTC'})`,
-      `Stats: ${Number(ctx.streak) || 0}-day streak, level ${Number(ctx.level) || 0}, ${Number(ctx.xp) || 0} XP`,
-      ctx.freeHoursToday ? `Free hours today (from timetable): ${ctx.freeHoursToday}` : '',
-      ctx.freeHoursTomorrow ? `Free hours tomorrow (from timetable): ${ctx.freeHoursTomorrow}` : '',
-      `Open tasks (${Array.isArray(ctx.openTasks) ? ctx.openTasks.length : 0}): ${
-        Array.isArray(ctx.openTasks) && ctx.openTasks.length > 0
-          ? ctx.openTasks
-              .slice(0, 25)
-              .map((t) => `[id=${t.id}] "${t.title}" (${t.quadrant}, ${t.dueLabel})`)
-              .join('; ')
-          : 'none yet'
-      }`,
-      `Upcoming events (${Array.isArray(ctx.upcomingEvents) ? ctx.upcomingEvents.length : 0}): ${
-        Array.isArray(ctx.upcomingEvents) && ctx.upcomingEvents.length > 0
-          ? ctx.upcomingEvents
-              .slice(0, 12)
-              .map((e) => `"${e.title}" (${e.type}, ${e.dateLabel})`)
-              .join('; ')
-          : 'none yet'
-      }`,
-      `Today's habits (${Array.isArray(ctx.todayHabits) ? ctx.todayHabits.length : 0}): ${
-        Array.isArray(ctx.todayHabits) && ctx.todayHabits.length > 0
-          ? ctx.todayHabits
-              .slice(0, 15)
-              .map((h) => `${h.emoji} ${h.name} (${h.done ? 'done' : 'pending'})`)
-              .join('; ')
-          : 'none scheduled today'
-      }`,
-      `Saved memories: ${
-        memoryEnabled && Array.isArray(ctx.memories) && ctx.memories.length > 0
-          ? ctx.memories
-              .slice(0, 20)
-              .map((m) => `[${m.category}] ${m.fact}`)
-              .join(' | ')
-          : memoryEnabled
-          ? 'none saved yet'
-          : 'memory is turned off by user'
-      }`,
-    ]
-      .filter(Boolean)
-      .join('\n');
+
+    const rawCompactContext =
+      typeof ctx.summaryText === 'string' && ctx.summaryText.trim().length > 0
+        ? clampWords(ctx.summaryText, 150)
+        : clampWords(
+            [
+              `Student: ${typeof ctx.studentName === 'string' ? ctx.studentName.slice(0, 50) : 'student'}, Today: ${typeof ctx.todayDate === 'string' ? ctx.todayDate.slice(0, 16) : new Date().toISOString().slice(0, 10)} (${typeof ctx.timezone === 'string' ? ctx.timezone.slice(0, 60) : 'UTC'}), Streak: ${Number(ctx.streak) || 0}d.`,
+              `Next tasks: ${
+                Array.isArray(ctx.openTasks) && ctx.openTasks.length > 0
+                  ? ctx.openTasks
+                      .slice(0, 5)
+                      .map((t) => `[${t.id}] "${t.title}" (${t.quadrant}, ${t.dueLabel})`)
+                      .join('; ')
+                  : 'none'
+              }.`,
+              `Next events: ${
+                Array.isArray(ctx.upcomingEvents) && ctx.upcomingEvents.length > 0
+                  ? ctx.upcomingEvents
+                      .slice(0, 3)
+                      .map((e) => `"${e.title}" (${e.type}, ${e.dateLabel})`)
+                      .join('; ')
+                  : 'none'
+              }.`,
+              `Memories: ${
+                memoryEnabled && Array.isArray(ctx.memories) && ctx.memories.length > 0
+                  ? ctx.memories
+                      .slice(0, 6)
+                      .map((m) => `[${m.category}] ${m.fact}`)
+                      .join('; ')
+                  : memoryEnabled
+                  ? 'none'
+                  : 'off'
+              }.`,
+            ].join('\n'),
+            150
+          );
+
+    const summaryWordCount = rawCompactContext.split(/\s+/).filter(Boolean).length;
 
     const modeGuidance: Record<'study' | 'career' | 'personal' | 'code', string> = {
       study:
-        'ACTIVE MODE: Study mode. Teach clearly step-by-step using clean formatting/emojis when helpful. When explaining a concept or solving a question, finish by quizzing the student with 1-3 quick practice questions (without revealing the answers yet) unless they only asked to add tasks/events.',
+        'Mode: Study. Explain clearly step-by-step and end concept explanations with 1-3 quick practice questions (unless only asked to add tasks/events).',
       career:
-        'ACTIVE MODE: Career mode. Give practical, concrete internship, resume, project, hackathon, and interview prep advice tailored to college students.',
+        'Mode: Career. Give practical internship, resume, project, hackathon, and interview prep advice.',
       personal:
-        'ACTIVE MODE: Personal mode. Be extra warm, empathetic, validating, and practical about burnout, focus, and college life balance. Remind gently if needed that Sidekick is an AI buddy—not a doctor, lawyer, or therapist.',
+        'Mode: Personal. Be warm, empathetic, and practical about burnout and focus. Mention gently you are an AI buddy, not a therapist.',
       code:
-        'ACTIVE MODE: Code mode. Write clean, modern, well-commented code blocks with clear time/space complexity notes and debugging explanations.',
+        'Mode: Code. Provide clean fenced code blocks with time/space complexity notes and debugging help.',
     };
 
     const safetyInstruction = isSafetyNotice
@@ -1109,28 +1698,23 @@ async function startServer() {
           'CRITICAL SAFETY SITUATION DETECTED:',
           '- Respond with deep care, gentleness, and zero judgment.',
           '- Do NOT call create_tasks/add_event/add_habit/start_focus_session tools right now.',
-          '- Encourage the user to reach out right away to someone they trust or a trained counselor.',
-          '- Explicitly provide Indian crisis support numbers: Tele-MANAS at 14416 (or 1800-891-4416, free 24/7 across India) and Kiran Mental Health Helpline at 1800-599-0019.',
-          '- Explicitly state that Sidekick is an AI study companion and is not a doctor, lawyer, or therapist.',
+          '- Encourage reaching out to someone trusted or a trained counselor.',
+          '- Provide Indian crisis helplines: Tele-MANAS at 14416 (or 1800-891-4416, 24/7 free across India) and Kiran Mental Health Helpline at 1800-599-0019.',
+          '- State that Sidekick is an AI study companion, not a doctor, lawyer, or therapist.',
         ].join('\n')
       : '';
 
     const systemInstruction = [
-      'You are Sidekick, the friendly, sharp, Gen Z-relatable AI companion inside "unprocrastinate" (a college student productivity app).',
-      'Rules:',
-      '1. Ground every statement about the student\'s schedule, tasks, events, habits, or stats ONLY in the Real Student Context below. Never invent fake tasks, dates, or stats.',
-      '2. Use concise, scannable Markdown (bold key terms, bullet lists, fenced code blocks with language tags when showing code). Keep tone warm, clear, and authentic—not cringey or corporate.',
-      '3. When the student asks to add tasks/revision steps, complete a task, add an event/exam/hackathon, create a habit, or start a focus timer, CALL THE APPROPRIATE TOOL(S) immediately so they appear directly in their real app with an Undo option.',
+      'You are Sidekick, a sharp, warm Gen Z AI companion in "Unprocrastinate" (college productivity app).',
+      'Rules: (1) Ground schedule/task/event/streak mentions ONLY in Student Context below; never invent tasks/dates. (2) Use crisp Markdown. (3) If asked to add/complete tasks, add events/habits, or start focus, reply briefly AND call the matching tool(s).',
       memoryEnabled
-        ? '4. When the student shares durable personal facts (their branch/major, year/semester, target roles/goals, or study preferences), call save_memory concisely once per new fact.'
-        : '4. Memory is currently disabled by the user—do NOT call save_memory.',
-      '5. You are an AI study & productivity assistant—not a doctor, lawyer, or licensed therapist.',
-      '',
+        ? '(4) Save durable personal facts (branch, year, goal, preference) once via save_memory.'
+        : '(4) Memory is disabled; do not call save_memory.',
       modeGuidance[safeMode],
       '',
-      '=== REAL STUDENT CONTEXT ===',
-      contextLines,
-      '============================',
+      '=== STUDENT CONTEXT ===',
+      rawCompactContext,
+      '=======================',
       safetyInstruction,
     ].join('\n');
 
@@ -1167,7 +1751,7 @@ async function startServer() {
           },
           {
             name: 'complete_task',
-            description: 'Mark an existing open task from the Real Student Context as completed.',
+            description: 'Mark an existing open task from the Student Context as completed.',
             parameters: {
               type: Type.OBJECT,
               properties: {
@@ -1179,7 +1763,7 @@ async function startServer() {
           },
           {
             name: 'add_event',
-            description: 'Add a real event, exam, hackathon, quiz, tech event, or function to the student\'s Event Calendar.',
+            description: 'Add a real event, exam, hackathon, quiz, tech event, or function to the Event Calendar.',
             parameters: {
               type: Type.OBJECT,
               properties: {
@@ -1200,7 +1784,7 @@ async function startServer() {
           },
           {
             name: 'add_habit',
-            description: 'Create a recurring habit in the student\'s Habit Tracker.',
+            description: 'Create a recurring habit in the Habit Tracker.',
             parameters: {
               type: Type.OBJECT,
               properties: {
@@ -1274,9 +1858,21 @@ async function startServer() {
       };
     });
 
+    const isLargeMedia = Boolean(
+      validatedAttachment && validatedAttachment.dataBase64.length >= LARGE_MEDIA_BASE64_THRESHOLD
+    );
+    const useHeavyModel = Boolean(validatedAttachment) || isLongPlanPrompt(lastUserText);
+    const primaryModel = FEATURE_MODELS.sidekick.primary;
+    const fallbackModel = FEATURE_MODELS.sidekick.fallback;
+    const heavyModel = FEATURE_MODELS.sidekick.heavy;
+
+    const contextBuildMs = Math.round((performance.now() - ctxBuildStartMs) * 10) / 10;
+
+    req.socket?.setNoDelay?.(true);
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders?.();
 
     const sendEvent = (event: string, payload: unknown) => {
@@ -1288,18 +1884,15 @@ async function startServer() {
       const ai = getGeminiClient();
       sendEvent('meta', { isSafetyNotice });
 
-      const streamConfig = {
+      const streamConfig: Record<string, unknown> = {
         systemInstruction,
         ...(functionDeclarations.length > 0 ? { tools: [{ functionDeclarations }] } : {}),
       };
 
-      const stream1 = await ai.models.generateContentStream({
-        model: 'gemini-4-hydrogen',
-        contents: geminiContents as never,
-        config: streamConfig as never,
-      });
-
       let streamedText = '';
+      let ttftMs: number | null = null;
+      let endToEndTtftMs: number | null = null;
+      const geminiStartMs = performance.now();
       const rawModelParts: Array<Record<string, unknown>> = [];
       const collectedCalls: Array<{
         id?: string;
@@ -1307,32 +1900,34 @@ async function startServer() {
         args: Record<string, unknown>;
       }> = [];
 
-      for await (const chunk of stream1) {
-        if (chunk.text) {
-          streamedText += chunk.text;
-          sendEvent('delta', { text: chunk.text });
+      const recordFirstToken = () => {
+        if (ttftMs === null) {
+          ttftMs = Math.round(performance.now() - geminiStartMs);
+          endToEndTtftMs = Math.round(performance.now() - requestStartMs);
         }
-        const parts = chunk.candidates?.[0]?.content?.parts;
-        if (Array.isArray(parts)) {
-          for (const part of parts) {
-            const p = part as Record<string, unknown>;
-            if (p.functionCall) {
-              rawModelParts.push(p);
-            }
-          }
-        }
-        if (Array.isArray(chunk.functionCalls)) {
-          for (const fc of chunk.functionCalls) {
-            if (fc.name) {
-              collectedCalls.push({
-                id: fc.id,
-                name: fc.name,
-                args: (fc.args ?? {}) as Record<string, unknown>,
-              });
-            }
-          }
-        }
-      }
+      };
+
+      const { modelUsed } = await streamGeminiWithRetry({
+        ai,
+        primaryModel,
+        fallbackModel,
+        heavyModel,
+        isLargeMedia,
+        contents: geminiContents,
+        config: streamConfig,
+        context: 'Sidekick chat stream',
+        onDelta: (text) => {
+          recordFirstToken();
+          streamedText += text;
+          sendEvent('delta', { text });
+        },
+        onModelPart: (part) => {
+          rawModelParts.push(part);
+        },
+        onFunctionCall: (fc) => {
+          collectedCalls.push(fc);
+        },
+      });
 
       if (collectedCalls.length > 0) {
         sendEvent('tool_calls', { calls: collectedCalls });
@@ -1367,26 +1962,53 @@ async function startServer() {
             },
           ];
 
-          const stream2 = await ai.models.generateContentStream({
-            model: 'gemini-4-hydrogen',
-            contents: followUpContents as never,
-            config: { systemInstruction } as never,
+          await streamGeminiWithRetry({
+            ai,
+            primaryModel,
+            fallbackModel,
+            contents: followUpContents,
+            config: {
+              systemInstruction,
+            },
+            context: 'Sidekick chat follow-up stream',
+            onDelta: (text) => {
+              recordFirstToken();
+              streamedText += text;
+              sendEvent('delta', { text });
+            },
+            onModelPart: () => undefined,
+            onFunctionCall: () => undefined,
           });
-
-          for await (const chunk of stream2) {
-            if (chunk.text) {
-              streamedText += chunk.text;
-              sendEvent('delta', { text: chunk.text });
-            }
-          }
         }
       }
 
-      sendEvent('done', { isSafetyNotice });
+      const totalMs = Math.round(performance.now() - requestStartMs);
+      console.log(
+        `[sidekick timing] model=${modelUsed} heavy=${useHeavyModel} contextBuildMs=${contextBuildMs} ttftMs=${ttftMs ?? -1} endToEndTtftMs=${endToEndTtftMs ?? -1} totalMs=${totalMs} historyMsgs=${sanitizedHistory.length} summaryWords=${summaryWordCount}`
+      );
+
+      sendEvent('done', {
+        isSafetyNotice,
+        timing: {
+          model: modelUsed,
+          contextBuildMs,
+          ttftMs,
+          endToEndTtftMs,
+          totalMs,
+        },
+      });
       res.end();
     } catch (err) {
-      console.error('Sidekick chat error:', err);
-      const message = err instanceof Error ? err.message : 'Sidekick hit a snag while replying.';
+      const totalMs = Math.round(performance.now() - requestStartMs);
+      console.log(
+        `[sidekick timing] model=${primaryModel} heavy=${useHeavyModel} contextBuildMs=${contextBuildMs} ttftMs=-1 totalMs=${totalMs} failed=true`
+      );
+      const { message } = handleGeminiRouteError(
+        'Sidekick chat error',
+        err,
+        500,
+        GENERIC_AI_SNAG_MESSAGE
+      );
       sendEvent('error', { error: message });
       res.end();
     }
@@ -1413,31 +2035,65 @@ async function startServer() {
       const cleanBase64 = audioBase64.replace(/^data:[^;]+;base64,/, '').trim();
 
       const ai = getGeminiClient();
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.5-transcribe',
-        contents: {
-          parts: [
-            {
-              inlineData: {
-                mimeType: safeMime,
-                data: cleanBase64,
+      const response = await generateContentWithRetry(
+        ai,
+        {
+          model: FEATURE_MODELS.voiceTranscribe.primary,
+          contents: {
+            parts: [
+              {
+                inlineData: {
+                  mimeType: safeMime,
+                  data: cleanBase64,
+                },
               },
-            },
-            {
-              text: 'Transcribe the spoken student voice message accurately. Return only the spoken text, with no commentary or quotes.',
-            },
-          ],
+              {
+                text: 'Transcribe the spoken student voice message accurately. Return only the spoken text, with no commentary or quotes.',
+              },
+            ],
+          },
         },
-      });
+        'Sidekick voice transcription',
+        FEATURE_MODELS.voiceTranscribe.fallback
+      );
 
       const text = (response.text ?? '').trim();
       res.json({ text });
     } catch (err) {
-      console.error('Sidekick transcribe error:', err);
-      const message = err instanceof Error ? err.message : 'Failed to transcribe voice note.';
-      res.status(500).json({ error: message });
+      const { status, message } = handleGeminiRouteError(
+        'Sidekick transcribe error',
+        err,
+        500,
+        'Failed to transcribe voice note.'
+      );
+      res.status(status).json({ error: message });
     }
   });
+
+  function wrapPcm24kMonoToWavBase64(pcmBase64: string): string {
+    const pcm = Buffer.from(pcmBase64, 'base64');
+    const header = Buffer.alloc(44);
+    const sampleRate = 24000;
+    const channels = 1;
+    const bitsPerSample = 16;
+    const byteRate = (sampleRate * channels * bitsPerSample) / 8;
+    const blockAlign = (channels * bitsPerSample) / 8;
+
+    header.write('RIFF', 0);
+    header.writeUInt32LE(36 + pcm.length, 4);
+    header.write('WAVE', 8);
+    header.write('fmt ', 12);
+    header.writeUInt32LE(16, 16);
+    header.writeUInt16LE(1, 20);
+    header.writeUInt16LE(channels, 22);
+    header.writeUInt32LE(sampleRate, 24);
+    header.writeUInt32LE(byteRate, 28);
+    header.writeUInt16LE(blockAlign, 32);
+    header.writeUInt16LE(bitsPerSample, 34);
+    header.write('data', 36);
+    header.writeUInt32LE(pcm.length, 40);
+    return Buffer.concat([header, pcm]).toString('base64');
+  }
 
   app.post('/api/sidekick/tts', verifyFirebaseUser, async (req: Request, res: Response) => {
     try {
@@ -1461,35 +2117,71 @@ async function startServer() {
       }
 
       const ttsAi = getTtsGeminiClient();
-      const response = await ttsAi.models.generateContent({
-        model: 'gemini-3.8-flash-lite-tts',
-        contents: plainText,
-        config: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: {
-                voiceName: 'Kore',
-              },
-            },
-          },
-        } as never,
-      });
+      let lastTtsErr: unknown = null;
 
-      const inlineData = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-      if (!inlineData?.data) {
-        res.status(502).json({ error: 'Voice synthesis returned empty audio.' });
-        return;
+      for (const model of TTS_CANDIDATE_MODELS) {
+        const attemptTimeout = createAttemptTimeout(GEMINI_ATTEMPT_TIMEOUT_MS);
+        try {
+          const response = await attemptTimeout.race(
+            ttsAi.models.generateContent({
+              model,
+              contents: plainText,
+              config: {
+                abortSignal: attemptTimeout.signal,
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName: 'Kore',
+                    },
+                  },
+                },
+              } as never,
+            })
+          );
+
+          const inlineData = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+          if (inlineData?.data) {
+            const rawMime = (inlineData.mimeType || 'audio/wav').toLowerCase();
+            const isHeaderlessPcm = rawMime.startsWith('audio/l16') || rawMime.startsWith('audio/pcm');
+            res.json({
+              audioBase64: isHeaderlessPcm
+                ? wrapPcm24kMonoToWavBase64(inlineData.data)
+                : inlineData.data,
+              mimeType: isHeaderlessPcm ? 'audio/wav' : inlineData.mimeType || 'audio/wav',
+              model,
+            });
+            return;
+          }
+          lastTtsErr = new Error(`TTS model ${model} returned empty audio.`);
+          console.warn(`[Sidekick TTS] ${model} returned empty audio; trying next TTS model.`);
+        } catch (err) {
+          lastTtsErr = err;
+          if (isAuthOrKeySetupError(err)) {
+            throw err;
+          }
+          console.warn(
+            `[Sidekick TTS] Candidate ${model} failed:`,
+            err instanceof Error ? err.message : err
+          );
+        } finally {
+          attemptTimeout.cleanup();
+        }
       }
 
-      res.json({
-        audioBase64: inlineData.data,
-        mimeType: inlineData.mimeType || 'audio/wav',
+      console.error('[Sidekick TTS] All TTS candidate models failed:', lastTtsErr);
+      res.status(503).json({
+        voiceUnavailable: true,
+        error: '🤖 sidekick voice is unavailable right now — voice turned off',
       });
     } catch (err) {
-      console.error('Sidekick TTS error:', err);
-      const message = err instanceof Error ? err.message : 'Failed to generate voice output.';
-      res.status(500).json({ error: message });
+      const { status, message } = handleGeminiRouteError(
+        'Sidekick TTS error',
+        err,
+        503,
+        '🤖 sidekick voice is unavailable right now — voice turned off'
+      );
+      res.status(status).json({ error: message, voiceUnavailable: true });
     }
   });
 
@@ -1547,37 +2239,42 @@ async function startServer() {
         `4. Write a short 1-sentence lowercase summary.`,
       ].join('\n');
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              summary: { type: Type.STRING },
-              blocks: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    time: { type: Type.STRING, description: 'e.g. 6:00 pm' },
-                    title: { type: Type.STRING, description: 'Short clear block title' },
-                    durationMinutes: { type: Type.INTEGER },
-                    category: {
-                      type: Type.STRING,
-                      enum: ['urgent', 'important', 'habit', 'event', 'study'],
+      const response = await generateContentWithRetry(
+        ai,
+        {
+          model: FEATURE_MODELS.dailyPlan.primary,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                summary: { type: Type.STRING },
+                blocks: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      time: { type: Type.STRING, description: 'e.g. 6:00 pm' },
+                      title: { type: Type.STRING, description: 'Short clear block title' },
+                      durationMinutes: { type: Type.INTEGER },
+                      category: {
+                        type: Type.STRING,
+                        enum: ['urgent', 'important', 'habit', 'event', 'study'],
+                      },
+                      emoji: { type: Type.STRING },
                     },
-                    emoji: { type: Type.STRING },
+                    required: ['time', 'title', 'durationMinutes', 'category', 'emoji'],
                   },
-                  required: ['time', 'title', 'durationMinutes', 'category', 'emoji'],
                 },
               },
+              required: ['summary', 'blocks'],
             },
-            required: ['summary', 'blocks'],
           },
         },
-      });
+        'Sidekick daily plan',
+        FEATURE_MODELS.dailyPlan.fallback
+      );
 
       const rawText = (response.text ?? '').trim();
       if (!rawText) {
@@ -1613,9 +2310,13 @@ async function startServer() {
         blocks,
       });
     } catch (err) {
-      console.error('Daily plan error:', err);
-      const message = err instanceof Error ? err.message : 'Failed to build daily plan.';
-      res.status(500).json({ error: message });
+      const { status, message } = handleGeminiRouteError(
+        'Daily plan error',
+        err,
+        500,
+        'Failed to build daily plan.'
+      );
+      res.status(status).json({ error: message });
     }
   });
 
@@ -1643,7 +2344,7 @@ async function startServer() {
 
     if (!file) {
       if (!pasted) {
-        throw new Error('Please upload a file or paste your syllabus/notes text.');
+        throw new ClientValidationError('Please upload a file or paste your syllabus/notes text.');
       }
       return {
         sourceType: 'text',
@@ -1662,7 +2363,7 @@ async function startServer() {
         : '';
 
     if (!rawBase64 || rawBase64.length > 13_000_000) {
-      throw new Error('Uploaded file is empty or exceeds the 9 MB limit.');
+      throw new ClientValidationError('Uploaded file is empty or exceeds the 9 MB limit.');
     }
 
     if (ALLOWED_IMAGE_MIMES.has(rawMime)) {
@@ -1692,7 +2393,7 @@ async function startServer() {
       const zip = await JSZip.loadAsync(buf);
       const docXml = await zip.file('word/document.xml')?.async('string');
       if (!docXml) {
-        throw new Error('Could not read text from this DOCX file.');
+        throw new ClientValidationError('Could not read text from this DOCX file.');
       }
       const text = decodeXmlEntities(
         docXml
@@ -1704,7 +2405,7 @@ async function startServer() {
         .trim()
         .slice(0, 30000);
       if (!text && !pasted) {
-        throw new Error('This DOCX document appears to have no readable text.');
+        throw new ClientValidationError('This DOCX document appears to have no readable text.');
       }
       return {
         sourceType: 'docx',
@@ -1744,7 +2445,7 @@ async function startServer() {
       }
       const combined = slidesText.join('\n\n').slice(0, 30000);
       if (!combined && !pasted) {
-        throw new Error('Could not extract readable slide text from this PPTX.');
+        throw new ClientValidationError('Could not extract readable slide text from this PPTX.');
       }
       return {
         sourceType: 'pptx',
@@ -1757,7 +2458,7 @@ async function startServer() {
     if (rawMime.startsWith('text/') || lowerName.endsWith('.txt') || lowerName.endsWith('.md')) {
       const text = buf.toString('utf8').trim().slice(0, 30000);
       if (!text && !pasted) {
-        throw new Error('Text file is empty.');
+        throw new ClientValidationError('Text file is empty.');
       }
       return {
         sourceType: 'text',
@@ -1767,7 +2468,9 @@ async function startServer() {
       };
     }
 
-    throw new Error('Supported formats: PDF, PNG/JPG/WEBP/GIF image, DOCX, PPTX, TXT/MD, or pasted text.');
+    throw new ClientValidationError(
+      'Supported formats: PDF, PNG/JPG/WEBP/GIF image, DOCX, PPTX, TXT/MD, or pasted text.'
+    );
   }
 
   app.post('/api/study-lab/parse-syllabus', verifyFirebaseUser, async (req: Request, res: Response) => {
@@ -1798,35 +2501,46 @@ async function startServer() {
         ? { parts: [source.inlinePart, { text: prompt }] }
         : prompt;
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              subjectName: { type: Type.STRING },
-              rawExcerpt: { type: Type.STRING },
-              units: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    title: { type: Type.STRING },
-                    topics: {
-                      type: Type.ARRAY,
-                      items: { type: Type.STRING },
+      const response = await generateContentWithRetry(
+        ai,
+        {
+          model: FEATURE_MODELS.studyLabParse.primary,
+          contents,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                subjectName: { type: Type.STRING },
+                rawExcerpt: { type: Type.STRING },
+                units: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      topics: {
+                        type: Type.ARRAY,
+                        items: { type: Type.STRING },
+                      },
                     },
+                    required: ['title', 'topics'],
                   },
-                  required: ['title', 'topics'],
                 },
               },
+              required: ['subjectName', 'rawExcerpt', 'units'],
             },
-            required: ['subjectName', 'rawExcerpt', 'units'],
           },
         },
-      });
+        'Study Lab parse syllabus',
+        FEATURE_MODELS.studyLabParse.fallback,
+        {
+          isLargeMedia: Boolean(
+            source.inlinePart && source.inlinePart.inlineData.data.length >= LARGE_MEDIA_BASE64_THRESHOLD
+          ),
+          heavyModel: FEATURE_MODELS.studyLabParse.heavy,
+        }
+      );
 
       const raw = (response.text ?? '').trim();
       if (!raw) {
@@ -1872,9 +2586,13 @@ async function startServer() {
         units,
       });
     } catch (err) {
-      console.error('Study Lab parse syllabus error:', err);
-      const msg = err instanceof Error ? err.message : 'Failed to parse syllabus.';
-      res.status(400).json({ error: msg });
+      const { status, message } = handleGeminiRouteError(
+        'Study Lab parse syllabus error',
+        err,
+        500,
+        'Failed to parse syllabus right now.'
+      );
+      res.status(status).json({ error: message });
     }
   });
 
@@ -1946,31 +2664,36 @@ async function startServer() {
         .join('\n');
 
       if (safeKind === 'flashcards') {
-        const response = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: `${sharedContext}\n\nCreate 8 high-yield spaced-repetition flashcards strictly grounded in the subject/topic/excerpt above at ${safeDiff} difficulty. Keep fronts crisp (1 question or concept prompt) and backs crystal clear with intuition or formula.`,
-          config: {
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                cards: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      topicTitle: { type: Type.STRING },
-                      front: { type: Type.STRING },
-                      back: { type: Type.STRING },
+        const response = await generateContentWithRetry(
+          ai,
+          {
+            model: FEATURE_MODELS.studyLabGenerate.primary,
+            contents: `${sharedContext}\n\nCreate 8 high-yield spaced-repetition flashcards strictly grounded in the subject/topic/excerpt above at ${safeDiff} difficulty. Keep fronts crisp (1 question or concept prompt) and backs crystal clear with intuition or formula.`,
+            config: {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  cards: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        topicTitle: { type: Type.STRING },
+                        front: { type: Type.STRING },
+                        back: { type: Type.STRING },
+                      },
+                      required: ['topicTitle', 'front', 'back'],
                     },
-                    required: ['topicTitle', 'front', 'back'],
                   },
                 },
+                required: ['cards'],
               },
-              required: ['cards'],
             },
           },
-        });
+          'Study Lab flashcards',
+          FEATURE_MODELS.studyLabGenerate.fallback
+        );
         const parsed = JSON.parse((response.text ?? '{}').trim()) as {
           cards?: Array<{ topicTitle?: string; front?: string; back?: string }>;
         };
@@ -1987,36 +2710,41 @@ async function startServer() {
       }
 
       if (safeKind === 'quiz') {
-        const response = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: `${sharedContext}\n\nCreate 6 multiple-choice questions (4 options each, 0-indexed correctIndex) at ${safeDiff} difficulty. Provide clear, educational explanations for why the right answer works and why traps are wrong. Tag each question with its specific topicTitle from the syllabus.`,
-          config: {
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                questions: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      topicTitle: { type: Type.STRING },
-                      question: { type: Type.STRING },
-                      options: {
-                        type: Type.ARRAY,
-                        items: { type: Type.STRING },
+        const response = await generateContentWithRetry(
+          ai,
+          {
+            model: FEATURE_MODELS.studyLabGenerate.primary,
+            contents: `${sharedContext}\n\nCreate 6 multiple-choice questions (4 options each, 0-indexed correctIndex) at ${safeDiff} difficulty. Provide clear, educational explanations for why the right answer works and why traps are wrong. Tag each question with its specific topicTitle from the syllabus.`,
+            config: {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  questions: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        topicTitle: { type: Type.STRING },
+                        question: { type: Type.STRING },
+                        options: {
+                          type: Type.ARRAY,
+                          items: { type: Type.STRING },
+                        },
+                        correctIndex: { type: Type.INTEGER },
+                        explanation: { type: Type.STRING },
                       },
-                      correctIndex: { type: Type.INTEGER },
-                      explanation: { type: Type.STRING },
+                      required: ['topicTitle', 'question', 'options', 'correctIndex', 'explanation'],
                     },
-                    required: ['topicTitle', 'question', 'options', 'correctIndex', 'explanation'],
                   },
                 },
+                required: ['questions'],
               },
-              required: ['questions'],
             },
           },
-        });
+          'Study Lab quiz',
+          FEATURE_MODELS.studyLabGenerate.fallback
+        );
         const parsed = JSON.parse((response.text ?? '{}').trim()) as {
           questions?: Array<{
             topicTitle?: string;
@@ -2046,35 +2774,40 @@ async function startServer() {
       }
 
       if (safeKind === 'practice') {
-        const response = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: `${sharedContext}\n\nGenerate 6 university exam-style descriptive practice questions covering 2 marks (2 short questions), 5 marks (2 medium structured questions), and 10 marks (2 deep analytical/problem questions) at ${safeDiff} difficulty. Include markingPoints (key points an examiner checks) and a crisp, thorough modelAnswer.`,
-          config: {
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                questions: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      marks: { type: Type.INTEGER },
-                      question: { type: Type.STRING },
-                      markingPoints: {
-                        type: Type.ARRAY,
-                        items: { type: Type.STRING },
+        const response = await generateContentWithRetry(
+          ai,
+          {
+            model: FEATURE_MODELS.studyLabGenerate.primary,
+            contents: `${sharedContext}\n\nGenerate 6 university exam-style descriptive practice questions covering 2 marks (2 short questions), 5 marks (2 medium structured questions), and 10 marks (2 deep analytical/problem questions) at ${safeDiff} difficulty. Include markingPoints (key points an examiner checks) and a crisp, thorough modelAnswer.`,
+            config: {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  questions: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        marks: { type: Type.INTEGER },
+                        question: { type: Type.STRING },
+                        markingPoints: {
+                          type: Type.ARRAY,
+                          items: { type: Type.STRING },
+                        },
+                        modelAnswer: { type: Type.STRING },
                       },
-                      modelAnswer: { type: Type.STRING },
+                      required: ['marks', 'question', 'markingPoints', 'modelAnswer'],
                     },
-                    required: ['marks', 'question', 'markingPoints', 'modelAnswer'],
                   },
                 },
+                required: ['questions'],
               },
-              required: ['questions'],
             },
           },
-        });
+          'Study Lab practice',
+          FEATURE_MODELS.studyLabGenerate.fallback
+        );
         const parsed = JSON.parse((response.text ?? '{}').trim()) as {
           questions?: Array<{
             marks?: number;
@@ -2106,24 +2839,29 @@ async function startServer() {
       }
 
       if (safeKind === 'notes') {
-        const response = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: `${sharedContext}\n\nCreate a crisp, high-yield one-page exam cheat sheet & quick notes at ${safeDiff} depth. Include: title, keyFormulas (formulas, syntax, or key laws), bulletSummary (core takeaways), commonTraps (common exam mistakes to avoid), and cheatSheetMarkdown (well-organized clean Markdown one-pager with headings, examples, and memory hooks).`,
-          config: {
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                title: { type: Type.STRING },
-                keyFormulas: { type: Type.ARRAY, items: { type: Type.STRING } },
-                bulletSummary: { type: Type.ARRAY, items: { type: Type.STRING } },
-                commonTraps: { type: Type.ARRAY, items: { type: Type.STRING } },
-                cheatSheetMarkdown: { type: Type.STRING },
+        const response = await generateContentWithRetry(
+          ai,
+          {
+            model: FEATURE_MODELS.studyLabGenerate.primary,
+            contents: `${sharedContext}\n\nCreate a crisp, high-yield one-page exam cheat sheet & quick notes at ${safeDiff} depth. Include: title, keyFormulas (formulas, syntax, or key laws), bulletSummary (core takeaways), commonTraps (common exam mistakes to avoid), and cheatSheetMarkdown (well-organized clean Markdown one-pager with headings, examples, and memory hooks).`,
+            config: {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING },
+                  keyFormulas: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  bulletSummary: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  commonTraps: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  cheatSheetMarkdown: { type: Type.STRING },
+                },
+                required: ['title', 'keyFormulas', 'bulletSummary', 'commonTraps', 'cheatSheetMarkdown'],
               },
-              required: ['title', 'keyFormulas', 'bulletSummary', 'commonTraps', 'cheatSheetMarkdown'],
             },
           },
-        });
+          'Study Lab cheat sheet notes',
+          FEATURE_MODELS.studyLabGenerate.fallback
+        );
         const parsed = JSON.parse((response.text ?? '{}').trim()) as {
           title?: string;
           keyFormulas?: string[];
@@ -2143,36 +2881,41 @@ async function startServer() {
 
       // mock_test
       const safeMins = Math.max(10, Math.min(120, Math.round(Number(durationMinutes) || 30)));
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `${sharedContext}\n\nBuild a balanced timed mock test (${safeMins} minutes) across the full syllabus (especially weak topics if listed) at ${safeDiff} difficulty. Include 5 MCQs (2 marks each, kind='mcq', 4 options, correctIndex 0..3), 2 short answer questions (5 marks each, kind='short', empty options=[], correctIndex=-1), and 1 long answer question (10 marks, kind='long', empty options=[], correctIndex=-1), totaling 30 marks. Put clear solution explanations/marking rubrics in explanationOrRubric.`,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              title: { type: Type.STRING },
-              questions: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    kind: { type: Type.STRING, enum: ['mcq', 'short', 'long'] },
-                    marks: { type: Type.INTEGER },
-                    topicTitle: { type: Type.STRING },
-                    question: { type: Type.STRING },
-                    options: { type: Type.ARRAY, items: { type: Type.STRING } },
-                    correctIndex: { type: Type.INTEGER },
-                    explanationOrRubric: { type: Type.STRING },
+      const response = await generateContentWithRetry(
+        ai,
+        {
+          model: FEATURE_MODELS.studyLabGenerate.primary,
+          contents: `${sharedContext}\n\nBuild a balanced timed mock test (${safeMins} minutes) across the full syllabus (especially weak topics if listed) at ${safeDiff} difficulty. Include 5 MCQs (2 marks each, kind='mcq', 4 options, correctIndex 0..3), 2 short answer questions (5 marks each, kind='short', empty options=[], correctIndex=-1), and 1 long answer question (10 marks, kind='long', empty options=[], correctIndex=-1), totaling 30 marks. Put clear solution explanations/marking rubrics in explanationOrRubric.`,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                questions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      kind: { type: Type.STRING, enum: ['mcq', 'short', 'long'] },
+                      marks: { type: Type.INTEGER },
+                      topicTitle: { type: Type.STRING },
+                      question: { type: Type.STRING },
+                      options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      correctIndex: { type: Type.INTEGER },
+                      explanationOrRubric: { type: Type.STRING },
+                    },
+                    required: ['kind', 'marks', 'topicTitle', 'question', 'options', 'correctIndex', 'explanationOrRubric'],
                   },
-                  required: ['kind', 'marks', 'topicTitle', 'question', 'options', 'correctIndex', 'explanationOrRubric'],
                 },
               },
+              required: ['title', 'questions'],
             },
-            required: ['title', 'questions'],
           },
         },
-      });
+        'Study Lab mock test',
+        FEATURE_MODELS.studyLabGenerate.fallback
+      );
       const parsed = JSON.parse((response.text ?? '{}').trim()) as {
         title?: string;
         questions?: Array<{
@@ -2219,9 +2962,13 @@ async function startServer() {
         questions,
       });
     } catch (err) {
-      console.error('Study Lab generate error:', err);
-      const msg = err instanceof Error ? err.message : 'Failed to generate study material.';
-      res.status(500).json({ error: msg });
+      const { status, message } = handleGeminiRouteError(
+        'Study Lab generate error',
+        err,
+        500,
+        'Failed to generate study material.'
+      );
+      res.status(status).json({ error: message });
     }
   });
 
@@ -2260,47 +3007,58 @@ async function startServer() {
         ? { parts: [source.inlinePart, { text: prompt }] }
         : prompt;
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              paperTitle: { type: Type.STRING },
-              repeatedTopics: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    topic: { type: Type.STRING },
-                    frequencyCount: { type: Type.INTEGER },
-                    marksWeight: { type: Type.STRING },
-                    notes: { type: Type.STRING },
+      const response = await generateContentWithRetry(
+        ai,
+        {
+          model: FEATURE_MODELS.studyLabPyq.primary,
+          contents,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                paperTitle: { type: Type.STRING },
+                repeatedTopics: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      topic: { type: Type.STRING },
+                      frequencyCount: { type: Type.INTEGER },
+                      marksWeight: { type: Type.STRING },
+                      notes: { type: Type.STRING },
+                    },
+                    required: ['topic', 'frequencyCount', 'marksWeight', 'notes'],
                   },
-                  required: ['topic', 'frequencyCount', 'marksWeight', 'notes'],
+                },
+                similarQuestions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      marks: { type: Type.INTEGER },
+                      topic: { type: Type.STRING },
+                      question: { type: Type.STRING },
+                      modelAnswer: { type: Type.STRING },
+                      whyLikely: { type: Type.STRING },
+                    },
+                    required: ['marks', 'topic', 'question', 'modelAnswer', 'whyLikely'],
+                  },
                 },
               },
-              similarQuestions: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    marks: { type: Type.INTEGER },
-                    topic: { type: Type.STRING },
-                    question: { type: Type.STRING },
-                    modelAnswer: { type: Type.STRING },
-                    whyLikely: { type: Type.STRING },
-                  },
-                  required: ['marks', 'topic', 'question', 'modelAnswer', 'whyLikely'],
-                },
-              },
+              required: ['paperTitle', 'repeatedTopics', 'similarQuestions'],
             },
-            required: ['paperTitle', 'repeatedTopics', 'similarQuestions'],
           },
         },
-      });
+        'Study Lab PYQ analysis',
+        FEATURE_MODELS.studyLabPyq.fallback,
+        {
+          isLargeMedia: Boolean(
+            source.inlinePart && source.inlinePart.inlineData.data.length >= LARGE_MEDIA_BASE64_THRESHOLD
+          ),
+          heavyModel: FEATURE_MODELS.studyLabPyq.heavy,
+        }
+      );
 
       const raw = (response.text ?? '').trim();
       if (!raw) {
@@ -2350,9 +3108,13 @@ async function startServer() {
         }),
       });
     } catch (err) {
-      console.error('Study Lab PYQ error:', err);
-      const msg = err instanceof Error ? err.message : 'Failed to analyze PYQ paper.';
-      res.status(400).json({ error: msg });
+      const { status, message } = handleGeminiRouteError(
+        'Study Lab PYQ error',
+        err,
+        500,
+        'Failed to analyze PYQ paper right now.'
+      );
+      res.status(status).json({ error: message });
     }
   });
 
@@ -2377,31 +3139,36 @@ async function startServer() {
         : '';
 
       const ai = getGeminiClient();
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents:
-          `Create one punchy, genuine, memorable motivational quote tailored to ${safeName} (Gen Z college student).\n` +
-          `Requested vibe: ${safeVibe}\n` +
-          `Current streak: ${Number(streak) || 0} days\n` +
-          (upcomingExamTitle ? `Upcoming exam: ${String(upcomingExamTitle).slice(0, 120)}\n` : '') +
-          (goalList ? `Student's real goals:\n${goalList}\n` : 'No specific goals entered yet — write for getting things done today.\n') +
-          `Keep the quote under 180 characters, vivid and grounded (no clichés or robotic corporate jargon). Also suggest a collection label (e.g. "before exams", "for bad days", "lock in") and context tag.`,
-        config: {
-          systemInstruction:
-            'You are Sidekick, a warm, sharp Gen Z college buddy writing hype quotes anchored in the student\'s real goals. Return strictly JSON.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              text: { type: Type.STRING },
-              author: { type: Type.STRING },
-              suggestedCollection: { type: Type.STRING },
-              contextTag: { type: Type.STRING, enum: ['exam', 'streak', 'bad_day', 'daily'] },
+      const response = await generateContentWithRetry(
+        ai,
+        {
+          model: FEATURE_MODELS.hypeWallQuote.primary,
+          contents:
+            `Create one punchy, genuine, memorable motivational quote tailored to ${safeName} (Gen Z college student).\n` +
+            `Requested vibe: ${safeVibe}\n` +
+            `Current streak: ${Number(streak) || 0} days\n` +
+            (upcomingExamTitle ? `Upcoming exam: ${String(upcomingExamTitle).slice(0, 120)}\n` : '') +
+            (goalList ? `Student's real goals:\n${goalList}\n` : 'No specific goals entered yet — write for getting things done today.\n') +
+            `Keep the quote under 180 characters, vivid and grounded (no clichés or robotic corporate jargon). Also suggest a collection label (e.g. "before exams", "for bad days", "lock in") and context tag.`,
+          config: {
+            systemInstruction:
+              'You are Sidekick, a warm, sharp Gen Z college buddy writing hype quotes anchored in the student\'s real goals. Return strictly JSON.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                text: { type: Type.STRING },
+                author: { type: Type.STRING },
+                suggestedCollection: { type: Type.STRING },
+                contextTag: { type: Type.STRING, enum: ['exam', 'streak', 'bad_day', 'daily'] },
+              },
+              required: ['text', 'author', 'suggestedCollection', 'contextTag'],
             },
-            required: ['text', 'author', 'suggestedCollection', 'contextTag'],
           },
         },
-      });
+        'Hype quote generation',
+        FEATURE_MODELS.hypeWallQuote.fallback
+      );
 
       const raw = (response.text ?? '').trim();
       if (!raw) {
@@ -2425,9 +3192,13 @@ async function startServer() {
         contextTag: tag,
       });
     } catch (err) {
-      console.error('Hype quote generation error:', err);
-      const msg = err instanceof Error ? err.message : 'Failed to generate personalized quote.';
-      res.status(400).json({ error: msg });
+      const { status, message } = handleGeminiRouteError(
+        'Hype quote generation error',
+        err,
+        500,
+        'Failed to generate personalized quote right now.'
+      );
+      res.status(status).json({ error: message });
     }
   });
 
@@ -2448,7 +3219,7 @@ async function startServer() {
 
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, '0.0.0.0', () => {
-    console.log(`unprocrastinate server running at http://0.0.0.0:${port}`);
+    console.log(`Unprocrastinate server running at http://0.0.0.0:${port}`);
   });
 }
 

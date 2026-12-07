@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { FileUp, Loader2, Upload, X } from 'lucide-react';
+import { Emoji } from '../../components/Emoji';
 import type { CalendarEvent } from '../../types';
 import { readFileAsBase64 } from '../sidekick/sidekickUtils';
 import type { StudyFilePayload } from './useStudyLab';
@@ -90,15 +91,16 @@ export const StudyUploadModal: React.FC<StudyUploadModalProps> = ({
       <div
         role="dialog"
         aria-label="upload syllabus notes or slides"
-        className="neo-card w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4"
+        className="neo-card w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-xl font-extrabold text-[#3F292B]">
-              🧪 add syllabus, notes, or slides
+            <h2 className="font-display text-[1.25rem] md:text-[1.375rem] font-extrabold text-[#3F292B] inline-flex items-center gap-2">
+              <Emoji name="test-tube" size={22} />
+              <span>add syllabus, notes, or slides</span>
             </h2>
-            <p className="font-mono-label text-xs text-[#3F292B]/75 mt-0.5">
+            <p className="font-mono-label text-[0.875rem] text-[#3F292B]/75 mt-1">
               upload PDF, image, DOCX, PPTX, or paste text — Gemini organizes units &amp; topics.
             </p>
           </div>
@@ -106,7 +108,7 @@ export const StudyUploadModal: React.FC<StudyUploadModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="close upload dialog"
-            className="w-9 h-9 rounded-xl border-2 border-[#3F292B] bg-[#FEFFAF] flex items-center justify-center cursor-pointer shrink-0"
+            className="w-10 h-10 rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF] flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -114,7 +116,7 @@ export const StudyUploadModal: React.FC<StudyUploadModalProps> = ({
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="font-mono-label text-xs font-bold text-[#3F292B]">
+            <label className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]">
               subject name (optional — Gemini can detect it)
             </label>
             <input
@@ -123,18 +125,18 @@ export const StudyUploadModal: React.FC<StudyUploadModalProps> = ({
               onChange={(e) => setSubjectHint(e.target.value)}
               maxLength={120}
               placeholder="e.g. Database Management Systems"
-              className="w-full rounded-xl border-2 border-[#3F292B] bg-white px-3 py-2 text-sm font-medium text-[#3F292B]"
+              className="neo-input w-full px-3.5 py-2.5 text-[0.9375rem] font-medium text-[#3F292B]"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="font-mono-label text-xs font-bold text-[#3F292B]">
+            <label className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]">
               link to an exam in event calendar (optional)
             </label>
             <select
               value={linkedEventId}
               onChange={(e) => setLinkedEventId(e.target.value)}
-              className="w-full rounded-xl border-2 border-[#3F292B] bg-white px-3 py-2 text-sm font-medium text-[#3F292B]"
+              className="neo-input w-full px-3.5 py-2.5 text-[0.9375rem] font-medium text-[#3F292B]"
             >
               <option value="">none right now</option>
               {examEvents.map((ev) => (
@@ -152,7 +154,7 @@ export const StudyUploadModal: React.FC<StudyUploadModalProps> = ({
 
           {/* File Drop / Pick */}
           <div className="space-y-1.5">
-            <label className="font-mono-label text-xs font-bold text-[#3F292B]">
+            <label className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]">
               upload PDF, image, DOCX, or PPTX
             </label>
             <input
@@ -165,20 +167,27 @@ export const StudyUploadModal: React.FC<StudyUploadModalProps> = ({
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="w-full rounded-2xl border-2 border-dashed border-[#3F292B] bg-[#FEFFAF]/75 hover:bg-[#CDBDFF]/50 p-4 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              className="w-full rounded-[18px] border-2 border-dashed border-[#3F292B] bg-[#FEFFAF]/75 hover:bg-[#CDBDFF]/50 p-4 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors"
             >
               <FileUp className="w-6 h-6 text-[#3F292B]" />
-              <span className="text-xs font-extrabold text-[#3F292B]">
-                {filePayload ? `📎 ${filePayload.name}` : 'click to choose PDF, PPTX, DOCX, or image'}
+              <span className="text-[0.875rem] font-extrabold text-[#3F292B] inline-flex items-center gap-1.5">
+                {filePayload ? (
+                  <>
+                    <Emoji name="paperclip" size={16} />
+                    <span>{filePayload.name}</span>
+                  </>
+                ) : (
+                  'click to choose PDF, PPTX, DOCX, or image'
+                )}
               </span>
-              <span className="font-mono-label text-[10px] text-[#3F292B]/65">
+              <span className="font-mono-label text-[0.8125rem] text-[#3F292B]/65">
                 max 9 MB · parsed directly by server-side Gemini
               </span>
             </button>
           </div>
 
           <div className="space-y-1.5">
-            <label className="font-mono-label text-xs font-bold text-[#3F292B]">
+            <label className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]">
               or paste syllabus / lecture notes
             </label>
             <textarea
@@ -187,28 +196,31 @@ export const StudyUploadModal: React.FC<StudyUploadModalProps> = ({
               onChange={(e) => setPastedText(e.target.value)}
               maxLength={28000}
               placeholder="paste units, topics, or raw lecture notes here..."
-              className="w-full rounded-xl border-2 border-[#3F292B] bg-white px-3 py-2 text-xs sm:text-sm text-[#3F292B]"
+              className="neo-input w-full px-3.5 py-2.5 text-[0.9375rem] text-[#3F292B]"
             />
           </div>
 
           {(localError || error) && (
-            <div className="rounded-xl border-2 border-[#670626] bg-[#FFBDC5] px-3 py-2 text-xs font-bold text-[#670626]">
-              ⚠️ {localError || error}
+            <div
+              role="alert"
+              className="rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF] px-3.5 py-2.5 shadow-[3px_3px_0_#3F292B] text-[0.875rem] font-extrabold text-[#3F292B]"
+            >
+              {localError || error}
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex justify-end gap-2.5 pt-1">
             <button
               type="button"
               onClick={onClose}
-              className="neo-pill bg-white text-[#3F292B] px-4 py-2 cursor-pointer"
+              className="neo-btn bg-white text-[#3F292B] px-4 py-2.5 text-[0.875rem] font-bold cursor-pointer"
             >
               cancel
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2 text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+              className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-[0.9375rem] font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
             >
               {busy ? (
                 <>

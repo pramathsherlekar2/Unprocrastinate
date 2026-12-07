@@ -1,5 +1,5 @@
 {
-  "name": "unprocrastinate",
+  "name": "Unprocrastinate",
   "description": "stop scrolling. start doing. a neo-brutalist to-do list and student productivity workspace for Gen Z college students.",
   "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bot,
   Check,
   CheckCircle2,
   Clock,
@@ -20,6 +19,8 @@ import type {
   StudyQuizSet,
   StudySubject,
 } from '../../types';
+import { Emoji } from '../../components/Emoji';
+import { EmptyState } from '../../components/EmptyState';
 import { MarkdownContent } from '../sidekick/MarkdownContent';
 import { readFileAsBase64 } from '../sidekick/sidekickUtils';
 import { getWeakTopicsForSubject, type StudyFilePayload } from './useStudyLab';
@@ -36,10 +37,10 @@ const AskSidekickButton: React.FC<AskSidekickButtonProps> = ({
   <button
     type="button"
     onClick={() => onAskSidekick(prompt)}
-    className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-2.5 py-1 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer hover:bg-[#F4A2D0]"
+    className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3 py-1 text-[0.8125rem] font-bold inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#F4A2D0]"
   >
-    <Bot className="w-3 h-3" />
-    <span>ask sidekick</span>
+    <Emoji name="robot" size={16} />
+    <span>ask Sidekick</span>
   </button>
 );
 
@@ -80,7 +81,6 @@ export const FlashcardsPanel: React.FC<FlashcardsPanelProps> = ({
         c.unitId === unitId &&
         (!topicId || c.topicId === topicId)
     );
-    // Prioritize due & hard cards first
     return [...filtered].sort((a, b) => {
       if (a.lastRated === 'hard' && b.lastRated !== 'hard') return -1;
       if (b.lastRated === 'hard' && a.lastRated !== 'hard') return 1;
@@ -97,13 +97,14 @@ export const FlashcardsPanel: React.FC<FlashcardsPanelProps> = ({
   }, [activeCard?.id]);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-lg font-extrabold text-[#3F292B]">
-            🃏 spaced-repetition flashcards
+          <h3 className="font-display text-[1.25rem] sm:text-[1.375rem] font-bold text-[#3F292B] flex items-center gap-2">
+            <Emoji name="joker" size={22} />
+            <span>spaced-repetition flashcards</span>
           </h3>
-          <p className="font-mono-label text-[11px] text-[#3F292B]/70">
+          <p className="font-mono-label text-[0.875rem] text-[#3F292B]/75 mt-1">
             scope: {topicLabel} · {dueCards.length} due / {scopedCards.length} total
           </p>
         </div>
@@ -111,98 +112,102 @@ export const FlashcardsPanel: React.FC<FlashcardsPanelProps> = ({
           type="button"
           disabled={generating}
           onClick={() => void onGenerate()}
-          className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+          className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-[0.875rem] font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
         >
           {generating ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <Loader2 className="w-4 h-4 animate-spin" />
           ) : (
-            <Sparkles className="w-3.5 h-3.5" />
+            <Sparkles className="w-4 h-4" />
           )}
           <span>{generating ? 'generating…' : `generate ${difficulty} cards`}</span>
         </button>
       </div>
 
       {!activeCard ? (
-        <div className="rounded-2xl border-2 border-dashed border-[#3F292B]/45 bg-[#FFFDD0] p-6 text-center space-y-2">
-          <p className="text-sm font-extrabold text-[#3F292B]">
-            no flashcards for {topicLabel} yet 🃏
-          </p>
-          <p className="text-xs text-[#3F292B]/75">
-            generate 8 spaced-repetition cards from your uploaded syllabus. hard cards resurface more often!
-          </p>
-        </div>
+        <EmptyState
+          emoji="joker"
+          emojiSize={56}
+          title={`no flashcards for ${topicLabel} yet`}
+          description="generate 8 spaced-repetition cards from your uploaded syllabus. hard cards resurface more often."
+        />
       ) : (
-        <div className="space-y-3">
-          <div className="neo-card bg-white p-5 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-2.5 py-0.5 text-[10px]">
-                  {activeCard.topicTitle}
+        <div className="neo-card bg-white p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 text-[0.8125rem]">
+                {activeCard.topicTitle}
+              </span>
+              <span className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3 py-1 text-[0.8125rem]">
+                {activeCard.difficulty}
+              </span>
+              {activeCard.lapses > 0 && (
+                <span className="neo-pill bg-[#FFBDC5] text-[#670626] px-3 py-1 text-[0.8125rem] inline-flex items-center gap-1">
+                  <Emoji name="fire" size={14} />
+                  <span>hard repeat ({activeCard.lapses}×)</span>
                 </span>
-                <span className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-2.5 py-0.5 text-[10px]">
-                  {activeCard.difficulty}
-                </span>
-                {activeCard.lapses > 0 && (
-                  <span className="neo-pill bg-[#FFBDC5] text-[#670626] px-2.5 py-0.5 text-[10px]">
-                    🔥 hard repeat ({activeCard.lapses}×)
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <AskSidekickButton
-                  prompt={`explain this flashcard concept clearly and quiz me on it (${subject.name}):\nFront: ${activeCard.front}\nBack: ${activeCard.back}`}
-                  onAskSidekick={onAskSidekick}
-                />
-                <button
-                  type="button"
-                  onClick={() => void onDeleteCard(activeCard.id)}
-                  aria-label="delete flashcard"
-                  className="w-7 h-7 rounded-lg hover:bg-[#FFBDC5] text-[#670626] flex items-center justify-center cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              )}
             </div>
+            <div className="flex items-center gap-2">
+              <AskSidekickButton
+                prompt={`explain this flashcard concept clearly and quiz me on it (${subject.name}):\nFront: ${activeCard.front}\nBack: ${activeCard.back}`}
+                onAskSidekick={onAskSidekick}
+              />
+              <button
+                type="button"
+                onClick={() => void onDeleteCard(activeCard.id)}
+                aria-label="delete flashcard"
+                className="w-9 h-9 rounded-[14px] border-2 border-[#3F292B] bg-white hover:bg-[#FFBDC5] text-[#670626] flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
 
+          <button
+            type="button"
+            onClick={() => setFlipped((f) => !f)}
+            className="w-full text-left rounded-[20px] border-2 border-[#3F292B] bg-[#FFFDD0] p-5 sm:p-6 min-h-[168px] flex flex-col justify-between cursor-pointer hover:bg-[#FEFFAF]/70 transition-colors"
+          >
+            <span className="font-mono-label text-[0.8125rem] font-bold text-[#3F292B]/70">
+              {flipped ? 'answer (tap to flip back)' : 'question (tap to reveal answer)'}
+            </span>
+            <p className="text-[1.0625rem] sm:text-[1.125rem] font-extrabold text-[#3F292B] py-4 whitespace-pre-wrap leading-relaxed">
+              {flipped ? activeCard.back : activeCard.front}
+            </p>
+            <span className="font-mono-label text-[0.8125rem] text-[#3F292B]/70">
+              interval: {activeCard.intervalDays === 0 ? 'due now' : `${activeCard.intervalDays}d`} · ease {activeCard.ease.toFixed(1)}
+            </span>
+          </button>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <button
               type="button"
-              onClick={() => setFlipped((f) => !f)}
-              className="w-full text-left rounded-2xl border-2 border-[#3F292B] bg-[#FFFDD0] p-5 min-h-[150px] flex flex-col justify-between cursor-pointer hover:bg-[#FEFFAF]/60 transition-colors"
+              onClick={() => void onRateCard(activeCard, 'hard')}
+              className="neo-btn bg-[#670626] text-[#FFFDD0] py-2.5 px-3 text-[0.875rem] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <span className="font-mono-label text-[10px] font-bold text-[#3F292B]/65">
-                {flipped ? 'answer (tap to flip back)' : 'question (tap to reveal answer)'}
-              </span>
-              <p className="text-base sm:text-lg font-extrabold text-[#3F292B] py-3 whitespace-pre-wrap">
-                {flipped ? activeCard.back : activeCard.front}
-              </p>
-              <span className="font-mono-label text-[10px] text-[#3F292B]/65">
-                interval: {activeCard.intervalDays === 0 ? 'due now' : `${activeCard.intervalDays}d`} · ease {activeCard.ease.toFixed(1)}
+              <Emoji name="downcast" size={18} />
+              <span>hard · repeat soon</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void onRateCard(activeCard, 'good')}
+              className="neo-btn bg-[#004F49] text-[#FFFDD0] py-2.5 px-3 text-[0.875rem] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Emoji name="thumbs-up" size={18} />
+              <span>
+                good · {activeCard.reps === 0 ? '1d' : `${Math.max(2, Math.round(activeCard.intervalDays * activeCard.ease))}d`}
               </span>
             </button>
-
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => void onRateCard(activeCard, 'hard')}
-                className="neo-btn bg-[#670626] text-[#FFFDD0] py-2.5 px-2 text-xs font-bold cursor-pointer"
-              >
-                😓 hard · repeat soon
-              </button>
-              <button
-                type="button"
-                onClick={() => void onRateCard(activeCard, 'good')}
-                className="neo-btn bg-[#004F49] text-[#FFFDD0] py-2.5 px-2 text-xs font-bold cursor-pointer"
-              >
-                👍 good · {activeCard.reps === 0 ? '1d' : `${Math.max(2, Math.round(activeCard.intervalDays * activeCard.ease))}d`}
-              </button>
-              <button
-                type="button"
-                onClick={() => void onRateCard(activeCard, 'easy')}
-                className="neo-btn bg-[#CAD183] text-[#3F292B] py-2.5 px-2 text-xs font-bold cursor-pointer"
-              >
-                ⚡ easy · {Math.max(3, Math.round((activeCard.intervalDays || 1) * activeCard.ease * 1.4))}d
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => void onRateCard(activeCard, 'easy')}
+              className="neo-btn bg-[#CAD183] text-[#3F292B] py-2.5 px-3 text-[0.875rem] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Emoji name="lightning" size={18} />
+              <span>
+                easy · {Math.max(3, Math.round((activeCard.intervalDays || 1) * activeCard.ease * 1.4))}d
+              </span>
+            </button>
           </div>
         </div>
       )}
@@ -256,13 +261,14 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-lg font-extrabold text-[#3F292B]">
-            ❓ MCQ quiz &amp; instant explanations
+          <h3 className="font-display text-[1.25rem] sm:text-[1.375rem] font-bold text-[#3F292B] flex items-center gap-2">
+            <Emoji name="question" size={22} />
+            <span>MCQ quiz &amp; instant explanations</span>
           </h3>
-          <p className="font-mono-label text-[11px] text-[#3F292B]/70">
+          <p className="font-mono-label text-[0.875rem] text-[#3F292B]/75 mt-1">
             scope: {topicLabel} · real answers update weak-topic scores
           </p>
         </div>
@@ -272,25 +278,26 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
             <button
               type="button"
               onClick={() => setFocusWeak((v) => !v)}
-              className={`neo-pill px-3 py-1.5 text-[11px] font-bold cursor-pointer ${
+              className={`neo-pill px-3.5 py-2 text-[0.8125rem] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
                 focusWeak
                   ? 'bg-[#670626] text-[#FFFDD0]'
                   : 'bg-[#FFBDC5] text-[#3F292B]'
               }`}
             >
-              🎯 {focusWeak ? 'focusing weak topics' : `target ${weakTopics.length} weak topics`}
+              <Emoji name="target" size={16} />
+              <span>{focusWeak ? 'focusing weak topics' : `target ${weakTopics.length} weak topics`}</span>
             </button>
           )}
           <button
             type="button"
             disabled={generating}
             onClick={() => void handleGenerate()}
-            className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-[0.875rem] font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
           >
             {generating ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-4 h-4" />
             )}
             <span>{generating ? 'building quiz…' : `new ${difficulty} quiz`}</span>
           </button>
@@ -298,13 +305,13 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
       </div>
 
       {subjectQuizzes.length > 1 && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-2">
           {subjectQuizzes.slice(0, 6).map((qz, i) => (
             <button
               key={qz.id}
               type="button"
               onClick={() => setActiveQuizId(qz.id)}
-              className={`neo-pill px-3 py-1 text-[11px] cursor-pointer ${
+              className={`neo-pill px-3.5 py-1.5 text-[0.8125rem] cursor-pointer ${
                 activeQuiz?.id === qz.id
                   ? 'bg-[#3F292B] text-[#FFFDD0]'
                   : 'bg-white text-[#3F292B]'
@@ -317,22 +324,28 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
       )}
 
       {!activeQuiz ? (
-        <div className="rounded-2xl border-2 border-dashed border-[#3F292B]/45 bg-[#FFFDD0] p-6 text-center space-y-2">
-          <p className="text-sm font-extrabold text-[#3F292B]">
-            no MCQ quizzes yet ❓
-          </p>
-          <p className="text-xs text-[#3F292B]/75">
-            generate instant-feedback MCQs for {topicLabel} — wrong answers automatically flag weak topics.
-          </p>
-        </div>
+        <EmptyState
+          emoji="question"
+          emojiSize={56}
+          title="no MCQ quizzes yet"
+          description={`generate instant-feedback MCQs for ${topicLabel} — wrong answers automatically flag weak topics.`}
+        />
       ) : (
-        <div className="space-y-3">
-          <div className="rounded-2xl border-2 border-[#3F292B] bg-[#FEFFAF] px-4 py-2.5 flex items-center justify-between gap-2">
-            <span className="font-mono-label text-xs font-bold text-[#3F292B]">
-              {activeQuiz.topicTitle} · {activeQuiz.difficulty}
-              {activeQuiz.focusedWeakTopics ? ' · 🎯 weak-topic drill' : ''}
+        <div className="space-y-4">
+          <div className="rounded-[20px] border-2 border-[#3F292B] bg-[#FEFFAF] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-1.5">
+              <span>
+                {activeQuiz.topicTitle} · {activeQuiz.difficulty}
+              </span>
+              {activeQuiz.focusedWeakTopics && (
+                <>
+                  <span>·</span>
+                  <Emoji name="target" size={16} />
+                  <span>weak-topic drill</span>
+                </>
+              )}
             </span>
-            <span className="neo-pill bg-[#004F49] text-[#FFFDD0] px-3 py-0.5 text-xs tabular-nums">
+            <span className="neo-pill bg-[#004F49] text-[#FFFDD0] px-3.5 py-1 text-[0.8125rem] tabular-nums">
               score: {activeQuiz.scoreCorrect}/{activeQuiz.scoreTotal}
             </span>
           </div>
@@ -340,13 +353,10 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
           {activeQuiz.questions.map((q, idx) => {
             const answered = q.selectedIndex !== null;
             return (
-              <div
-                key={q.id}
-                className="neo-card bg-white p-4 space-y-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <p className="text-sm font-extrabold text-[#3F292B]">
-                    <span className="font-mono-label text-xs text-[#670626] mr-1.5">
+              <div key={q.id} className="neo-card bg-white p-5 space-y-3.5">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="text-[1rem] font-extrabold text-[#3F292B] leading-snug">
+                    <span className="font-mono-label text-[0.875rem] text-[#670626] mr-2">
                       Q{idx + 1}.
                     </span>
                     {q.question}
@@ -357,7 +367,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {q.options.map((opt, oIdx) => {
                     const isSelected = q.selectedIndex === oIdx;
                     const isCorrect = q.correctIndex === oIdx;
@@ -379,7 +389,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                         type="button"
                         disabled={answered}
                         onClick={() => void onAnswerQuestion(activeQuiz, q.id, oIdx)}
-                        className={`text-left rounded-xl border-2 px-3 py-2 text-xs font-bold transition-colors ${
+                        className={`text-left rounded-[14px] border-2 px-3.5 py-2.5 text-[0.875rem] font-bold transition-colors ${
                           answered ? 'cursor-default' : 'cursor-pointer'
                         } ${cls}`}
                       >
@@ -393,11 +403,18 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                 </div>
 
                 {answered && (
-                  <div className="rounded-xl border-2 border-[#3F292B] bg-[#FEFFAF]/85 px-3 py-2 text-xs text-[#3F292B]">
-                    <span className="font-extrabold">
-                      {q.selectedIndex === q.correctIndex ? '✅ spot on!' : '💡 explanation:'}
-                    </span>{' '}
-                    {q.explanation}
+                  <div className="rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF]/85 px-4 py-3 text-[0.875rem] text-[#3F292B] flex items-start gap-2">
+                    <Emoji
+                      name={q.selectedIndex === q.correctIndex ? 'check' : 'bulb'}
+                      size={18}
+                      className="mt-0.5"
+                    />
+                    <div>
+                      <span className="font-extrabold">
+                        {q.selectedIndex === q.correctIndex ? 'spot on!' : 'explanation:'}
+                      </span>{' '}
+                      <span>{q.explanation}</span>
+                    </div>
                   </div>
                 )}
               </div>
@@ -440,13 +457,14 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
   const activeSet = scoped[0] ?? null;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-lg font-extrabold text-[#3F292B]">
-            ✍️ exam-style practice (2, 5 &amp; 10 marks)
+          <h3 className="font-display text-[1.25rem] sm:text-[1.375rem] font-bold text-[#3F292B] flex items-center gap-2">
+            <Emoji name="writing" size={22} />
+            <span>exam-style practice (2, 5 &amp; 10 marks)</span>
           </h3>
-          <p className="font-mono-label text-[11px] text-[#3F292B]/70">
+          <p className="font-mono-label text-[0.875rem] text-[#3F292B]/75 mt-1">
             scope: {topicLabel} · university marking rubrics &amp; model answers
           </p>
         </div>
@@ -454,28 +472,26 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
           type="button"
           disabled={generating}
           onClick={() => void onGenerate()}
-          className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+          className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-[0.875rem] font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
         >
           {generating ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <Loader2 className="w-4 h-4 animate-spin" />
           ) : (
-            <Sparkles className="w-3.5 h-3.5" />
+            <Sparkles className="w-4 h-4" />
           )}
           <span>{generating ? 'writing questions…' : `generate ${difficulty} set`}</span>
         </button>
       </div>
 
       {!activeSet ? (
-        <div className="rounded-2xl border-2 border-dashed border-[#3F292B]/45 bg-[#FFFDD0] p-6 text-center space-y-2">
-          <p className="text-sm font-extrabold text-[#3F292B]">
-            no exam practice sets for this unit yet ✍️
-          </p>
-          <p className="text-xs text-[#3F292B]/75">
-            get realistic 2-mark, 5-mark, and 10-mark questions with step-by-step model answers.
-          </p>
-        </div>
+        <EmptyState
+          emoji="writing"
+          emojiSize={56}
+          title="no exam practice sets for this unit yet"
+          description="get realistic 2-mark, 5-mark, and 10-mark questions with step-by-step model answers."
+        />
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {activeSet.questions.map((item) => {
             const isShown = Boolean(revealed[item.id]);
             const markBg =
@@ -485,9 +501,9 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
                 ? 'bg-[#66023C] text-[#FFFDD0]'
                 : 'bg-[#78A2D2] text-[#3F292B]';
             return (
-              <div key={item.id} className="neo-card bg-white p-4 space-y-3">
+              <div key={item.id} className="neo-card bg-white p-5 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className={`neo-pill px-2.5 py-0.5 text-[11px] ${markBg}`}>
+                  <span className={`neo-pill px-3 py-1 text-[0.8125rem] ${markBg}`}>
                     {item.marks} marks
                   </span>
                   <div className="flex items-center gap-2">
@@ -498,46 +514,55 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
                     <button
                       type="button"
                       onClick={() => void onToggleCheck(activeSet, item.id)}
-                      className={`neo-pill px-2.5 py-1 text-[11px] inline-flex items-center gap-1 cursor-pointer ${
+                      className={`neo-pill px-3 py-1.5 text-[0.8125rem] inline-flex items-center gap-1.5 cursor-pointer ${
                         item.selfChecked
                           ? 'bg-[#004F49] text-[#FFFDD0]'
                           : 'bg-[#FFFDD0] text-[#3F292B]'
                       }`}
                     >
-                      <Check className="w-3 h-3" />
+                      <Check className="w-3.5 h-3.5" />
                       <span>{item.selfChecked ? 'practiced' : 'mark done'}</span>
                     </button>
                   </div>
                 </div>
 
-                <p className="text-sm font-extrabold text-[#3F292B]">{item.question}</p>
+                <p className="text-[1rem] font-extrabold text-[#3F292B] leading-snug">
+                  {item.question}
+                </p>
 
                 <button
                   type="button"
                   onClick={() =>
                     setRevealed((r) => ({ ...r, [item.id]: !r[item.id] }))
                   }
-                  className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 text-xs cursor-pointer"
+                  className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-1.5 text-[0.8125rem] inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  {isShown ? 'hide model answer' : '👀 reveal marking points & model answer'}
+                  {isShown ? (
+                    <span>hide model answer</span>
+                  ) : (
+                    <>
+                      <Emoji name="eyes" size={16} />
+                      <span>reveal marking points &amp; model answer</span>
+                    </>
+                  )}
                 </button>
 
                 {isShown && (
-                  <div className="rounded-2xl border-2 border-[#3F292B] bg-[#FFFDD0] p-3.5 space-y-2">
+                  <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FFFDD0] p-4 space-y-3">
                     {item.markingPoints.length > 0 && (
                       <div>
-                        <p className="font-mono-label text-[10px] font-bold text-[#670626] mb-1">
+                        <p className="font-mono-label text-[0.8125rem] font-bold text-[#670626] mb-1.5">
                           examiner checklist
                         </p>
-                        <ul className="list-disc pl-4 space-y-0.5 text-xs font-bold text-[#3F292B]">
+                        <ul className="list-disc pl-5 space-y-1 text-[0.875rem] font-bold text-[#3F292B]">
                           {item.markingPoints.map((pt, i) => (
                             <li key={i}>{pt}</li>
                           ))}
                         </ul>
                       </div>
                     )}
-                    <div className="border-t border-dashed border-[#3F292B]/30 pt-2">
-                      <p className="font-mono-label text-[10px] font-bold text-[#004F49] mb-1">
+                    <div className="border-t border-dashed border-[#3F292B]/30 pt-3">
+                      <p className="font-mono-label text-[0.8125rem] font-bold text-[#004F49] mb-1.5">
                         model answer
                       </p>
                       <MarkdownContent content={item.modelAnswer} />
@@ -579,13 +604,14 @@ export const CheatSheetsPanel: React.FC<CheatSheetsPanelProps> = ({
   const activeNote = scoped[0] ?? null;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-lg font-extrabold text-[#3F292B]">
-            📝 quick notes &amp; one-page cheat sheets
+          <h3 className="font-display text-[1.25rem] sm:text-[1.375rem] font-bold text-[#3F292B] flex items-center gap-2">
+            <Emoji name="memo" size={22} />
+            <span>quick notes &amp; one-page cheat sheets</span>
           </h3>
-          <p className="font-mono-label text-[11px] text-[#3F292B]/70">
+          <p className="font-mono-label text-[0.875rem] text-[#3F292B]/75 mt-1">
             scope: {topicLabel} · formulas, traps &amp; fast revision
           </p>
         </div>
@@ -593,30 +619,30 @@ export const CheatSheetsPanel: React.FC<CheatSheetsPanelProps> = ({
           type="button"
           disabled={generating}
           onClick={() => void onGenerate()}
-          className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+          className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-[0.875rem] font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
         >
           {generating ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <Loader2 className="w-4 h-4 animate-spin" />
           ) : (
-            <Sparkles className="w-3.5 h-3.5" />
+            <Sparkles className="w-4 h-4" />
           )}
           <span>{generating ? 'summarizing…' : `generate ${difficulty} cheat sheet`}</span>
         </button>
       </div>
 
       {!activeNote ? (
-        <div className="rounded-2xl border-2 border-dashed border-[#3F292B]/45 bg-[#FFFDD0] p-6 text-center space-y-2">
-          <p className="text-sm font-extrabold text-[#3F292B]">
-            no cheat sheet generated here yet 📝
-          </p>
-          <p className="text-xs text-[#3F292B]/75">
-            create a crisp one-pager with formulas, key bullets, and common exam traps.
-          </p>
-        </div>
+        <EmptyState
+          emoji="memo"
+          emojiSize={56}
+          title="no cheat sheet generated here yet"
+          description="create a crisp one-pager with formulas, key bullets, and common exam traps."
+        />
       ) : (
-        <div className="neo-card bg-white p-5 space-y-4">
+        <div className="neo-card bg-white p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-base font-extrabold text-[#3F292B]">{activeNote.title}</h4>
+            <h4 className="font-display text-[1.125rem] font-bold text-[#3F292B]">
+              {activeNote.title}
+            </h4>
             <AskSidekickButton
               prompt={`quiz me rapidly from this cheat sheet (${activeNote.title} in ${subject.name}):\n${activeNote.bulletSummary.join('\n')}`}
               onAskSidekick={onAskSidekick}
@@ -624,11 +650,12 @@ export const CheatSheetsPanel: React.FC<CheatSheetsPanelProps> = ({
           </div>
 
           {activeNote.keyFormulas.length > 0 && (
-            <div className="rounded-2xl border-2 border-[#3F292B] bg-[#FEFFAF] p-3.5 space-y-1.5">
-              <p className="font-mono-label text-[11px] font-extrabold text-[#3F292B]">
-                ⚡ key formulas / syntax
+            <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FEFFAF] p-4 space-y-2">
+              <p className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-1.5">
+                <Emoji name="lightning" size={16} />
+                <span>key formulas / syntax</span>
               </p>
-              <ul className="space-y-1 font-mono-label text-xs text-[#3F292B]">
+              <ul className="space-y-1 font-mono-label text-[0.875rem] text-[#3F292B]">
                 {activeNote.keyFormulas.map((f, i) => (
                   <li key={i}>• {f}</li>
                 ))}
@@ -637,11 +664,12 @@ export const CheatSheetsPanel: React.FC<CheatSheetsPanelProps> = ({
           )}
 
           {activeNote.commonTraps.length > 0 && (
-            <div className="rounded-2xl border-2 border-[#3F292B] bg-[#FFBDC5] p-3.5 space-y-1.5">
-              <p className="font-mono-label text-[11px] font-extrabold text-[#670626]">
-                🚨 common exam traps
+            <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FFBDC5] p-4 space-y-2">
+              <p className="font-mono-label text-[0.875rem] font-bold text-[#670626] inline-flex items-center gap-1.5">
+                <Emoji name="siren" size={16} />
+                <span>common exam traps</span>
               </p>
-              <ul className="list-disc pl-4 space-y-1 text-xs font-bold text-[#3F292B]">
+              <ul className="list-disc pl-5 space-y-1 text-[0.875rem] font-bold text-[#3F292B]">
                 {activeNote.commonTraps.map((t, i) => (
                   <li key={i}>{t}</li>
                 ))}
@@ -649,7 +677,7 @@ export const CheatSheetsPanel: React.FC<CheatSheetsPanelProps> = ({
             </div>
           )}
 
-          <div className="rounded-2xl border-2 border-[#3F292B] bg-[#FFFDD0]/65 p-4">
+          <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FFFDD0]/65 p-4 sm:p-5">
             <MarkdownContent content={activeNote.cheatSheetMarkdown} />
           </div>
         </div>
@@ -715,13 +743,14 @@ export const MockTestPanel: React.FC<MockTestPanelProps> = ({
   const ss = String(remainingSeconds % 60).padStart(2, '0');
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-lg font-extrabold text-[#3F292B]">
-            🎯 timed mock tests across {subject.name}
+          <h3 className="font-display text-[1.25rem] sm:text-[1.375rem] font-bold text-[#3F292B] flex items-center gap-2">
+            <Emoji name="target" size={22} />
+            <span>timed mock tests across {subject.name}</span>
           </h3>
-          <p className="font-mono-label text-[11px] text-[#3F292B]/70">
+          <p className="font-mono-label text-[0.875rem] text-[#3F292B]/75 mt-1">
             full syllabus mixed MCQs + 5 &amp; 10-mark written questions
           </p>
         </div>
@@ -731,7 +760,7 @@ export const MockTestPanel: React.FC<MockTestPanelProps> = ({
             value={durationMins}
             onChange={(e) => setDurationMins(Number(e.target.value))}
             aria-label="mock test duration"
-            className="rounded-xl border-2 border-[#3F292B] bg-white px-2.5 py-1.5 text-xs font-bold text-[#3F292B]"
+            className="neo-input min-h-[44px] bg-white px-3 py-2 text-[0.875rem] font-bold text-[#3F292B]"
           >
             <option value={15}>15 min</option>
             <option value={30}>30 min</option>
@@ -742,12 +771,12 @@ export const MockTestPanel: React.FC<MockTestPanelProps> = ({
             type="button"
             disabled={generating}
             onClick={() => void onGenerate(durationMins)}
-            className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-[0.875rem] font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
           >
             {generating ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-4 h-4" />
             )}
             <span>{generating ? 'building mock…' : `new ${difficulty} mock test`}</span>
           </button>
@@ -755,20 +784,20 @@ export const MockTestPanel: React.FC<MockTestPanelProps> = ({
       </div>
 
       {!activeTest ? (
-        <div className="rounded-2xl border-2 border-dashed border-[#3F292B]/45 bg-[#FFFDD0] p-6 text-center space-y-2">
-          <p className="text-sm font-extrabold text-[#3F292B]">
-            no mock tests generated yet 🎯
-          </p>
-          <p className="text-xs text-[#3F292B]/75">
-            simulate exam pressure with a timed paper across all units of {subject.name}.
-          </p>
-        </div>
+        <EmptyState
+          emoji="target"
+          emojiSize={56}
+          title="no mock tests generated yet"
+          description={`simulate exam pressure with a timed paper across all units of ${subject.name}.`}
+        />
       ) : (
-        <div className="neo-card bg-white p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#3F292B] bg-[#CDBDFF] px-4 py-3">
+        <div className="neo-card bg-white p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border-2 border-[#3F292B] bg-[#CDBDFF] px-4 py-3.5">
             <div>
-              <p className="text-sm font-extrabold text-[#3F292B]">{activeTest.title}</p>
-              <p className="font-mono-label text-[11px] text-[#3F292B]/80">
+              <p className="font-display text-[1rem] font-bold text-[#3F292B]">
+                {activeTest.title}
+              </p>
+              <p className="font-mono-label text-[0.875rem] text-[#3F292B]/80">
                 {activeTest.totalMarks} marks · {activeTest.durationMinutes} min · {activeTest.difficulty}
               </p>
             </div>
@@ -777,15 +806,16 @@ export const MockTestPanel: React.FC<MockTestPanelProps> = ({
               <button
                 type="button"
                 onClick={() => void onStartTest(activeTest)}
-                className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-xs font-bold cursor-pointer"
+                className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-[0.875rem] font-bold inline-flex items-center gap-2 cursor-pointer"
               >
-                🚀 start timer
+                <Emoji name="rocket" size={18} />
+                <span>start timer</span>
               </button>
             )}
 
             {activeTest.status === 'in_progress' && (
               <div className="flex items-center gap-2">
-                <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1.5 text-sm font-extrabold tabular-nums inline-flex items-center gap-1.5">
+                <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-1.5 text-[1rem] font-extrabold tabular-nums inline-flex items-center gap-1.5">
                   <Clock className="w-4 h-4" />
                   <span>
                     {mm}:{ss}
@@ -794,7 +824,7 @@ export const MockTestPanel: React.FC<MockTestPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => void onSaveAndSubmit(activeTest, draftQuestions, true)}
-                  className="neo-btn bg-[#004F49] text-[#FFFDD0] px-4 py-2 text-xs font-bold cursor-pointer"
+                  className="neo-btn bg-[#004F49] text-[#FFFDD0] px-4 py-2 text-[0.875rem] font-bold cursor-pointer"
                 >
                   submit paper ✓
                 </button>
@@ -802,22 +832,25 @@ export const MockTestPanel: React.FC<MockTestPanelProps> = ({
             )}
 
             {activeTest.status === 'submitted' && (
-              <span className="neo-pill bg-[#004F49] text-[#FFFDD0] px-3.5 py-1.5 text-xs font-extrabold tabular-nums">
-                ✅ submitted · {activeTest.scoreEarned}/{activeTest.scorePossible} marks
+              <span className="neo-pill bg-[#004F49] text-[#FFFDD0] px-4 py-1.5 text-[0.875rem] font-extrabold tabular-nums inline-flex items-center gap-1.5">
+                <Emoji name="check" size={16} />
+                <span>
+                  submitted · {activeTest.scoreEarned}/{activeTest.scorePossible} marks
+                </span>
               </span>
             )}
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             {draftQuestions.map((q, idx) => {
               const submitted = activeTest.status === 'submitted';
               return (
                 <div
                   key={q.id}
-                  className="rounded-2xl border-2 border-[#3F292B] bg-[#FFFDD0]/60 p-3.5 space-y-2.5"
+                  className="rounded-[20px] border-2 border-[#3F292B] bg-[#FFFDD0]/60 p-4 space-y-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono-label text-[11px] font-bold text-[#670626]">
+                    <span className="font-mono-label text-[0.875rem] font-bold text-[#670626]">
                       Q{idx + 1} · {q.marks} marks · {q.topicTitle}
                     </span>
                     <AskSidekickButton
@@ -825,10 +858,12 @@ export const MockTestPanel: React.FC<MockTestPanelProps> = ({
                       onAskSidekick={onAskSidekick}
                     />
                   </div>
-                  <p className="text-sm font-extrabold text-[#3F292B]">{q.question}</p>
+                  <p className="text-[1rem] font-extrabold text-[#3F292B] leading-snug">
+                    {q.question}
+                  </p>
 
                   {q.kind === 'mcq' ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       {q.options.map((opt, oIdx) => {
                         const picked = q.userSelectedIndex === oIdx;
                         const isCorrect = q.correctIndex === oIdx;
@@ -853,7 +888,7 @@ export const MockTestPanel: React.FC<MockTestPanelProps> = ({
                                 )
                               )
                             }
-                            className={`text-left rounded-xl border-2 border-[#3F292B] px-3 py-2 text-xs font-bold cursor-pointer disabled:cursor-default ${bg}`}
+                            className={`text-left rounded-[14px] border-2 border-[#3F292B] px-3.5 py-2.5 text-[0.875rem] font-bold cursor-pointer disabled:cursor-default ${bg}`}
                           >
                             {String.fromCharCode(65 + oIdx)}. {opt}
                           </button>
@@ -879,12 +914,12 @@ export const MockTestPanel: React.FC<MockTestPanelProps> = ({
                           ? 'click "start timer" above to unlock writing...'
                           : 'write your structured answer points here...'
                       }
-                      className="w-full rounded-xl border-2 border-[#3F292B] bg-white px-3 py-2 text-xs text-[#3F292B]"
+                      className="neo-input w-full bg-white px-3.5 py-2.5 text-[0.875rem] text-[#3F292B]"
                     />
                   )}
 
                   {submitted && (
-                    <div className="rounded-xl border-2 border-[#3F292B] bg-[#FEFFAF] px-3 py-2 text-xs text-[#3F292B]">
+                    <div className="rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF] px-3.5 py-2.5 text-[0.875rem] text-[#3F292B]">
                       <span className="font-extrabold">rubric / solution: </span>
                       {q.explanationOrRubric}
                     </div>
@@ -974,24 +1009,25 @@ export const PyqPanel: React.FC<PyqPanelProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div>
-        <h3 className="text-lg font-extrabold text-[#3F292B]">
-          📄 previous year papers (PYQs) &amp; pattern finder
+        <h3 className="font-display text-[1.25rem] sm:text-[1.375rem] font-bold text-[#3F292B] flex items-center gap-2">
+          <Emoji name="page" size={22} />
+          <span>previous year papers (PYQs) &amp; pattern finder</span>
         </h3>
-        <p className="font-mono-label text-[11px] text-[#3F292B]/70">
+        <p className="font-mono-label text-[0.875rem] text-[#3F292B]/75 mt-1">
           spot repeated high-weightage topics and generate similar practice questions
         </p>
       </div>
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="neo-card bg-white p-4 space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      <form onSubmit={(e) => void handleSubmit(e)} className="neo-card bg-white p-5 space-y-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input
             type="text"
             value={paperTitle}
             onChange={(e) => setPaperTitle(e.target.value)}
             placeholder="paper title (e.g. Dec 2024 End-Sem)"
-            className="rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/60 px-3 py-2 text-xs font-bold text-[#3F292B]"
+            className="neo-input min-h-[44px] bg-[#FFFDD0]/60 px-3.5 py-2 text-[0.875rem] font-bold text-[#3F292B]"
           />
           <div>
             <input
@@ -1004,9 +1040,9 @@ export const PyqPanel: React.FC<PyqPanelProps> = ({
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="w-full rounded-xl border-2 border-dashed border-[#3F292B] bg-[#FEFFAF] px-3 py-2 text-xs font-bold text-[#3F292B] flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full min-h-[44px] rounded-[14px] border-2 border-dashed border-[#3F292B] bg-[#FEFFAF] px-3.5 py-2 text-[0.875rem] font-bold text-[#3F292B] flex items-center justify-center gap-2 cursor-pointer"
             >
-              <FileUp className="w-4 h-4" />
+              <FileUp className="w-4 h-4 shrink-0" />
               <span className="truncate">
                 {filePayload ? filePayload.name : 'upload PYQ paper (PDF/image/DOCX)'}
               </span>
@@ -1019,27 +1055,30 @@ export const PyqPanel: React.FC<PyqPanelProps> = ({
           value={pastedText}
           onChange={(e) => setPastedText(e.target.value)}
           placeholder="or paste previous year questions here..."
-          className="w-full rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0]/50 px-3 py-2 text-xs text-[#3F292B]"
+          className="neo-input w-full bg-[#FFFDD0]/50 px-3.5 py-2.5 text-[0.875rem] text-[#3F292B]"
         />
 
         {localError && (
-          <p className="text-xs font-bold text-[#670626]">⚠️ {localError}</p>
+          <p className="text-[0.875rem] font-bold text-[#670626] inline-flex items-center gap-1.5">
+            <Emoji name="warning" size={16} />
+            <span>{localError}</span>
+          </p>
         )}
 
         <div className="flex justify-end">
           <button
             type="submit"
             disabled={busy}
-            className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-[0.875rem] font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
           >
             {busy ? (
               <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin" />
                 <span>analyzing PYQs…</span>
               </>
             ) : (
               <>
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-4 h-4" />
                 <span>find repeated topics &amp; predict questions</span>
               </>
             )}
@@ -1048,32 +1087,37 @@ export const PyqPanel: React.FC<PyqPanelProps> = ({
       </form>
 
       {activePyq && (
-        <div className="space-y-4">
-          <div className="neo-card bg-[#FEFFAF] p-4 space-y-2.5">
-            <p className="text-sm font-extrabold text-[#3F292B]">
-              🔁 repeated topics in {activePyq.paperTitle}
+        <div className="space-y-5">
+          <div className="neo-card bg-[#FEFFAF] p-5 space-y-3">
+            <p className="font-display text-[1rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+              <Emoji name="repeat" size={18} />
+              <span>repeated topics in {activePyq.paperTitle}</span>
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {activePyq.repeatedTopics.map((rt, idx) => (
                 <div
                   key={idx}
-                  className="rounded-xl border-2 border-[#3F292B] bg-white p-3 space-y-1"
+                  className="rounded-[18px] border-2 border-[#3F292B] bg-white p-3.5 space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold text-[#3F292B]">{rt.topic}</span>
-                    <span className="neo-pill bg-[#670626] text-[#FFFDD0] px-2 py-0.5 text-[10px] shrink-0">
+                    <span className="text-[0.9375rem] font-extrabold text-[#3F292B]">
+                      {rt.topic}
+                    </span>
+                    <span className="neo-pill bg-[#670626] text-[#FFFDD0] px-2.5 py-0.5 text-[0.8125rem] shrink-0">
                       {rt.frequencyCount}× {rt.marksWeight ? `· ${rt.marksWeight}` : ''}
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#3F292B]/80">{rt.notes}</p>
+                  <p className="text-[0.875rem] text-[#3F292B]/80 leading-relaxed">
+                    {rt.notes}
+                  </p>
                   <button
                     type="button"
                     onClick={() =>
                       void onAddPyqTask(`revise PYQ topic: ${rt.topic} (${subject.name})`)
                     }
-                    className="font-mono-label text-[10px] font-bold text-[#004F49] underline cursor-pointer inline-flex items-center gap-1"
+                    className="font-mono-label text-[0.875rem] font-bold text-[#004F49] underline cursor-pointer inline-flex items-center gap-1.5 pt-1"
                   >
-                    <CheckCircle2 className="w-3 h-3" />
+                    <CheckCircle2 className="w-4 h-4" />
                     <span>+ add revision task</span>
                   </button>
                 </div>
@@ -1081,20 +1125,21 @@ export const PyqPanel: React.FC<PyqPanelProps> = ({
             </div>
           </div>
 
-          <div className="space-y-3">
-            <p className="text-sm font-extrabold text-[#3F292B]">
-              🎯 similar questions generated from PYQ style
+          <div className="space-y-3.5">
+            <p className="font-display text-[1rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+              <Emoji name="target" size={18} />
+              <span>similar questions generated from PYQ style</span>
             </p>
             {activePyq.similarQuestions.map((sq) => {
               const shown = Boolean(showAnswers[sq.id]);
               return (
-                <div key={sq.id} className="neo-card bg-white p-4 space-y-2.5">
+                <div key={sq.id} className="neo-card bg-white p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="neo-pill bg-[#66023C] text-[#FFFDD0] px-2.5 py-0.5 text-[10px]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="neo-pill bg-[#66023C] text-[#FFFDD0] px-3 py-0.5 text-[0.8125rem]">
                         {sq.marks} marks
                       </span>
-                      <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-2.5 py-0.5 text-[10px]">
+                      <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-0.5 text-[0.8125rem]">
                         {sq.topic}
                       </span>
                     </div>
@@ -1104,8 +1149,10 @@ export const PyqPanel: React.FC<PyqPanelProps> = ({
                     />
                   </div>
 
-                  <p className="text-sm font-extrabold text-[#3F292B]">{sq.question}</p>
-                  <p className="font-mono-label text-[11px] text-[#004F49]">
+                  <p className="text-[1rem] font-extrabold text-[#3F292B] leading-snug">
+                    {sq.question}
+                  </p>
+                  <p className="font-mono-label text-[0.875rem] text-[#004F49]">
                     why likely: {sq.whyLikely}
                   </p>
 
@@ -1114,13 +1161,13 @@ export const PyqPanel: React.FC<PyqPanelProps> = ({
                     onClick={() =>
                       setShowAnswers((s) => ({ ...s, [sq.id]: !s[sq.id] }))
                     }
-                    className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 text-xs cursor-pointer"
+                    className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-1.5 text-[0.8125rem] cursor-pointer"
                   >
                     {shown ? 'hide model answer' : 'reveal model answer'}
                   </button>
 
                   {shown && (
-                    <div className="rounded-xl border-2 border-[#3F292B] bg-[#FFFDD0] p-3">
+                    <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FFFDD0] p-4">
                       <MarkdownContent content={sq.modelAnswer} />
                     </div>
                   )}

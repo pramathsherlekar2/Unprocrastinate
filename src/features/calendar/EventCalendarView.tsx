@@ -9,6 +9,9 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { Timestamp } from 'firebase/firestore';
+import { Emoji } from '../../components/Emoji';
+import { EmptyState } from '../../components/EmptyState';
+import { SkeletonCard } from '../../components/Skeleton';
 import {
   EVENT_TYPES,
   type CalendarEvent,
@@ -246,24 +249,35 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
     return (
       <div
         key={ev.id}
-        className="neo-card-sm p-4 bg-white space-y-2.5"
+        className="neo-card-sm p-5 bg-white space-y-3"
       >
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span
-            className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono-label text-[10px] font-bold border border-[#3F292B]"
+            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono-label text-[0.8125rem] font-medium border-2 border-[#3F292B]"
             style={{ backgroundColor: meta.bgHex, color: meta.textHex }}
           >
-            <span>{meta.emoji}</span>
+            <Emoji emoji={meta.emoji} size={16} />
             <span>{typeLabel}</span>
           </span>
-          <span className="font-mono-label text-[10px] text-[#3F292B]/65">
-            {ev.source === 'google_calendar' || ev.googleEventId
-              ? '🔄 Google Calendar'
-              : ev.source === 'gmail'
-              ? '📧 via gmail'
-              : ev.source === 'poster_scan'
-              ? '📸 poster scan'
-              : 'added by you'}
+          <span className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 inline-flex items-center gap-1">
+            {ev.source === 'google_calendar' || ev.googleEventId ? (
+              <>
+                <Emoji name="refresh" size={14} />
+                <span>Google Calendar</span>
+              </>
+            ) : ev.source === 'gmail' ? (
+              <>
+                <Emoji name="email" size={14} />
+                <span>via gmail</span>
+              </>
+            ) : ev.source === 'poster_scan' ? (
+              <>
+                <Emoji name="camera" size={14} />
+                <span>poster scan</span>
+              </>
+            ) : (
+              'added by you'
+            )}
           </span>
         </div>
 
@@ -271,15 +285,15 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
           <button
             type="button"
             onClick={() => openEditEvent(ev)}
-            className="text-left text-base font-extrabold text-[#3F292B] hover:text-[#670626] cursor-pointer leading-snug break-words"
+            className="text-left text-[1.125rem] font-extrabold text-[#3F292B] hover:text-[#670626] cursor-pointer leading-snug break-words"
           >
             {ev.title}
           </button>
-          <p className="font-mono-label text-[11px] font-bold text-[#3F292B]/80 mt-1">
+          <p className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]/80 mt-1">
             event: {dateBadge}, {formatEventTimeRange(startD, endD)}
           </p>
           {ev.regDeadline && (
-            <p className="font-mono-label text-[11px] font-bold text-[#670626] mt-0.5">
+            <p className="font-mono-label text-[0.875rem] font-medium text-[#670626] mt-0.5">
               reg closes:{' '}
               {ev.regDeadline
                 .toDate()
@@ -293,8 +307,8 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
             </p>
           )}
           {ev.venueOrLink && (
-            <p className="font-mono-label text-[11px] text-[#3F292B]/80 mt-1 break-all">
-              📍{' '}
+            <p className="font-mono-label text-[0.875rem] text-[#3F292B]/80 mt-1 break-all inline-flex items-center gap-1.5 flex-wrap">
+              <Emoji name="pin" size={16} />
               {isSafeHttpUrl(ev.venueOrLink) ? (
                 <a
                   href={ev.venueOrLink}
@@ -303,39 +317,52 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
                   className="underline text-[#004F49] font-bold inline-flex items-center gap-1"
                 >
                   <span>{ev.venueOrLink}</span>
-                  <ExternalLink className="w-3 h-3" />
+                  <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               ) : (
-                ev.venueOrLink
+                <span>{ev.venueOrLink}</span>
               )}
             </p>
           )}
           {ev.notes && (
-            <p className="text-xs font-semibold text-[#3F292B]/75 mt-1.5 leading-snug">
+            <p className="text-[0.9375rem] font-medium text-[#3F292B]/80 mt-1.5 leading-relaxed">
               {ev.notes}
             </p>
           )}
         </div>
 
         {ev.outcome !== 'none' && (
-          <div className="bg-[#CAD183]/60 border border-[#3F292B] rounded-xl px-2.5 py-1.5 space-y-1">
-            <p className="font-mono-label text-[10px] font-bold text-[#3F292B]">
-              {ev.outcome === 'won'
-                ? '🏆 won / placed'
-                : ev.outcome === 'certificate'
-                ? '📜 certificate earned'
-                : '🙌 attended'}
-              {ev.outcomeNotes ? ` · ${ev.outcomeNotes}` : ''}
+          <div className="bg-[#CAD183]/60 border-2 border-[#3F292B] rounded-[14px] px-3 py-2 space-y-1">
+            <p className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B] inline-flex items-center gap-1.5 flex-wrap">
+              <Emoji
+                name={
+                  ev.outcome === 'won'
+                    ? 'trophy'
+                    : ev.outcome === 'certificate'
+                    ? 'scroll'
+                    : 'raising-hands'
+                }
+                size={16}
+              />
+              <span>
+                {ev.outcome === 'won'
+                  ? 'won / placed'
+                  : ev.outcome === 'certificate'
+                  ? 'certificate earned'
+                  : 'attended'}
+                {ev.outcomeNotes ? ` · ${ev.outcomeNotes}` : ''}
+              </span>
             </p>
             {ev.certificateUrl && (
               <a
                 href={ev.certificateUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-mono-label text-[10px] font-bold underline text-[#004F49] inline-flex items-center gap-1"
+                className="font-mono-label text-[0.8125rem] font-medium underline text-[#004F49] inline-flex items-center gap-1"
               >
-                <span>📎 {ev.certificateName || 'view certificate'}</span>
-                <ExternalLink className="w-3 h-3" />
+                <Emoji name="paperclip" size={14} />
+                <span>{ev.certificateName || 'view certificate'}</span>
+                <ExternalLink className="w-3.5 h-3.5" />
               </a>
             )}
           </div>
@@ -345,15 +372,15 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
           <button
             type="button"
             onClick={() => setOutcomeEvent(ev)}
-            className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-2.5 py-1 inline-flex items-center gap-1 cursor-pointer hover:bg-[#CAD183]"
+            className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1.5 inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#CAD183]"
           >
-            <Award className="w-3 h-3" />
+            <Award className="w-3.5 h-3.5" />
             <span>{ev.outcome === 'none' ? 'log outcome' : 'update outcome'}</span>
           </button>
           <button
             type="button"
             onClick={() => openEditEvent(ev)}
-            className="neo-pill bg-white text-[#3F292B] px-2.5 py-1 cursor-pointer hover:bg-[#CDBDFF]"
+            className="neo-pill bg-white text-[#3F292B] px-3 py-1.5 cursor-pointer hover:bg-[#CDBDFF]"
           >
             edit
           </button>
@@ -363,37 +390,54 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
   };
 
   return (
-    <div className="space-y-5 pb-24 md:pb-8">
-      {/* Top Header matching mockup 04 */}
+    <div className="space-y-6 pb-32 md:pb-10">
+      {/* Top Header */}
       <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <p className="font-mono-label text-xs font-bold text-[#3F292B]/75">
-            {calendarAccessToken
-              ? '🔄 connected to Google Calendar · two-way sync ready'
-              : 'exams, hackathons, timetable & AI exam planner'}
+          <p className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]/75 inline-flex items-center gap-1.5">
+            {calendarAccessToken ? (
+              <>
+                <Emoji name="refresh" size={16} />
+                <span>connected to Google Calendar · two-way sync ready</span>
+              </>
+            ) : (
+              'exams, hackathons, timetable & AI exam planner'
+            )}
           </p>
-          <div className="flex flex-wrap items-center gap-3 mt-0.5">
-            <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#3F292B] leading-tight">
-              {workspaceTab === 'events'
-                ? `${monthHeading} 🗓️`
-                : workspaceTab === 'timetable'
-                ? 'timetable mode 🏫'
-                : 'exam planner 📚'}
+          <div className="flex flex-wrap items-center gap-3 mt-1">
+            <h1 className="font-display text-[1.75rem] md:text-[2.25rem] font-extrabold text-[#3F292B] leading-tight inline-flex items-center gap-2.5">
+              <span>
+                {workspaceTab === 'events'
+                  ? monthHeading
+                  : workspaceTab === 'timetable'
+                  ? 'timetable mode'
+                  : 'exam planner'}
+              </span>
+              <Emoji
+                name={
+                  workspaceTab === 'events'
+                    ? 'spiral-calendar'
+                    : workspaceTab === 'timetable'
+                    ? 'school'
+                    : 'books'
+                }
+                size={32}
+              />
             </h1>
             {workspaceTab === 'events' && (
-              <div className="inline-flex items-center gap-1">
+              <div className="inline-flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => shiftPeriod(-1)}
                   aria-label="previous period"
-                  className="w-9 h-9 rounded-xl border-2 border-[#3F292B] bg-white flex items-center justify-center cursor-pointer hover:bg-[#FEFFAF]"
+                  className="w-9 h-9 rounded-[14px] border-2 border-[#3F292B] bg-white flex items-center justify-center cursor-pointer hover:bg-[#FEFFAF] transition-colors"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setAnchorDate(new Date())}
-                  className="h-9 px-2.5 rounded-xl border-2 border-[#3F292B] bg-white font-mono-label text-[11px] font-bold cursor-pointer hover:bg-[#FEFFAF]"
+                  className="h-9 px-3 rounded-[14px] border-2 border-[#3F292B] bg-white font-mono-label text-[0.8125rem] font-medium cursor-pointer hover:bg-[#FEFFAF] transition-colors"
                 >
                   today
                 </button>
@@ -401,7 +445,7 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
                   type="button"
                   onClick={() => shiftPeriod(1)}
                   aria-label="next period"
-                  className="w-9 h-9 rounded-xl border-2 border-[#3F292B] bg-white flex items-center justify-center cursor-pointer hover:bg-[#FEFFAF]"
+                  className="w-9 h-9 rounded-[14px] border-2 border-[#3F292B] bg-white flex items-center justify-center cursor-pointer hover:bg-[#FEFFAF] transition-colors"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -415,7 +459,7 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
           <button
             type="button"
             onClick={() => setGoogleSyncOpen(true)}
-            className="neo-btn bg-white text-[#3F292B] px-3.5 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="neo-btn bg-white text-[#3F292B] px-4 py-2.5 text-[0.875rem] font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className="w-4 h-4" />
             <span>Google sync</span>
@@ -423,7 +467,7 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
           <button
             type="button"
             onClick={() => setPosterModalOpen(true)}
-            className="neo-btn bg-[#FEFFAF] text-[#3F292B] px-4 py-2 text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+            className="neo-btn bg-white text-[#3F292B] px-4 py-2.5 text-[0.875rem] font-bold inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#FEFFAF]"
           >
             <Camera className="w-4 h-4" />
             <span>scan a poster</span>
@@ -431,7 +475,7 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
           <button
             type="button"
             onClick={() => openNewEvent()}
-            className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+            className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-[0.875rem] font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>add event</span>
@@ -444,13 +488,13 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
         <div
           role="tablist"
           aria-label="calendar sections"
-          className="bg-white border-[2.5px] border-[#3F292B] rounded-2xl p-1 inline-flex flex-wrap gap-1 shadow-[3px_3px_0_#3F292B]"
+          className="bg-white border-2 border-[#3F292B] rounded-[18px] p-1 inline-flex flex-wrap gap-1 shadow-[3px_3px_0_#3F292B]"
         >
           {(
             [
-              { id: 'events', label: '📅 event calendar' },
-              { id: 'timetable', label: '🏫 timetable mode' },
-              { id: 'planner', label: '📚 exam planner' },
+              { id: 'events', label: 'event calendar', emoji: 'calendar' as const },
+              { id: 'timetable', label: 'timetable mode', emoji: 'school' as const },
+              { id: 'planner', label: 'exam planner', emoji: 'books' as const },
             ] as const
           ).map((t) => {
             const active = workspaceTab === t.id;
@@ -461,13 +505,14 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setWorkspaceTab(t.id)}
-                className={`min-h-[40px] px-3.5 rounded-xl text-xs sm:text-sm font-extrabold cursor-pointer transition-colors ${
+                className={`min-h-[42px] px-4 rounded-[14px] text-[0.875rem] font-extrabold cursor-pointer transition-colors inline-flex items-center gap-2 ${
                   active
                     ? 'bg-[#3F292B] text-[#FFFDD0]'
                     : 'text-[#3F292B] hover:bg-[#FEFFAF]'
                 }`}
               >
-                {t.label}
+                <Emoji name={t.emoji} size={18} />
+                <span>{t.label}</span>
               </button>
             );
           })}
@@ -478,13 +523,14 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
           <button
             type="button"
             onClick={() => openEditEvent(nextBigEvent)}
-            className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3.5 py-2 inline-flex items-center gap-2 cursor-pointer hover:bg-[#F4A2D0]"
+            className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3.5 py-2 inline-flex items-center gap-2 cursor-pointer hover:bg-[#F4A2D0] transition-colors"
           >
-            <span>⏳ next up:</span>
+            <Emoji name="hourglass" size={16} />
+            <span>next up:</span>
             <span className="font-extrabold truncate max-w-[180px]">
               {nextBigEvent.title}
             </span>
-            <span className="bg-[#3F292B] text-[#FFFDD0] rounded-full px-2 py-0.5 tabular-nums">
+            <span className="bg-[#3F292B] text-[#FFFDD0] rounded-full px-2.5 py-0.5 tabular-nums">
               in {formatCountdown(nextBigEvent.startAt.toMillis(), nowMs)}
             </span>
           </button>
@@ -493,18 +539,19 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
 
       {/* ================= TAB 1: EVENT CALENDAR ================= */}
       {workspaceTab === 'events' && (
-        <div className="space-y-4">
+        <div className="space-y-5">
           {/* Type Filter Chips + Month / Week / Upcoming Toggle */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setTypeFilter('all')}
-                className={`min-h-[36px] px-3 py-1 rounded-full border-2 border-[#3F292B] font-mono-label text-[11px] font-bold cursor-pointer ${
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-full border-2 border-[#3F292B] font-mono-label text-[0.8125rem] font-medium cursor-pointer inline-flex items-center gap-1.5 ${
                   typeFilter === 'all' ? 'bg-[#3F292B] text-[#FFFDD0]' : 'bg-white text-[#3F292B]'
                 }`}
               >
-                🗂️ all ({events.length})
+                <Emoji name="dividers" size={16} />
+                <span>all ({events.length})</span>
               </button>
               {TYPE_KEYS.map((tKey) => {
                 const meta = EVENT_TYPES[tKey];
@@ -514,7 +561,7 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
                     key={tKey}
                     type="button"
                     onClick={() => setTypeFilter(tKey)}
-                    className={`min-h-[36px] px-3 py-1 rounded-full border-2 border-[#3F292B] font-mono-label text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                    className={`min-h-[38px] px-3.5 py-1.5 rounded-full border-2 border-[#3F292B] font-mono-label text-[0.8125rem] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-transform ${
                       active ? 'shadow-[2px_2px_0_#3F292B]' : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
                     }`}
                     style={
@@ -523,7 +570,7 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
                         : undefined
                     }
                   >
-                    <span>{meta.emoji}</span>
+                    <Emoji emoji={meta.emoji} size={16} />
                     <span>{meta.label}</span>
                   </button>
                 );
@@ -535,20 +582,21 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
                 [
                   { id: 'month', label: 'month' },
                   { id: 'week', label: 'week' },
-                  { id: 'upcoming', label: '⏳ upcoming' },
+                  { id: 'upcoming', label: 'upcoming' },
                 ] as const
               ).map((vm) => (
                 <button
                   key={vm.id}
                   type="button"
                   onClick={() => setViewMode(vm.id)}
-                  className={`min-h-[34px] px-3 rounded-full font-mono-label text-[11px] font-bold cursor-pointer ${
+                  className={`min-h-[36px] px-3.5 rounded-full font-mono-label text-[0.8125rem] font-medium cursor-pointer inline-flex items-center gap-1.5 ${
                     viewMode === vm.id
                       ? 'bg-[#3F292B] text-[#FFFDD0]'
                       : 'text-[#3F292B] hover:bg-[#FEFFAF]'
                   }`}
                 >
-                  {vm.label}
+                  {vm.id === 'upcoming' && <Emoji name="hourglass" size={14} />}
+                  <span>{vm.label}</span>
                 </button>
               ))}
             </div>
@@ -556,26 +604,29 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
 
           {/* Main Grid: Calendar Canvas + Clash Alert & Upcoming Sidebar */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-8 space-y-4">
+            <div className="lg:col-span-8 space-y-5">
               {eventsLoading ? (
-                <div className="neo-card h-80 animate-pulse bg-white/70" />
+                <div className="space-y-4">
+                  <SkeletonCard lines={4} />
+                  <SkeletonCard lines={3} />
+                </div>
               ) : viewMode === 'month' ? (
-                <div className="neo-card p-3 sm:p-5 bg-white">
-                  <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-2 text-center">
+                <div className="neo-card p-4 sm:p-6 bg-white">
+                  <div className="grid grid-cols-7 gap-1.5 sm:gap-2 mb-2.5 text-center">
                     {WEEKDAY_HEADERS.map((w) => (
                       <div
                         key={w}
-                        className="font-mono-label text-[10px] sm:text-xs font-bold text-[#3F292B]/70"
+                        className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/75"
                       >
                         {w}
                       </div>
                     ))}
                   </div>
 
-                  <div className="grid grid-cols-7 gap-1 sm:gap-2">
+                  <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
                     {monthCells.map((cellDate, idx) => {
                       if (!cellDate) {
-                        return <div key={`blank_${idx}`} className="min-h-[64px] sm:min-h-[96px]" />;
+                        return <div key={`blank_${idx}`} className="min-h-[68px] sm:min-h-[96px]" />;
                       }
                       const key = toLocalDateKey(cellDate);
                       const isToday = key === todayKey;
@@ -594,13 +645,13 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
                             }
                           }}
                           aria-label={`${cellDate.toDateString()}, ${dayEvents.length} events`}
-                          className={`min-h-[64px] sm:min-h-[96px] rounded-xl sm:rounded-2xl border-2 border-[#3F292B] p-1 sm:p-1.5 flex flex-col justify-between cursor-pointer transition-colors ${
+                          className={`min-h-[68px] sm:min-h-[96px] rounded-[14px] border-2 border-[#3F292B] p-1.5 sm:p-2 flex flex-col justify-between cursor-pointer transition-colors ${
                             isToday
                               ? 'bg-[#CDBDFF] shadow-[2px_2px_0_#3F292B]'
                               : 'bg-[#FFFDD0]/45 hover:bg-[#FEFFAF]/60'
                           }`}
                         >
-                          <span className="font-mono-label text-[10px] sm:text-[11px] font-bold text-[#3F292B]">
+                          <span className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]">
                             {cellDate.getDate()}
                           </span>
 
@@ -615,18 +666,20 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
                                     e.stopPropagation();
                                     openEditEvent(ev);
                                   }}
-                                  className="w-full text-left rounded-lg px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold border border-[#3F292B] truncate cursor-pointer block"
+                                  className="w-full text-left rounded-lg px-1.5 py-0.5 text-[0.8125rem] font-bold border border-[#3F292B] truncate cursor-pointer flex items-center gap-1"
                                   style={{ backgroundColor: meta.bgHex, color: meta.textHex }}
                                   title={ev.title}
                                 >
-                                  <span className="hidden sm:inline">{meta.emoji} </span>
-                                  {ev.title}
+                                  <span className="hidden sm:inline-flex">
+                                    <Emoji emoji={meta.emoji} size={13} />
+                                  </span>
+                                  <span className="truncate">{ev.title}</span>
                                 </button>
                               );
                             })}
                             {dayEvents.length > 2 && (
-                              <span className="block font-mono-label text-[9px] font-bold text-[#3F292B]/75 px-1">
-                                +{dayEvents.length - 2} more
+                              <span className="block font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/75 px-1">
+                                +{dayEvents.length - 2}
                               </span>
                             )}
                           </div>
@@ -636,7 +689,7 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
                   </div>
                 </div>
               ) : viewMode === 'week' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-7 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-7 gap-3">
                   {weekDates.map((d) => {
                     const key = toLocalDateKey(d);
                     const isToday = key === todayKey;
@@ -648,30 +701,31 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
                     return (
                       <div
                         key={key}
-                        className={`neo-card-sm p-3 min-h-[180px] flex flex-col justify-between ${
+                        className={`neo-card-sm p-3.5 min-h-[190px] flex flex-col justify-between ${
                           isToday ? 'bg-[#CDBDFF]' : 'bg-white'
                         }`}
                       >
                         <div className="space-y-2">
                           <div className="flex items-center justify-between border-b border-[#3F292B]/20 pb-1.5">
-                            <span className="font-mono-label text-xs font-bold">
+                            <span className="font-mono-label text-[0.875rem] font-medium">
                               {weekday} {d.getDate()}
                             </span>
                             <button
                               type="button"
                               onClick={() => openNewEvent(key)}
-                              className="w-6 h-6 rounded-lg border border-[#3F292B] bg-[#FEFFAF] text-xs font-bold flex items-center justify-center cursor-pointer"
+                              aria-label={`add event on ${key}`}
+                              className="w-7 h-7 rounded-lg border-2 border-[#3F292B] bg-[#FEFFAF] text-[0.875rem] font-bold flex items-center justify-center cursor-pointer"
                             >
                               +
                             </button>
                           </div>
 
                           {dayEvents.length === 0 ? (
-                            <p className="font-mono-label text-[10px] text-[#3F292B]/55 py-4 text-center">
+                            <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/60 py-4 text-center">
                               no events
                             </p>
                           ) : (
-                            <div className="space-y-1.5">
+                            <div className="space-y-2">
                               {dayEvents.map((ev) => {
                                 const meta = EVENT_TYPES[ev.type] ?? EVENT_TYPES.custom;
                                 return (
@@ -679,13 +733,14 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
                                     key={ev.id}
                                     type="button"
                                     onClick={() => openEditEvent(ev)}
-                                    className="w-full text-left rounded-xl border border-[#3F292B] p-2 text-[11px] font-bold cursor-pointer"
+                                    className="w-full text-left rounded-[14px] border-2 border-[#3F292B] p-2 text-[0.875rem] font-bold cursor-pointer"
                                     style={{ backgroundColor: meta.bgHex, color: meta.textHex }}
                                   >
-                                    <p className="leading-tight break-words">
-                                      {meta.emoji} {ev.title}
+                                    <p className="leading-tight break-words inline-flex items-start gap-1.5">
+                                      <Emoji emoji={meta.emoji} size={15} className="mt-0.5" />
+                                      <span>{ev.title}</span>
                                     </p>
-                                    <p className="font-mono-label text-[9px] opacity-90 mt-1">
+                                    <p className="font-mono-label text-[0.8125rem] opacity-90 mt-1">
                                       {ev.startAt
                                         .toDate()
                                         .toLocaleTimeString('en-US', {
@@ -705,47 +760,31 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
                   })}
                 </div>
               ) : (
-                /* "⏳ upcoming" full list view */
-                <div className="space-y-4">
+                /* upcoming full list view */
+                <div className="space-y-5">
                   {upcomingEvents.length === 0 && pastEvents.length === 0 ? (
-                    <div className="neo-card p-8 text-center space-y-3">
-                      <div className="text-4xl">🗓️</div>
-                      <h3 className="text-lg font-extrabold">
-                        no events yet ✨ add your first one
-                      </h3>
-                      <p className="text-xs text-[#3F292B]/75">
-                        add exams, hackathons, quizzes, or scan a campus poster.
-                      </p>
-                      <div className="flex flex-wrap justify-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setPosterModalOpen(true)}
-                          className="neo-btn bg-[#FEFFAF] text-[#3F292B] px-4 py-2 text-xs font-extrabold cursor-pointer"
-                        >
-                          📸 scan poster
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openNewEvent()}
-                          className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-xs font-extrabold cursor-pointer"
-                        >
-                          + add event
-                        </button>
-                      </div>
-                    </div>
+                    <EmptyState
+                      emoji="spiral-calendar"
+                      title="no events yet — add your first one"
+                      subtitle="add exams, hackathons, quizzes, or scan a campus poster."
+                      actionLabel="+ add event"
+                      onAction={() => openNewEvent()}
+                      secondaryLabel="scan poster"
+                      onSecondary={() => setPosterModalOpen(true)}
+                    />
                   ) : (
                     <>
                       {upcomingEvents.length > 0 && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           {upcomingEvents.map(renderEventCard)}
                         </div>
                       )}
                       {pastEvents.length > 0 && (
-                        <div className="space-y-2.5 pt-2">
-                          <h3 className="font-mono-label text-xs font-bold text-[#3F292B]/75">
+                        <div className="space-y-3 pt-2">
+                          <h3 className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]/75">
                             past events · log outcomes & certificates
                           </h3>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             {pastEvents.map(renderEventCard)}
                           </div>
                         </div>
@@ -756,16 +795,17 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
               )}
             </div>
 
-            {/* Right Sidebar: Clash Alert + Upcoming Cards (matching mockup 04) */}
-            <aside className="lg:col-span-4 space-y-4">
+            {/* Right Sidebar: Clash Alert + Upcoming Cards */}
+            <aside className="lg:col-span-4 space-y-5">
               {clashes.length > 0 && (
-                <div className="neo-card bg-[#FFBDC5] p-4 space-y-2">
-                  <h2 className="font-mono-label text-xs font-extrabold text-[#670626]">
-                    ⚠️ clash alert ({clashes.length})
+                <div className="neo-card bg-[#FFBDC5] p-5 space-y-2.5">
+                  <h2 className="font-mono-label text-[0.875rem] font-medium text-[#670626] inline-flex items-center gap-1.5">
+                    <Emoji name="warning" size={18} />
+                    <span>clash alert ({clashes.length})</span>
                   </h2>
-                  <ul className="space-y-1.5">
+                  <ul className="space-y-2">
                     {clashes.slice(0, 4).map((c) => (
-                      <li key={c.id} className="text-xs font-extrabold text-[#3F292B] leading-snug">
+                      <li key={c.id} className="text-[0.875rem] font-bold text-[#3F292B] leading-snug">
                         {c.first.title} overlaps {c.second.title} on {c.dateLabel}.
                       </li>
                     ))}
@@ -774,36 +814,33 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
               )}
 
               <div className="space-y-3">
-                <h2 className="text-xl font-extrabold text-[#3F292B]">⏳ upcoming</h2>
+                <h2 className="font-display text-[1.25rem] md:text-[1.375rem] font-extrabold text-[#3F292B] inline-flex items-center gap-2">
+                  <Emoji name="hourglass" size={22} />
+                  <span>upcoming</span>
+                </h2>
                 {eventsLoading ? (
-                  <div className="h-28 rounded-2xl border-2 border-[#3F292B]/25 bg-white animate-pulse" />
+                  <SkeletonCard lines={3} />
                 ) : upcomingEvents.length === 0 ? (
-                  <div className="neo-card p-5 text-center space-y-2.5">
-                    <div className="text-3xl">📅</div>
-                    <p className="text-sm font-extrabold">no upcoming events yet ✨</p>
-                    <p className="text-xs text-[#3F292B]/75">
-                      add an exam, hackathon, or scan a flyer to get started.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => openNewEvent()}
-                      className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-xs font-extrabold cursor-pointer"
-                    >
-                      + add your first event
-                    </button>
-                  </div>
+                  <EmptyState
+                    emoji="calendar"
+                    emojiSize={48}
+                    title="no upcoming events yet"
+                    subtitle="add an exam, hackathon, or scan a flyer to get started."
+                    actionLabel="+ add your first event"
+                    onAction={() => openNewEvent()}
+                  />
                 ) : (
-                  <div className="space-y-3">
+                  <div className="space-y-4">
                     {upcomingEvents.slice(0, 6).map(renderEventCard)}
                   </div>
                 )}
 
                 {pastEvents.length > 0 && viewMode !== 'upcoming' && (
-                  <div className="pt-2 space-y-2">
-                    <h3 className="font-mono-label text-xs font-bold text-[#3F292B]/75">
+                  <div className="pt-2 space-y-3">
+                    <h3 className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]/75">
                       recent past · log outcome
                     </h3>
-                    {pastEvents.slice(0, 2).map(renderEventCard)}
+                    <div className="space-y-4">{pastEvents.slice(0, 2).map(renderEventCard)}</div>
                   </div>
                 )}
               </div>
@@ -895,16 +932,16 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
           aria-modal="true"
         >
           <div
-            className="neo-card max-w-sm w-full p-5 space-y-4 text-center"
+            className="neo-card max-w-sm w-full p-6 space-y-4 text-center"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-lg font-extrabold text-[#3F292B]">
+            <h3 className="font-display text-[1.125rem] font-extrabold text-[#3F292B]">
               delete from Google Calendar too?
             </h3>
-            <p className="text-xs font-semibold text-[#3F292B]/80">
+            <p className="text-[0.875rem] font-medium text-[#3F292B]/80">
               &ldquo;{pendingGoogleDelete.title}&rdquo; is synced with your Google Calendar.
             </p>
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <button
                 type="button"
                 onClick={async () => {
@@ -922,7 +959,7 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
                   }
                   await onDeleteEvent(target.id);
                 }}
-                className="neo-btn w-full bg-[#670626] text-[#FFFDD0] py-2.5 text-xs font-extrabold cursor-pointer"
+                className="neo-btn w-full bg-[#670626] text-[#FFFDD0] py-2.5 text-[0.875rem] font-extrabold cursor-pointer"
               >
                 delete locally & from Google Calendar
               </button>
@@ -933,14 +970,14 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
                   setPendingGoogleDelete(null);
                   await onDeleteEvent(target.id);
                 }}
-                className="neo-btn w-full bg-[#FEFFAF] text-[#3F292B] py-2.5 text-xs font-bold cursor-pointer"
+                className="neo-btn w-full bg-white text-[#3F292B] py-2.5 text-[0.875rem] font-bold cursor-pointer hover:bg-[#FEFFAF]"
               >
                 delete locally only
               </button>
               <button
                 type="button"
                 onClick={() => setPendingGoogleDelete(null)}
-                className="neo-btn w-full bg-white text-[#3F292B] py-2 text-xs font-bold cursor-pointer"
+                className="neo-btn w-full bg-white text-[#3F292B] py-2 text-[0.875rem] font-bold cursor-pointer"
               >
                 cancel
               </button>

@@ -4,11 +4,13 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   Timestamp,
   updateDoc,
 } from 'firebase/firestore';
@@ -40,7 +42,21 @@ import {
   buildPersonalContextSummary,
   consumeSseResponse,
   deriveChatTitleAndEmoji,
+  getPersonalContextFingerprint,
+  type SidekickContextPayload,
 } from './sidekickUtils';
+import { sanitizeAiErrorMessage, VOICE_UNAVAILABLE_MESSAGE } from '../../lib/aiErrors';
+
+const CONTEXT_CACHE_TTL_MS = 10 * 60 * 1000;
+
+interface FailedSidekickRequest {
+  targetChatId: string | null;
+  activeMode: SidekickMode;
+  attachment: PendingAttachment | null;
+  cleanText: string;
+  historyForApi: Array<{ role: 'user' | 'model'; text: string }> | null;
+  userMessageSaved: boolean;
+}
 
 export interface PendingAttachment {
   name: string;
@@ -128,10 +144,18 @@ export function useSidekick(params: UseSidekickParams) {
   const [streamingText, setStreamingText] = useState('');
   const [streamingSafety, setStreamingSafety] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [canRetry, setCanRetry] = useState(false);
   const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
   const userStartedNewRef = useRef(false);
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const lastFailedRequestRef = useRef<FailedSidekickRequest | null>(null);
+  const contextCacheRef = useRef<{
+    fingerprint: string;
+    builtAtMs: number;
+    payload: SidekickContextPayload;
+  } | null>(null);
 
   // Listen to chats list
   useEffect(() => {
@@ -227,7 +251,7 @@ export function useSidekick(params: UseSidekickParams) {
     return unsub;
   }, [uid, activeChatId]);
 
-  // Listen to saved memories
+  // Listen to saved memories concurrently alongside tasks, events, and habits
   useEffect(() => {
     if (!uid) {
       setMemories([]);
@@ -259,6 +283,184 @@ export function useSidekick(params: UseSidekickParams) {
     return unsub;
   }, [uid]);
 
+  const loadWorkspaceSnapshotParallel = useCallback(async (targetUid: string) => {
+    const tasksQ = query(collection(db, `users/${targetUid}/tasks`), orderBy('order', 'asc'), limit(50));
+    const eventsQ = query(collection(db, `users/${targetUid}/events`), orderBy('startAt', 'asc'), limit(30));
+    const habitsQ = query(collection(db, `users/${targetUid}/habits`), orderBy('createdAt', 'asc'), limit(50));
+    const memoriesQ = query(collection(db, `users/${targetUid}/memory`), orderBy('createdAt', 'desc'), limit(30));
+
+    const [tasksSnap, eventsSnap, _habitsSnap, memoriesSnap] = await Promise.all([
+      getDocs(tasksQ),
+      getDocs(eventsQ),
+      getDocs(habitsQ),
+      getDocs(memoriesQ),
+    ]);
+
+    const freshTasks: TaskItem[] = tasksSnap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        title: typeof data.title === 'string' ? data.title : '',
+        quadrant: (data.quadrant as Quadrant) || 'q1',
+        font: data.font || 'Bricolage Grotesque',
+        color: data.color || '#3F292B',
+        dueAt: data.dueAt ?? null,
+        futureNote: typeof data.futureNote === 'string' ? data.futureNote : null,
+        completed: Boolean(data.completed),
+        completedAt: data.completedAt ?? null,
+        snoozeCount: typeof data.snoozeCount === 'number' ? data.snoozeCount : 0,
+        order: typeof data.order === 'number' ? data.order : 0,
+        source: data.source || 'manual',
+        externalId: data.externalId ?? null,
+        createdAt: data.createdAt ?? null,
+        updatedAt: data.updatedAt ?? null,
+      };
+    });
+
+    const freshEvents: CalendarEvent[] = eventsSnap.docs.map((d) => {
+      const data = d.data();
+      const startAt = data.startAt instanceof Timestamp ? data.startAt : Timestamp.now();
+      const endAt = data.endAt instanceof Timestamp ? data.endAt : startAt;
+      return {
+        id: d.id,
+        title: typeof data.title === 'string' ? data.title : '',
+        type: (data.type as CalendarEventType) || 'custom',
+        customTypeLabel: typeof data.customTypeLabel === 'string' ? data.customTypeLabel : null,
+        startAt,
+        endAt,
+        regDeadline: data.regDeadline instanceof Timestamp ? data.regDeadline : null,
+        venueOrLink: typeof data.venueOrLink === 'string' ? data.venueOrLink : null,
+        notes: typeof data.notes === 'string' ? data.notes : null,
+        outcome: data.outcome || 'none',
+        outcomeNotes: typeof data.outcomeNotes === 'string' ? data.outcomeNotes : null,
+        certificateUrl: typeof data.certificateUrl === 'string' ? data.certificateUrl : null,
+        certificateName: typeof data.certificateName === 'string' ? data.certificateName : null,
+        source: data.source || 'manual',
+        externalId: typeof data.externalId === 'string' ? data.externalId : null,
+        googleEventId: typeof data.googleEventId === 'string' ? data.googleEventId : null,
+        createdAt: data.createdAt ?? null,
+        updatedAt: data.updatedAt ?? null,
+      };
+    });
+
+    const freshMemories: SidekickMemory[] = memoriesSnap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        fact: typeof data.fact === 'string' ? data.fact : '',
+        category: VALID_MEMORY_CATS.has(data.category) ? (data.category as MemoryCategory) : 'other',
+        createdAt: data.createdAt ?? null,
+        updatedAt: data.updatedAt ?? null,
+      };
+    });
+
+    return { freshTasks, freshEvents, freshMemories };
+  }, []);
+
+  const getCachedContextSummary = useCallback(async (): Promise<SidekickContextPayload> => {
+    const now = Date.now();
+    const fingerprint = getPersonalContextFingerprint({
+      firstName,
+      profile,
+      timezone,
+      tasks,
+      events,
+      memories,
+    });
+
+    const cached = contextCacheRef.current;
+    if (
+      cached &&
+      cached.fingerprint === fingerprint &&
+      now - cached.builtAtMs < CONTEXT_CACHE_TTL_MS
+    ) {
+      return cached.payload;
+    }
+
+    let sourceTasks = tasks;
+    let sourceEvents = events;
+    let sourceMemories = memories;
+
+    // If the cache TTL expired (10+ min) and we have an authenticated user, refresh snapshot in parallel
+    if (uid && cached && now - cached.builtAtMs >= CONTEXT_CACHE_TTL_MS) {
+      try {
+        const fresh = await loadWorkspaceSnapshotParallel(uid);
+        sourceTasks = fresh.freshTasks;
+        sourceEvents = fresh.freshEvents;
+        sourceMemories = fresh.freshMemories;
+      } catch {
+        // Fall back to already-live listener data if offline
+      }
+    }
+
+    const refreshedFingerprint = getPersonalContextFingerprint({
+      firstName,
+      profile,
+      timezone,
+      tasks: sourceTasks,
+      events: sourceEvents,
+      memories: sourceMemories,
+    });
+
+    const payload = buildPersonalContextSummary({
+      firstName,
+      profile,
+      timezone,
+      tasks: sourceTasks,
+      events: sourceEvents,
+      memories: sourceMemories,
+    });
+
+    contextCacheRef.current = {
+      fingerprint: refreshedFingerprint,
+      builtAtMs: now,
+      payload,
+    };
+
+    return payload;
+  }, [
+    uid,
+    firstName,
+    profile,
+    timezone,
+    tasks,
+    events,
+    memories,
+    loadWorkspaceSnapshotParallel,
+  ]);
+
+  // Keep cached summary warm whenever user data updates
+  useEffect(() => {
+    if (!uid) {
+      contextCacheRef.current = null;
+      return;
+    }
+    const fingerprint = getPersonalContextFingerprint({
+      firstName,
+      profile,
+      timezone,
+      tasks,
+      events,
+      memories,
+    });
+    const now = Date.now();
+    const cached = contextCacheRef.current;
+    if (!cached || cached.fingerprint !== fingerprint || now - cached.builtAtMs >= CONTEXT_CACHE_TTL_MS) {
+      contextCacheRef.current = {
+        fingerprint,
+        builtAtMs: now,
+        payload: buildPersonalContextSummary({
+          firstName,
+          profile,
+          timezone,
+          tasks,
+          events,
+          memories,
+        }),
+      };
+    }
+  }, [uid, firstName, profile, timezone, tasks, events, memories]);
+
   const activeChat = useMemo(
     () => chats.find((c) => c.id === activeChatId) ?? null,
     [chats, activeChatId]
@@ -276,6 +478,8 @@ export function useSidekick(params: UseSidekickParams) {
     setActiveChatId(null);
     setMessages([]);
     setErrorMessage(null);
+    setCanRetry(false);
+    lastFailedRequestRef.current = null;
     if (initialMode) {
       setMode(initialMode);
     }
@@ -286,6 +490,8 @@ export function useSidekick(params: UseSidekickParams) {
       userStartedNewRef.current = false;
       setActiveChatId(chatId);
       setErrorMessage(null);
+      setCanRetry(false);
+      lastFailedRequestRef.current = null;
       const found = chats.find((c) => c.id === chatId);
       if (found) setMode(found.mode);
     },
@@ -385,9 +591,19 @@ export function useSidekick(params: UseSidekickParams) {
     [uid]
   );
 
+  const toggleVoiceOutput = useCallback(() => {
+    setVoiceNotice(null);
+    setVoiceOutputEnabled((prev) => !prev);
+  }, []);
+
+  const dismissVoiceNotice = useCallback(() => {
+    setVoiceNotice(null);
+  }, []);
+
   const speakText = useCallback(async (text: string) => {
     const clean = text.trim();
     if (!clean) return;
+    setVoiceNotice(null);
     if (activeAudioRef.current) {
       activeAudioRef.current.pause();
       activeAudioRef.current = null;
@@ -404,25 +620,29 @@ export function useSidekick(params: UseSidekickParams) {
         },
         body: JSON.stringify({ text: clean }),
       });
-      if (!res.ok) throw new Error('TTS unavailable');
-      const data = (await res.json()) as { audioBase64?: string; mimeType?: string };
-      if (data.audioBase64) {
-        const audio = new Audio(
-          `data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`
+      const data = (await res.json().catch(() => ({}))) as {
+        audioBase64?: string;
+        mimeType?: string;
+        error?: string;
+        voiceUnavailable?: boolean;
+      };
+      if (!res.ok || !data.audioBase64) {
+        setVoiceOutputEnabled(false);
+        setVoiceNotice(
+          data.error
+            ? sanitizeAiErrorMessage(data.error, VOICE_UNAVAILABLE_MESSAGE)
+            : VOICE_UNAVAILABLE_MESSAGE
         );
-        activeAudioRef.current = audio;
-        await audio.play();
         return;
       }
+      const audio = new Audio(
+        `data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`
+      );
+      activeAudioRef.current = audio;
+      await audio.play();
     } catch {
-      // Fallback to browser Web Speech synthesis if available
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(
-          clean.replace(/```[\s\S]*?```/g, 'code snippet').replace(/[#*_`]/g, ' ')
-        );
-        window.speechSynthesis.speak(utter);
-      }
+      setVoiceOutputEnabled(false);
+      setVoiceNotice(VOICE_UNAVAILABLE_MESSAGE);
     }
   }, []);
 
@@ -434,42 +654,48 @@ export function useSidekick(params: UseSidekickParams) {
     }): Promise<SidekickActionRecord | null> => {
       if (call.name === 'create_tasks') {
         const rawTasks = Array.isArray(call.args.tasks) ? call.args.tasks.slice(0, 10) : [];
-        const createdIds: string[] = [];
         const quadrantsUsed: Quadrant[] = [];
 
-        for (const item of rawTasks) {
-          const t = item as {
-            title?: unknown;
-            quadrant?: unknown;
-            dueDate?: unknown;
-            dueTime?: unknown;
-          };
-          const title = typeof t.title === 'string' ? t.title.trim().slice(0, 200) : '';
-          if (!title) continue;
-          const q: Quadrant =
-            t.quadrant === 'q1' || t.quadrant === 'q2' || t.quadrant === 'q3' || t.quadrant === 'q4'
-              ? t.quadrant
-              : 'q2';
-          const dueAt =
-            typeof t.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.dueDate)
-              ? fromDateTimeInputs(
-                  t.dueDate,
-                  typeof t.dueTime === 'string' ? t.dueTime : ''
-                )
-              : null;
+        const createdResults = await Promise.all(
+          rawTasks.map(async (item) => {
+            const t = item as {
+              title?: unknown;
+              quadrant?: unknown;
+              dueDate?: unknown;
+              dueTime?: unknown;
+            };
+            const title = typeof t.title === 'string' ? t.title.trim().slice(0, 200) : '';
+            if (!title) return null;
+            const q: Quadrant =
+              t.quadrant === 'q1' || t.quadrant === 'q2' || t.quadrant === 'q3' || t.quadrant === 'q4'
+                ? t.quadrant
+                : 'q2';
+            const dueAt =
+              typeof t.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.dueDate)
+                ? fromDateTimeInputs(
+                    t.dueDate,
+                    typeof t.dueTime === 'string' ? t.dueTime : ''
+                  )
+                : null;
 
-          const id = await addTask({
-            title,
-            quadrant: q,
-            font: 'Bricolage Grotesque',
-            color: q === 'q1' ? '#670626' : q === 'q2' ? '#004F49' : '#3F292B',
-            dueAt,
-            futureNote: null,
-            source: 'sidekick',
-          });
-          if (id) {
-            createdIds.push(id);
-            quadrantsUsed.push(q);
+            const id = await addTask({
+              title,
+              quadrant: q,
+              font: 'Bricolage Grotesque',
+              color: q === 'q1' ? '#670626' : q === 'q2' ? '#004F49' : '#3F292B',
+              dueAt,
+              futureNote: null,
+              source: 'sidekick',
+            });
+            return id ? { id, quadrant: q } : null;
+          })
+        );
+
+        const createdIds: string[] = [];
+        for (const res of createdResults) {
+          if (res) {
+            createdIds.push(res.id);
+            quadrantsUsed.push(res.quadrant);
           }
         }
 
@@ -635,6 +861,136 @@ export function useSidekick(params: UseSidekickParams) {
     [addTask, tasks, toggleTask, addEvent, addHabit, launchFocus, profile?.memoryEnabled, addMemory]
   );
 
+  const runChatCompletion = useCallback(
+    async (request: {
+      targetChatId: string;
+      activeMode: SidekickMode;
+      attachment: PendingAttachment | null;
+      historyForApi: Array<{ role: 'user' | 'model'; text: string }>;
+      preFetchedIdToken?: string;
+    }) => {
+      if (!uid) return;
+      const msgPath = `users/${uid}/chats/${request.targetChatId}/messages`;
+
+      const currentUser = auth.currentUser;
+      if (!currentUser) throw new Error('Please sign in first.');
+
+      const [contextSummary, idToken] = await Promise.all([
+        getCachedContextSummary(),
+        request.preFetchedIdToken ? Promise.resolve(request.preFetchedIdToken) : currentUser.getIdToken(),
+      ]);
+
+      const res = await fetch('/api/sidekick/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          messages: request.historyForApi.slice(-10),
+          mode: request.activeMode,
+          attachment: request.attachment
+            ? {
+                name: request.attachment.name,
+                mimeType: request.attachment.mimeType,
+                dataBase64: request.attachment.dataBase64,
+              }
+            : null,
+          contextSummary,
+        }),
+      });
+
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(sanitizeAiErrorMessage(errJson.error));
+      }
+
+      let finalReply = '';
+      let finalSafety = false;
+      const collectedCalls: Array<{
+        id?: string;
+        name: string;
+        args: Record<string, unknown>;
+      }> = [];
+      let streamError: string | null = null;
+
+      await consumeSseResponse(res, {
+        onMeta: (meta) => {
+          if (meta.isSafetyNotice) {
+            finalSafety = true;
+            setStreamingSafety(true);
+          }
+        },
+        onDelta: (delta) => {
+          finalReply += delta;
+          setStreamingText(finalReply);
+        },
+        onToolCalls: (calls) => {
+          collectedCalls.push(...calls);
+        },
+        onDone: (doneMeta) => {
+          if (doneMeta.isSafetyNotice) finalSafety = true;
+        },
+        onError: (msg) => {
+          streamError = msg;
+        },
+      });
+
+      if (streamError && !finalReply) {
+        throw new Error(sanitizeAiErrorMessage(streamError));
+      }
+
+      const assistantContent =
+        finalReply.trim() ||
+        (collectedCalls.length > 0 ? 'on it — saving that to your workspace ✨' : '');
+
+      // Show reply text first, before executing Firestore tool writes or TTS
+      const assistantMsgRef = await addDoc(collection(db, msgPath), {
+        role: 'assistant',
+        content: assistantContent.slice(0, 20000),
+        mode: request.activeMode,
+        attachment: null,
+        actions: [],
+        isSafetyNotice: finalSafety,
+        createdAt: serverTimestamp(),
+      });
+
+      // Clear streaming placeholder right after reply message is posted
+      setSending(false);
+      setStreamingText('');
+      setStreamingSafety(false);
+
+      // Voice only when enabled, and strictly after the reply text is shown
+      if (voiceOutputEnabled && assistantContent) {
+        void speakText(assistantContent);
+      }
+
+      // Execute Firestore writes in parallel after reply is visible, then attach action cards
+      const chatRef = doc(db, `users/${uid}/chats/${request.targetChatId}`);
+      if (collectedCalls.length > 0) {
+        const [actionResults] = await Promise.all([
+          Promise.all(collectedCalls.map((call) => executeToolCall(call))),
+          updateDoc(chatRef, { updatedAt: serverTimestamp() }),
+        ]);
+        const executedActions = actionResults.filter(
+          (a): a is SidekickActionRecord => a !== null
+        );
+        if (executedActions.length > 0) {
+          await updateDoc(assistantMsgRef, { actions: executedActions });
+        }
+      } else {
+        await updateDoc(chatRef, { updatedAt: serverTimestamp() });
+      }
+    },
+    [
+      uid,
+      getCachedContextSummary,
+      executeToolCall,
+      voiceOutputEnabled,
+      speakText,
+    ]
+  );
+
   const sendMessage = useCallback(
     async (payload: {
       text: string;
@@ -647,35 +1003,44 @@ export function useSidekick(params: UseSidekickParams) {
       const attachment = payload.attachment ?? null;
       if (!cleanText && !attachment) return;
 
+      const currentUser = auth.currentUser;
+      if (!currentUser) return;
+
       const activeMode = payload.modeOverride ?? mode;
       if (payload.modeOverride) setMode(payload.modeOverride);
 
       setErrorMessage(null);
+      setCanRetry(false);
+      lastFailedRequestRef.current = null;
       setSending(true);
       setStreamingText('');
       setStreamingSafety(false);
 
-      try {
-        let targetChatId = payload.forceNewChat ? null : activeChatId;
-        if (!targetChatId) {
-          const { title, emoji } = deriveChatTitleAndEmoji(cleanText, activeMode);
-          const chatDoc = await addDoc(collection(db, `users/${uid}/chats`), {
-            title,
-            emoji,
-            mode: activeMode,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          targetChatId = chatDoc.id;
-          userStartedNewRef.current = false;
-          setActiveChatId(targetChatId);
-        } else {
-          await updateDoc(doc(db, `users/${uid}/chats/${targetChatId}`), {
-            mode: activeMode,
-            updatedAt: serverTimestamp(),
-          });
-        }
+      const isNewChat = payload.forceNewChat || !activeChatId;
+      const chatRef = isNewChat
+        ? doc(collection(db, `users/${uid}/chats`))
+        : doc(db, `users/${uid}/chats/${activeChatId}`);
+      const targetChatId = chatRef.id;
 
+      if (isNewChat) {
+        userStartedNewRef.current = false;
+        setActiveChatId(targetChatId);
+      }
+
+      let userMessageSaved = false;
+      const baseMessages = payload.forceNewChat ? [] : messages;
+      const historyForApi = [
+        ...baseMessages.slice(-9).map((m) => ({
+          role: (m.role === 'assistant' ? 'model' : 'user') as 'user' | 'model',
+          text: m.content,
+        })),
+        {
+          role: 'user' as const,
+          text: cleanText,
+        },
+      ].slice(-10);
+
+      try {
         const attachmentMeta: SidekickAttachmentMeta | null = attachment
           ? {
               name: attachment.name,
@@ -684,8 +1049,24 @@ export function useSidekick(params: UseSidekickParams) {
             }
           : null;
 
+        const chatWritePromise = isNewChat
+          ? (() => {
+              const { title, emoji } = deriveChatTitleAndEmoji(cleanText, activeMode);
+              return setDoc(chatRef, {
+                title,
+                emoji,
+                mode: activeMode,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+            })()
+          : updateDoc(chatRef, {
+              mode: activeMode,
+              updatedAt: serverTimestamp(),
+            });
+
         const msgPath = `users/${uid}/chats/${targetChatId}/messages`;
-        await addDoc(collection(db, msgPath), {
+        const userMsgWritePromise = addDoc(collection(db, msgPath), {
           role: 'user',
           content: cleanText,
           mode: activeMode,
@@ -693,152 +1074,88 @@ export function useSidekick(params: UseSidekickParams) {
           actions: [],
           isSafetyNotice: false,
           createdAt: serverTimestamp(),
+        }).then(() => {
+          userMessageSaved = true;
         });
 
-        const baseMessages = payload.forceNewChat ? [] : messages;
-        const historyForApi = [
-          ...baseMessages.map((m) => ({
-            role: m.role === 'assistant' ? 'model' : 'user',
-            text: m.content,
-          })),
-          {
-            role: 'user',
-            text: cleanText,
-          },
-        ];
+        // Overlap token fetch + Firestore chat/user message persistence
+        const [idToken] = await Promise.all([
+          currentUser.getIdToken(),
+          chatWritePromise,
+        ]);
 
-        const contextSummary = buildPersonalContextSummary({
-          firstName,
-          profile,
-          timezone,
-          tasks,
-          events,
-          habits,
-          habitLogs,
-          timetableSlots,
-          memories,
-        });
-
-        const currentUser = auth.currentUser;
-        if (!currentUser) throw new Error('Please sign in first.');
-        const idToken = await currentUser.getIdToken();
-
-        const res = await fetch('/api/sidekick/chat', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({
-            messages: historyForApi,
-            mode: activeMode,
-            attachment: attachment
-              ? {
-                  name: attachment.name,
-                  mimeType: attachment.mimeType,
-                  dataBase64: attachment.dataBase64,
-                }
-              : null,
-            contextSummary,
+        const [, completionResult] = await Promise.allSettled([
+          userMsgWritePromise,
+          runChatCompletion({
+            targetChatId,
+            activeMode,
+            attachment,
+            historyForApi,
+            preFetchedIdToken: idToken,
           }),
-        });
+        ]);
 
-        if (!res.ok) {
-          const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(errJson.error || 'Sidekick request failed.');
-        }
-
-        let finalReply = '';
-        let finalSafety = false;
-        const collectedCalls: Array<{
-          id?: string;
-          name: string;
-          args: Record<string, unknown>;
-        }> = [];
-        let streamError: string | null = null;
-
-        await consumeSseResponse(res, {
-          onMeta: (meta) => {
-            if (meta.isSafetyNotice) {
-              finalSafety = true;
-              setStreamingSafety(true);
-            }
-          },
-          onDelta: (delta) => {
-            finalReply += delta;
-            setStreamingText(finalReply);
-          },
-          onToolCalls: (calls) => {
-            collectedCalls.push(...calls);
-          },
-          onDone: (doneMeta) => {
-            if (doneMeta.isSafetyNotice) finalSafety = true;
-          },
-          onError: (msg) => {
-            streamError = msg;
-          },
-        });
-
-        if (streamError && !finalReply) {
-          throw new Error(streamError);
-        }
-
-        const executedActions: SidekickActionRecord[] = [];
-        for (const call of collectedCalls) {
-          const action = await executeToolCall(call);
-          if (action) executedActions.push(action);
-        }
-
-        const assistantContent =
-          finalReply.trim() ||
-          (executedActions.length > 0 ? 'done! check the action card below ✨' : '');
-
-        await addDoc(collection(db, msgPath), {
-          role: 'assistant',
-          content: assistantContent.slice(0, 20000),
-          mode: activeMode,
-          attachment: null,
-          actions: executedActions,
-          isSafetyNotice: finalSafety,
-          createdAt: serverTimestamp(),
-        });
-
-        await updateDoc(doc(db, `users/${uid}/chats/${targetChatId}`), {
-          updatedAt: serverTimestamp(),
-        });
-
-        if (voiceOutputEnabled && assistantContent) {
-          void speakText(assistantContent);
+        if (completionResult.status === 'rejected') {
+          throw completionResult.reason;
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Something went wrong.';
-        setErrorMessage(msg);
+        lastFailedRequestRef.current = {
+          targetChatId,
+          activeMode,
+          attachment,
+          cleanText,
+          historyForApi,
+          userMessageSaved,
+        };
+        setCanRetry(true);
+        setErrorMessage(sanitizeAiErrorMessage(err));
       } finally {
         setSending(false);
         setStreamingText('');
         setStreamingSafety(false);
       }
     },
-    [
-      uid,
-      sending,
-      mode,
-      activeChatId,
-      messages,
-      firstName,
-      profile,
-      timezone,
-      tasks,
-      events,
-      habits,
-      habitLogs,
-      timetableSlots,
-      memories,
-      executeToolCall,
-      voiceOutputEnabled,
-      speakText,
-    ]
+    [uid, sending, mode, activeChatId, messages, runChatCompletion]
   );
+
+  const retryLastMessage = useCallback(async () => {
+    if (!uid || sending) return;
+    const failed = lastFailedRequestRef.current;
+    if (!failed) return;
+
+    if (!failed.userMessageSaved || !failed.targetChatId || !failed.historyForApi) {
+      await sendMessage({
+        text: failed.cleanText,
+        attachment: failed.attachment,
+        modeOverride: failed.activeMode,
+      });
+      return;
+    }
+
+    setErrorMessage(null);
+    setCanRetry(false);
+    setSending(true);
+    setStreamingText('');
+    setStreamingSafety(false);
+
+    try {
+      await runChatCompletion({
+        targetChatId: failed.targetChatId,
+        activeMode: failed.activeMode,
+        attachment: failed.attachment,
+        historyForApi: failed.historyForApi,
+      });
+      lastFailedRequestRef.current = null;
+    } catch (err) {
+      lastFailedRequestRef.current = failed;
+      setCanRetry(true);
+      setErrorMessage(sanitizeAiErrorMessage(err));
+    } finally {
+      setSending(false);
+      setStreamingText('');
+      setStreamingSafety(false);
+    }
+  }, [uid, sending, runChatCompletion, sendMessage]);
 
   const undoAction = useCallback(
     async (messageId: string, actionId: string) => {
@@ -849,28 +1166,20 @@ export function useSidekick(params: UseSidekickParams) {
       if (!target || target.undone) return;
 
       if (target.type === 'create_tasks') {
-        for (const tid of target.createdIds) {
-          await deleteTask(tid);
-        }
+        await Promise.all(target.createdIds.map((tid) => deleteTask(tid)));
       } else if (target.type === 'complete_task' && target.targetId) {
         const task = tasks.find((t) => t.id === target.targetId);
         if (task && task.completed) {
           await toggleTask(task);
         }
       } else if (target.type === 'add_event') {
-        for (const eid of target.createdIds) {
-          await deleteEvent(eid);
-        }
+        await Promise.all(target.createdIds.map((eid) => deleteEvent(eid)));
       } else if (target.type === 'add_habit') {
-        for (const hid of target.createdIds) {
-          await deleteHabit(hid);
-        }
+        await Promise.all(target.createdIds.map((hid) => deleteHabit(hid)));
       } else if (target.type === 'start_focus') {
         await stopFocus();
       } else if (target.type === 'save_memory') {
-        for (const mid of target.createdIds) {
-          await deleteMemory(mid);
-        }
+        await Promise.all(target.createdIds.map((mid) => deleteMemory(mid)));
       }
 
       const nextActions = msg.actions.map((a) =>
@@ -913,13 +1222,18 @@ export function useSidekick(params: UseSidekickParams) {
     streamingText,
     streamingSafety,
     errorMessage,
+    canRetry,
     voiceOutputEnabled,
     setVoiceOutputEnabled,
+    toggleVoiceOutput,
+    voiceNotice,
+    dismissVoiceNotice,
     startNewChat,
     selectChat,
     changeMode,
     deleteChat,
     sendMessage,
+    retryLastMessage,
     undoAction,
     addMemory,
     updateMemory,
