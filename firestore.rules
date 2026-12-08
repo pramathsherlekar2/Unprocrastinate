@@ -29,7 +29,7 @@ service cloud.firestore {
 
     function isValidUserProfile(data) {
       return data.keys().hasAll(['name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'createdAt'])
-        && data.keys().hasOnly(['name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'createdAt', 'activeTheme', 'activeSticker', 'memoryEnabled'])
+        && data.keys().hasOnly(['name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'createdAt', 'activeTheme', 'activeSticker', 'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals'])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.email is string && data.email.size() <= 254
         && (data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 2048))
@@ -40,7 +40,17 @@ service cloud.firestore {
         && data.createdAt is timestamp
         && (!('activeTheme' in data) || data.activeTheme in ['cream', 'mint', 'lavender', 'peach', 'mindaro'])
         && (!('activeSticker' in data) || (data.activeSticker is string && data.activeSticker.size() >= 1 && data.activeSticker.size() <= 16))
-        && (!('memoryEnabled' in data) || data.memoryEnabled is bool);
+        && (!('memoryEnabled' in data) || data.memoryEnabled is bool)
+        && (!('username' in data) || data.username == null || (data.username is string && data.username.matches('^[a-z0-9_.]{3,24}$')))
+        && isOptionalText(data, 'college', 120)
+        && isOptionalText(data, 'branch', 120)
+        && isOptionalText(data, 'year', 20)
+        && isOptionalText(data, 'bio', 300)
+        && isOptionalText(data, 'goals', 500);
+    }
+
+    function isOptionalText(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
     }
 
     function isValidTask(data) {
@@ -84,8 +94,9 @@ service cloud.firestore {
         && isOwner(uid)
         && isValidUserProfile(incoming())
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'activeTheme', 'activeSticker', 'memoryEnabled']);
-      allow delete: if false;
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'activeTheme', 'activeSticker', 'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals']);
+      // Owner can delete their own profile (used by "delete account")
+      allow delete: if isValidId(uid) && isOwner(uid);
 
       match /tasks/{taskId} {
         allow get: if isValidId(uid) && isValidId(taskId) && isOwner(uid);
@@ -1025,6 +1036,19 @@ service cloud.firestore {
           allow delete: if isValidId(uid) && settingId == 'config' && isOwner(uid);
         }
       }
+    }
+
+    // Unique usernames registry: usernames/{username} -> { uid, createdAt }
+    match /usernames/{username} {
+      allow get: if isSignedIn() && username.matches('^[a-z0-9_.]{3,24}$');
+      allow list: if false;
+      allow create: if isSignedIn()
+        && username.matches('^[a-z0-9_.]{3,24}$')
+        && incoming().keys().hasOnly(['uid', 'createdAt'])
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() && existing().uid == request.auth.uid;
     }
   }
 }
