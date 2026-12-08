@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   deleteUser,
@@ -31,14 +31,13 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { compressImageToDataUrl, saveUserFile } from '../../lib/fileStore';
 import {
   auth,
   db,
   googleProvider,
   handleFirestoreError,
   OperationType,
-  storage,
 } from '../../lib/firebase';
 import { getDeviceTimezone } from '../../lib/date';
 import {
@@ -75,7 +74,8 @@ interface AuthContextValue {
 }
 
 const USERNAME_PATTERN = /^[a-z0-9_.]{3,24}$/;
-const AVATAR_PATH = (uid: string) => `users/${uid}/avatar/avatar.jpg`;
+/** Profile photo lives in users/{uid}/files/avatar (Starter tier projects have no Cloud Storage). */
+const AVATAR_FILE_ID = 'avatar';
 
 /** Every per-user collection we know about, used when deleting an account. */
 const USER_SUBCOLLECTIONS = [
@@ -93,6 +93,7 @@ const USER_SUBCOLLECTIONS = [
   'gmailInbox',
   'memory',
   'dailyPlans',
+  'files',
   'studyLab/main/subjects',
   'studyLab/main/flashcards',
   'studyLab/main/quizzes',
@@ -175,6 +176,7 @@ async function bootstrapUserDoc(firebaseUser: User, explicitName?: string) {
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [customAvatar, setCustomAvatar] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   // In-memory only (never persisted to localStorage/sessionStorage)
   const [calendarAccessToken, setCalendarAccessToken] = useState<string | null>(null);
@@ -233,11 +235,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     );
 
+    const unsubscribeAvatar = onSnapshot(
+      doc(db, 'users', uid, 'files', AVATAR_FILE_ID),
+      (snap) => {
+        const dataUrl = snap.exists() ? snap.data().dataUrl : null;
+        setCustomAvatar(typeof dataUrl === 'string' && dataUrl.startsWith('data:image/') ? dataUrl : null);
+      },
+      (error) => {
+        // Not fatal: fall back to the Google / stored photo URL
+        console.warn('[profile] could not load custom photo:', error);
+        setCustomAvatar(null);
+      }
+    );
+
     return () => {
       cancelled = true;
       unsubscribe();
+      unsubscribeAvatar();
+      setCustomAvatar(null);
     };
   }, [authReady, user]);
+
+  // A custom uploaded photo wins over the Google / auth photo everywhere in the app
+  const effectiveProfile = useMemo<UserProfile | null>(
+    () => (profile ? { ...profile, photoURL: customAvatar ?? profile.photoURL } : null),
+    [profile, customAvatar]
+  );
 
   const signInWithGoogle = async () => {
     const cred = await signInWithPopup(auth, googleProvider);
@@ -489,31 +512,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const uploadAvatar = async (image: Blob) => {
     if (!user) throw new Error('Please sign in again.');
     if (image.size > 5 * 1024 * 1024) throw new Error('Photo must be under 5 MB.');
-    const avatarRef = ref(storage, AVATAR_PATH(user.uid));
-    await uploadBytes(avatarRef, image, {
-      contentType: image.type || 'image/jpeg',
-      cacheControl: 'public, max-age=3600',
-    });
-    const url = await getDownloadURL(avatarRef);
+    // 384px JPEG ≈ 20–60 KB — small enough to keep in Firestore
+    const dataUrl = await compressImageToDataUrl(image, 384);
     try {
-      await updateDoc(doc(db, 'users', user.uid), { photoURL: url });
+      await saveUserFile(user.uid, AVATAR_FILE_ID, dataUrl, 'avatar.jpg');
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
-    }
-    if (auth.currentUser) {
-      await updateProfile(auth.currentUser, { photoURL: url }).catch((err) =>
-        console.warn('Could not update auth photo:', err)
-      );
+      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/files/${AVATAR_FILE_ID}`);
     }
   };
 
   const removeAvatar = async () => {
     if (!user) throw new Error('Please sign in again.');
-    await deleteObject(ref(storage, AVATAR_PATH(user.uid))).catch((err: unknown) => {
-      const code = typeof err === 'object' && err && 'code' in err ? String((err as { code?: string }).code) : '';
-      // Nothing uploaded yet (e.g. a Google photo) is fine
-      if (code !== 'storage/object-not-found') throw err;
-    });
+    try {
+      await deleteDoc(doc(db, 'users', user.uid, 'files', AVATAR_FILE_ID));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}/files/${AVATAR_FILE_ID}`);
+    }
     try {
       await updateDoc(doc(db, 'users', user.uid), { photoURL: null });
     } catch (error) {
@@ -582,7 +596,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await deleteDoc(doc(db, `users/${uid}/${single}`)).catch(() => undefined);
     }
 
-    await deleteObject(ref(storage, AVATAR_PATH(uid))).catch(() => undefined);
     if (profile?.username) {
       await deleteDoc(doc(db, 'usernames', profile.username)).catch(() => undefined);
     }
@@ -600,7 +613,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <AuthContext.Provider
       value={{
         user,
-        profile,
+        profile: effectiveProfile,
         authReady,
         firstName,
         signInWithGoogle,

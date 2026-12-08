@@ -12,8 +12,8 @@ import {
   Timestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { db, handleFirestoreError, OperationType, storage } from '../../lib/firebase';
+import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { FILE_REF_PREFIX, prepareFileForStore, saveUserFile } from '../../lib/fileStore';
 import { useAuth } from '../auth/AuthContext';
 import type {
   CalendarEvent,
@@ -199,13 +199,11 @@ export function useEvents() {
       let certificateName = event.certificateName;
 
       if (certificateFile) {
-        const safeName = certificateFile.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120);
-        const storageRef = ref(
-          storage,
-          `users/${uid}/certificates/${event.id}/${Date.now()}_${safeName}`
-        );
-        await uploadBytes(storageRef, certificateFile);
-        certificateUrl = await getDownloadURL(storageRef);
+        // Starter tier projects have no Cloud Storage: keep a compressed copy in Firestore
+        const dataUrl = await prepareFileForStore(certificateFile);
+        const fileId = `cert_${event.id}`.slice(0, 120);
+        await saveUserFile(uid, fileId, dataUrl, certificateFile.name);
+        certificateUrl = `${FILE_REF_PREFIX}${fileId}`;
         certificateName = certificateFile.name.slice(0, 200);
       }
 

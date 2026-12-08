@@ -27,6 +27,7 @@ import { ExamPlannerView } from '../examPlanner/ExamPlannerView';
 import { TimetableView } from '../timetable/TimetableView';
 import type { TimetableSlotInput } from '../timetable/useTimetable';
 import { EventModal, type EventPrefill } from './EventModal';
+import { CertificateLink } from './CertificateLink';
 import { EventOutcomeModal } from './EventOutcomeModal';
 import {
   buildMonthGrid,
@@ -354,16 +355,11 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
               </span>
             </p>
             {ev.certificateUrl && (
-              <a
-                href={ev.certificateUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+              <CertificateLink
+                url={ev.certificateUrl}
+                name={ev.certificateName || 'view certificate'}
                 className="font-mono-label text-[0.8125rem] font-medium underline text-[#004F49] inline-flex items-center gap-1"
-              >
-                <Emoji name="paperclip" size={14} />
-                <span>{ev.certificateName || 'view certificate'}</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+              />
             )}
           </div>
         )}

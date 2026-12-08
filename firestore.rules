@@ -299,13 +299,34 @@ service cloud.firestore {
           && (data.notes == null || (data.notes is string && data.notes.size() <= 1000))
           && data.outcome in ['none', 'attended', 'won', 'certificate']
           && (data.outcomeNotes == null || (data.outcomeNotes is string && data.outcomeNotes.size() <= 500))
-          && (data.certificateUrl == null || (data.certificateUrl is string && data.certificateUrl.size() <= 2048 && data.certificateUrl.matches('^https://.*')))
+          && (data.certificateUrl == null || (data.certificateUrl is string && data.certificateUrl.size() <= 2048 && (data.certificateUrl.matches('^https://.*') || data.certificateUrl.matches('^file:[A-Za-z0-9_-]{1,64}$'))))
           && (data.certificateName == null || (data.certificateName is string && data.certificateName.size() <= 200))
           && data.source in ['manual', 'poster_scan', 'google_calendar', 'gmail']
           && (!('externalId' in data) || data.externalId == null || (data.externalId is string && data.externalId.size() <= 256))
           && (data.googleEventId == null || (data.googleEventId is string && data.googleEventId.size() <= 256))
           && data.createdAt is timestamp
           && data.updatedAt is timestamp;
+      }
+
+      // Small files kept in Firestore (Starter tier projects have no Cloud Storage):
+      // profile photo (id "avatar") and event certificates. Max ~950 KB per file.
+      match /files/{fileId} {
+        allow get, list: if isValidId(uid) && isOwner(uid);
+        allow create, update: if isValidId(uid)
+          && isValidId(fileId)
+          && isOwner(uid)
+          && incoming().keys().hasOnly(['dataUrl', 'name', 'contentType', 'size', 'createdAt'])
+          && incoming().dataUrl is string
+          && incoming().dataUrl.size() <= 950000
+          && incoming().dataUrl.split(',')[0] in [
+            'data:image/jpeg;base64', 'data:image/png;base64',
+            'data:image/webp;base64', 'data:application/pdf;base64'
+          ]
+          && incoming().name is string && incoming().name.size() <= 200
+          && incoming().contentType in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+          && incoming().size is int && incoming().size <= 950000
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(uid) && isValidId(fileId) && isOwner(uid);
       }
 
       match /events/{eventId} {

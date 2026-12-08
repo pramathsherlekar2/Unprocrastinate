@@ -20,9 +20,12 @@ Deploy `firestore.rules` (Console → Firestore → Rules, paste and publish).
 This version adds the profile fields (username, college, branch, year, bio, goals),
 the `usernames` registry for unique usernames, and lets a user delete their own profile.
 
-## 4. Storage rules (profile photos, certificates)
-Console → Build → Storage → Rules: paste `storage.rules` and publish.
-Without this, "add photo" fails with a permission error.
+## 4. Files (profile photos, certificates)
+AI Studio "Starter tier" projects don't include Cloud Storage, so the app keeps
+profile photos and event certificates in Firestore (`users/{uid}/files`),
+compressed to fit. Limits: photos are shrunk automatically; PDFs must be under
+about 650 KB. Nothing to set up beyond the Firestore rules in step 3.
+(`storage.rules` is only needed if you upgrade the project and move files to Storage.)
 
 ## 5. AI models
 All Gemini model names are in `geminiConfig.ts`. If a model is busy or retired,
