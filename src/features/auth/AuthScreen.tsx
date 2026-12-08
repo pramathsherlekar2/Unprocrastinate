@@ -13,6 +13,8 @@ import { useAuth } from './AuthContext';
 
 type AuthMode = 'signin' | 'signup' | 'reset';
 
+const ADULT_CONFIRM_KEY = 'unp_adult_confirmed';
+
 interface AuthMessage {
   text: string;
   emoji: EmojiName;
@@ -598,6 +600,13 @@ export const AuthScreen: React.FC = () => {
   const [birthMonth, setBirthMonth] = useState('');
   const [birthYear, setBirthYear] = useState('');
   const [ageTermsConfirmed, setAgeTermsConfirmed] = useState(false);
+  const [adultConfirmed, setAdultConfirmed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(ADULT_CONFIRM_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [under18Blocked, setUnder18Blocked] = useState(false);
   // Hidden bot-trap honeypot field (never filled by human users)
   const [honeypot, setHoneypot] = useState('');
@@ -633,10 +642,23 @@ export const AuthScreen: React.FC = () => {
     dismissUnder18Notice();
   };
 
+  const rememberAdult = (on: boolean) => {
+    setAdultConfirmed(on);
+    try {
+      window.localStorage.setItem(ADULT_CONFIRM_KEY, on ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  };
+
   const handleGoogle = async () => {
     setErrorMsg(null);
     setInfoMsg(null);
     dismissUnder18Notice();
+    if (!adultConfirmed) {
+      setErrorMsg({ text: 'tick “I am 18 or older” first — Unprocrastinate is for students 18+.', emoji: 'shield' });
+      return;
+    }
     setLoading(true);
     try {
       await signInWithGoogle();
@@ -738,6 +760,11 @@ export const AuthScreen: React.FC = () => {
         setErrorMsg({ text: 'enter your password', emoji: 'key' });
         return;
       }
+    }
+
+    if (mode === 'signin' && !adultConfirmed) {
+      setErrorMsg({ text: 'tick “I am 18 or older” first — Unprocrastinate is for students 18+.', emoji: 'shield' });
+      return;
     }
 
     setLoading(true);
@@ -861,6 +888,29 @@ export const AuthScreen: React.FC = () => {
 
       {mode !== 'reset' && (
         <>
+          <label
+            htmlFor={`adult-confirm-${compact ? 'm' : 'd'}`}
+            className={`mb-3 flex items-start gap-2.5 p-3 rounded-[14px] border-2 border-[#3F292B] cursor-pointer ${
+              adultConfirmed ? 'bg-[#CAD183]/50' : 'bg-[#FEFFAF]'
+            }`}
+          >
+            <input
+              id={`adult-confirm-${compact ? 'm' : 'd'}`}
+              type="checkbox"
+              checked={adultConfirmed}
+              onChange={(e) => {
+                rememberAdult(e.target.checked);
+                if (errorMsg?.emoji === 'shield') setErrorMsg(null);
+              }}
+              className="mt-0.5 w-5 h-5 accent-[#670626] shrink-0 cursor-pointer"
+            />
+            <span className="text-[0.875rem] font-bold text-[#3F292B] leading-snug">
+              I am 18 or older
+              <span className="block text-[0.75rem] font-medium text-[#3F292B]/70">
+                Unprocrastinate is for students aged 18+. new accounts also confirm with birth month &amp; year.
+              </span>
+            </span>
+          </label>
           <button
             type="button"
             disabled={loading}
