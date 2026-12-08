@@ -143,7 +143,7 @@ export function useSocialSupport(supportSocialEnabled: boolean) {
     async (manualEnabled: boolean) => {
       if (!uid || !canAccess) {
         notifyBlocked(isEmailVerified, profile?.ageBand);
-        returnNone;
+        return;
       }
       const path = `users/${uid}/wellbeing/socialConfig`;
       try {
@@ -162,7 +162,7 @@ export function useSocialSupport(supportSocialEnabled: boolean) {
     async (text: string, status: SocialStepRecord['status'] = 'active') => {
       if (!uid || !canAccess) {
         notifyBlocked(isEmailVerified, profile?.ageBand);
-        returnNone;
+        return;
       }
       const clean = text.trim().slice(0, 180);
       if (!clean) return;
@@ -217,10 +217,7 @@ export function useSocialSupport(supportSocialEnabled: boolean) {
 
   // Clean up a session left behind by a closed tab on this device.
   useEffect(() => {
-    if (!uid || !canAccess) {
-      notifyBlocked(isEmailVerified, profile?.ageBand);
-      returnNone;
-    }
+    if (!uid || !canAccess) return;
     let stale: QuietRoomId | null = null;
     try {
       const raw = window.localStorage.getItem(SESSION_KEY);
@@ -250,7 +247,7 @@ export function useSocialSupport(supportSocialEnabled: boolean) {
     async (roomId: QuietRoomId) => {
       if (!uid || !canAccess) {
         notifyBlocked(isEmailVerified, profile?.ageBand);
-        returnNone;
+        return;
       }
       const preset = QUIET_ROOM_PRESETS.find((p) => p.id === roomId);
       if (!preset) return;

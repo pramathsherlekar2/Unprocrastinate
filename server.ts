@@ -725,9 +725,10 @@ function handleGeminiRouteError(
 }
 
 function readGoogleApiKey(): string {
-  const apiKey = process.env.GOOGLE_API_KEY?.trim();
+  const apiKey =
+    process.env.GOOGLE_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || apiKey === 'MY_GOOGLE_API_KEY') {
-    throw new AiKeyConfigError('GOOGLE_API_KEY is not configured on the server.');
+    throw new AiKeyConfigError('GOOGLE_API_KEY or GEMINI_API_KEY is not configured on the server.');
   }
   return apiKey;
 }
@@ -1343,13 +1344,14 @@ function injectRouteMetaIntoHtml(html: string, rawPath: string): { html: string;
 }
 
 async function startServer() {
-  const gKey = process.env.GOOGLE_API_KEY?.trim();
+  const gKey =
+    process.env.GOOGLE_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim();
   const wSecret = process.env.WORKSPACE_TOKEN_SECRET?.trim();
   if (!gKey || gKey === 'MY_GOOGLE_API_KEY') {
     logSecurityEvent({
       event: 'MISSING_GOOGLE_API_KEY',
       level: 'warn',
-      detail: 'GOOGLE_API_KEY is not configured; AI routes will return an offline configuration message.',
+      detail: 'GOOGLE_API_KEY / GEMINI_API_KEY is not configured; AI routes will return an offline configuration message.',
     });
   }
   if (!wSecret || wSecret.length < 16) {

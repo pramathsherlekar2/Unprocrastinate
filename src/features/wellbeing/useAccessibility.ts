@@ -116,7 +116,7 @@ export function useAccessibility(
         );
       }
     },
-    [user, settings]
+    [user, settings, canAccess, isEmailVerified, profile?.ageBand]
   );
 
   return {

@@ -159,7 +159,7 @@ export function useWellbeing() {
         handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/wellbeing/profile`);
       }
     },
-    [user]
+    [user, canAccess, isEmailVerified, profile?.ageBand]
   );
 
   const toggleSupportKey = useCallback(

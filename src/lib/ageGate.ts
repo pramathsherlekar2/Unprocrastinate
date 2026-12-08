@@ -98,3 +98,24 @@ export function clearPendingSignupMeta(): void {
     // ignore
   }
 }
+
+export type UserDocGateState = 'needs_age_gate' | 'adult_verified' | 'blocked_under_18';
+
+export function classifyUserAgeGate(
+  data: Record<string, unknown> | null | undefined
+): UserDocGateState {
+  if (!data) return 'needs_age_gate';
+  const rawAgeBand = data.ageBand;
+  const legacyConsent = data.consentStatus;
+  if (
+    rawAgeBand === '13-17' ||
+    legacyConsent === 'pending' ||
+    legacyConsent === 'withdrawn'
+  ) {
+    return 'blocked_under_18';
+  }
+  if (rawAgeBand === '18+') {
+    return 'adult_verified';
+  }
+  return 'needs_age_gate';
+}

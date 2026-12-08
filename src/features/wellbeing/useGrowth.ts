@@ -234,7 +234,7 @@ export function useResultsDays(events: CalendarEvent[]) {
     ) => {
       if (!uid || !canAccess) {
         notifyBlocked(isEmailVerified, profile?.ageBand);
-        returnNone;
+        return;
       }
       const existing = records.find((r) => r.id === event.id);
       const clip = (v: string | null | undefined, n: number) => (v && v.trim() ? v.trim().slice(0, n) : null);

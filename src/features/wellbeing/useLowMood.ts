@@ -156,7 +156,7 @@ export function useLowMood(supportLowMoodEnabled: boolean) {
     async (patch: Partial<Omit<LowMoodConfig, 'updatedAt'>>) => {
       if (!uid || !canAccess) {
         notifyBlocked(isEmailVerified, profile?.ageBand);
-        returnNone;
+        return;
       }
       const next = { ...config, ...patch };
       try {
@@ -181,7 +181,7 @@ export function useLowMood(supportLowMoodEnabled: boolean) {
     async (mood: MoodValue, note: string, tags: MoodTag[]) => {
       if (!uid || !canAccess) {
         notifyBlocked(isEmailVerified, profile?.ageBand);
-        returnNone;
+        return;
       }
       const key = todayKey();
       const existing = checkIns.find((c) => c.dateKey === key);

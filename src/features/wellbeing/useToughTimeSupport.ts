@@ -146,7 +146,7 @@ export function useToughTimeSupport(supportToughTimeEnabled: boolean) {
     async (patch: Partial<Omit<ToughTimeSupportConfig, 'updatedAt'>>) => {
       if (!uid || !canAccess) {
         notifyBlocked(isEmailVerified, profile?.ageBand);
-        returnNone;
+        return;
       }
       const next = { ...config, ...patch };
       const path = `users/${uid}/wellbeing/toughTimeConfig`;

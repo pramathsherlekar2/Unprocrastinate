@@ -228,7 +228,7 @@ export function useSleepSupport(
         handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/wellbeing/sleepSettings`);
       }
     },
-    [user, settings]
+    [user, settings, canAccess, isEmailVerified, profile?.ageBand]
   );
 
   const logSleepCheckIn = useCallback(

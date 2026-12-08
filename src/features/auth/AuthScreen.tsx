@@ -97,7 +97,10 @@ function mapAuthError(err: unknown): AuthMessage {
     case 'auth/invalid-email':
       return { text: 'that email does not look valid.', emoji: 'email' };
     case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
       return { text: 'google sign-in popup was closed before finishing.', emoji: 'sweat-smile' };
+    case 'auth/popup-blocked':
+      return { text: 'popup was blocked — redirecting to Google sign-in...', emoji: 'sparkles' };
     case 'auth/operation-not-allowed':
       return {
         text: 'email/password sign-in needs to be enabled in your Firebase Console (Authentication → Sign-in method). Google sign-in is ready!',

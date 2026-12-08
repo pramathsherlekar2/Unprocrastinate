@@ -196,7 +196,7 @@ export function useFocusSupport(params: {
         handleFirestoreError(err, OperationType.WRITE, path);
       }
     },
-    [uid, config]
+    [uid, config, canAccess, isEmailVerified, profile?.ageBand]
   );
 
   // Hyperfocus 90-minute gentle nudge
@@ -257,7 +257,8 @@ export function useFocusSupport(params: {
             kind: 'class',
             title: slot.room ? `${slot.subject} (${slot.room})` : slot.subject,
             startsAtLabel: slot.startTime,
-            minutesAway: diffMins,
+            minutesUntil: diffMins,
+            venueOrLink: slot.room ?? null,
           });
         }
       }
@@ -279,13 +280,14 @@ export function useFocusSupport(params: {
             kind: 'event',
             title: ev.title,
             startsAtLabel: timeStr,
-            minutesAway: diffMins,
+            minutesUntil: diffMins,
+            venueOrLink: ev.venueOrLink ?? null,
           });
         }
       }
     }
 
-    return list.sort((a, b) => a.minutesAway - b.minutesAway).slice(0, 3);
+    return list.sort((a, b) => a.minutesUntil - b.minutesUntil).slice(0, 3);
   }, [focusEnabled, config.transitionWarningEnabled, nowTick, timetableSlots, events, dismissedWarningIds]);
 
   // Optional browser Notification for transition warnings
@@ -298,7 +300,7 @@ export function useFocusSupport(params: {
       if (notifiedTransitionsRef.current.has(warn.id)) continue;
       notifiedTransitionsRef.current.add(warn.id);
       try {
-        new Notification(`Start wrapping up · ${warn.minutesAway}m left`, {
+        new Notification(`Start wrapping up · ${warn.minutesUntil}m left`, {
           body: `${warn.title} starts at ${warn.startsAtLabel}.`,
           tag: `unp-transition-${warn.id}`,
         });

@@ -42,8 +42,15 @@ function FullscreenLoader({ label = 'loading your workspace...' }: { label?: str
 }
 
 function RootRouter() {
-  const { user, profileLoaded, authReady, isEmailVerified, needsAgeGate, isBlockedUnder18Account } =
-    useAuth();
+  const {
+    user,
+    profile,
+    profileLoaded,
+    authReady,
+    isEmailVerified,
+    needsAgeGate,
+    isBlockedUnder18Account,
+  } = useAuth();
   const pathname = usePathname();
   const meta = applyRouteMeta(pathname);
 
@@ -89,7 +96,7 @@ function RootRouter() {
         <FullscreenLoader />
       ) : isBlockedUnder18Account ? (
         <Under18BlockedScreen />
-      ) : needsAgeGate ? (
+      ) : needsAgeGate || profile?.ageBand !== '18+' ? (
         <GoogleAgeGateScreen />
       ) : (
         <AppShell />

@@ -23,7 +23,9 @@ service cloud.firestore {
 
     function isAdultProfile(uid) {
       let profilePath = /databases/$(database)/documents/users/$(uid);
-      return exists(profilePath) && get(profilePath).data.ageBand == '18+';
+      return exists(profilePath)
+        && 'ageBand' in get(profilePath).data
+        && get(profilePath).data.ageBand == '18+';
     }
 
     function isOwner(uid) {
@@ -86,6 +88,10 @@ service cloud.firestore {
       return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
     }
 
+    function isNonEmptyText(data, field, maxLen) {
+      return (field in data) && data[field] is string && data[field].size() >= 1 && data[field].size() <= maxLen;
+    }
+
     function isValidTask(data) {
       return data.keys().hasAll([
           'title', 'quadrant', 'font', 'color', 'dueAt',
@@ -136,10 +142,13 @@ service cloud.firestore {
         && isValidUserProfileFields(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().ageBand == '18+'
+        && !('ageBand' in existing() && existing().ageBand == '13-17')
+        && !('consentStatus' in existing() && existing().consentStatus in ['pending', 'withdrawn'])
         && (
-          (existing().ageBand == '18+'
+          ('ageBand' in existing()
+            && existing().ageBand == '18+'
             && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'activeTheme', 'activeSticker', 'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals']))
-          || (!('ageBand' in existing())
+          || ((!('ageBand' in existing()) || existing().ageBand != '18+')
             && incoming().diff(existing()).affectedKeys().hasOnly(['ageBand', 'ageConfirmedAt'])
             && incoming().ageConfirmedAt == request.time)
         );
