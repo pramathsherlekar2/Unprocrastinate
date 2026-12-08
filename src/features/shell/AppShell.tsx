@@ -1188,6 +1188,11 @@ export const AppShell: React.FC = () => {
         userName={profile?.name || user?.displayName || firstName}
         userEmail={profile?.email || user?.email || ''}
         timezone={userTimezone}
+        usesPasswordOnly={Boolean(
+          user &&
+            user.providerData.some((p) => p.providerId === 'password') &&
+            !user.providerData.some((p) => p.providerId === 'google.com')
+        )}
         integration={workspaceSync.integration}
         needsReconnect={workspaceSync.needsReconnect}
         connecting={workspaceSync.connecting}

@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { FileUp, Loader2, Upload, X } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import type { CalendarEvent } from '../../types';
-import { readFileAsBase64 } from '../sidekick/sidekickUtils';
+import { validateAndPrepareStudyFile } from '../../lib/fileSecurity';
 import type { StudyFilePayload } from './useStudyLab';
 
 interface StudyUploadModalProps {
@@ -45,19 +45,13 @@ export const StudyUploadModal: React.FC<StudyUploadModalProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 9 * 1024 * 1024) {
-      setLocalError('file exceeds 9 MB limit — please choose a smaller file.');
-      return;
-    }
     try {
-      const base64 = await readFileAsBase64(file);
-      setFilePayload({
-        name: file.name,
-        mimeType: file.type || 'application/octet-stream',
-        dataBase64: base64,
-      });
-    } catch {
-      setLocalError('could not read the selected file.');
+      const prepared = await validateAndPrepareStudyFile(file);
+      setFilePayload(prepared);
+    } catch (err) {
+      setLocalError(
+        err instanceof Error ? err.message : 'could not read the selected file.'
+      );
     }
   };
 
@@ -160,7 +154,7 @@ export const StudyUploadModal: React.FC<StudyUploadModalProps> = ({
             <input
               ref={fileRef}
               type="file"
-              accept=".pdf,.docx,.pptx,.txt,.md,image/jpeg,image/png,image/webp,image/gif,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+              accept=".pdf,.docx,.pptx,.txt,.md,image/jpeg,image/png,image/webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation"
               onChange={(e) => void handleFilePick(e)}
               className="hidden"
             />
@@ -181,7 +175,7 @@ export const StudyUploadModal: React.FC<StudyUploadModalProps> = ({
                 )}
               </span>
               <span className="font-mono-label text-[0.8125rem] text-[#3F292B]/80">
-                max 9 MB · parsed directly by server-side Gemini
+                PDFs max 650 KB · parsed directly by server-side Gemini
               </span>
             </button>
           </div>

@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Emoji, type EmojiName } from '../../components/Emoji';
 import { Logo } from '../../components/Logo';
+import { validatePasswordPolicy } from '../../lib/passwordPolicy';
 import { navigate } from '../../lib/router';
 import { useAuth } from './AuthContext';
 
@@ -9,6 +10,64 @@ type AuthMode = 'signin' | 'signup' | 'reset';
 interface AuthMessage {
   text: string;
   emoji: EmojiName;
+}
+
+const LOGIN_GUARD_STORAGE_KEY = 'unprocrastinate_login_guard_v1';
+const VERIFY_RESEND_COOLDOWN_SEC = 60;
+
+interface LoginGuardState {
+  failures: number;
+  lockedUntilMs: number;
+}
+
+function readLoginGuard(): LoginGuardState {
+  try {
+    const raw = window.localStorage.getItem(LOGIN_GUARD_STORAGE_KEY);
+    if (!raw) return { failures: 0, lockedUntilMs: 0 };
+    const parsed = JSON.parse(raw) as Partial<LoginGuardState>;
+    return {
+      failures: typeof parsed.failures === 'number' ? parsed.failures : 0,
+      lockedUntilMs: typeof parsed.lockedUntilMs === 'number' ? parsed.lockedUntilMs : 0,
+    };
+  } catch {
+    return { failures: 0, lockedUntilMs: 0 };
+  }
+}
+
+function writeLoginGuard(state: LoginGuardState): void {
+  try {
+    window.localStorage.setItem(LOGIN_GUARD_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function clearLoginGuard(): void {
+  try {
+    window.localStorage.removeItem(LOGIN_GUARD_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+async function reportAuthAttempt(
+  event: 'signin_failed' | 'signup_attempt',
+  honeypot = ''
+): Promise<{ rateLimited: boolean; message?: string }> {
+  try {
+    const res = await fetch('/api/auth/attempt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event, honeypot }),
+    });
+    if (res.status === 429) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      return { rateLimited: true, message: data.error };
+    }
+    return { rateLimited: false };
+  } catch {
+    return { rateLimited: false };
+  }
 }
 
 function mapAuthError(err: unknown): AuthMessage {
@@ -25,7 +84,10 @@ function mapAuthError(err: unknown): AuthMessage {
     case 'auth/email-already-in-use':
       return { text: 'that email already has an account. try signing in instead!', emoji: 'sparkles' };
     case 'auth/weak-password':
-      return { text: 'password needs at least 6 characters.', emoji: 'key' };
+      return {
+        text: 'password needs 8+ characters with at least one letter and one number.',
+        emoji: 'key',
+      };
     case 'auth/invalid-email':
       return { text: 'that email does not look valid.', emoji: 'email' };
     case 'auth/popup-closed-by-user':
@@ -45,15 +107,161 @@ function mapAuthError(err: unknown): AuthMessage {
   }
 }
 
+export const VerifyEmailScreen: React.FC = () => {
+  const { user, sendVerificationEmail, reloadVerificationStatus, signOutUser } = useAuth();
+  const [checking, setChecking] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [cooldownSec, setCooldownSec] = useState(0);
+  const [statusMsg, setStatusMsg] = useState<AuthMessage | null>(null);
+
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const t = window.setInterval(() => {
+      setCooldownSec((s) => (s > 1 ? s - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [cooldownSec]);
+
+  const handleContinue = async () => {
+    setChecking(true);
+    setStatusMsg(null);
+    try {
+      const ok = await reloadVerificationStatus();
+      if (!ok) {
+        setStatusMsg({
+          text: 'not verified yet — open the verification link in your inbox (or spam folder), then tap continue.',
+          emoji: 'envelope',
+        });
+      }
+    } catch {
+      setStatusMsg({
+        text: 'could not check verification status right now. try again in a second.',
+        emoji: 'warning',
+      });
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (cooldownSec > 0 || resending) return;
+    setResending(true);
+    setStatusMsg(null);
+    try {
+      await sendVerificationEmail();
+      setCooldownSec(VERIFY_RESEND_COOLDOWN_SEC);
+      setStatusMsg({
+        text: `verification link sent to ${user?.email || 'your email'} — check inbox & spam.`,
+        emoji: 'envelope',
+      });
+    } catch (err) {
+      const mapped = mapAuthError(err);
+      setCooldownSec(VERIFY_RESEND_COOLDOWN_SEC);
+      setStatusMsg(mapped);
+    } finally {
+      setResending(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#FFFDD0] bg-cream-dots text-[#3F292B] flex flex-col items-center justify-center p-4 sm:p-6">
+      <div className="mb-6">
+        <Logo size="md" />
+      </div>
+
+      <div className="neo-card w-full max-w-[480px] p-6 sm:p-8 bg-white space-y-5">
+        <div className="space-y-2">
+          <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 inline-flex items-center gap-1.5">
+            <Emoji name="envelope" size={16} />
+            <span>verify your email</span>
+          </span>
+          <h1 className="font-display text-[1.5rem] sm:text-[1.75rem] font-extrabold text-[#3F292B] leading-tight">
+            check your inbox to unlock Unprocrastinate
+          </h1>
+          <p className="text-[0.9375rem] text-[#3F292B]/80 font-medium leading-relaxed">
+            we sent a verification link to{' '}
+            <strong className="font-extrabold text-[#670626] break-all">
+              {user?.email || 'your email'}
+            </strong>
+            . click the link inside to confirm your account before accessing your workspace.
+          </p>
+        </div>
+
+        {statusMsg && (
+          <div
+            role="status"
+            className="p-3.5 rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF] text-[#3F292B] text-[0.875rem] font-bold flex items-center gap-2"
+          >
+            <Emoji name={statusMsg.emoji} size={20} />
+            <span>{statusMsg.text}</span>
+          </div>
+        )}
+
+        <div className="space-y-3">
+          <button
+            type="button"
+            disabled={checking}
+            onClick={() => void handleContinue()}
+            className="neo-btn w-full bg-[#670626] text-[#FFFDD0] font-extrabold text-[1rem] py-3 px-5 cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2"
+          >
+            <span>{checking ? 'checking...' : "i've verified — continue"}</span>
+            {!checking && <Emoji name="check" size={18} />}
+          </button>
+
+          <button
+            type="button"
+            disabled={resending || cooldownSec > 0}
+            onClick={() => void handleResend()}
+            className="neo-btn w-full bg-[#CDBDFF] text-[#3F292B] font-bold text-[0.9375rem] py-2.5 px-5 cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2"
+          >
+            <Emoji name="envelope" size={18} />
+            <span>
+              {resending
+                ? 'sending...'
+                : cooldownSec > 0
+                ? `resend available in ${cooldownSec}s`
+                : 'resend verification email'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void signOutUser()}
+            className="w-full min-h-[44px] rounded-[14px] border-2 border-[#3F292B] bg-white hover:bg-[#FFBDC5] text-[#3F292B] font-bold text-[0.875rem] py-2 px-4 cursor-pointer transition-colors"
+          >
+            use a different account / sign out
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const AuthScreen: React.FC = () => {
   const { signInWithGoogle, signInWithEmail, signUpWithEmail, sendResetEmail } = useAuth();
   const [mode, setMode] = useState<AuthMode>('signin');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  // Hidden bot-trap honeypot field (never filled by human users)
+  const [honeypot, setHoneypot] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<AuthMessage | null>(null);
   const [infoMsg, setInfoMsg] = useState<AuthMessage | null>(null);
+  const [lockSeconds, setLockSeconds] = useState(() => {
+    const g = readLoginGuard();
+    return Math.max(0, Math.ceil((g.lockedUntilMs - Date.now()) / 1000));
+  });
+
+  useEffect(() => {
+    if (lockSeconds <= 0) return;
+    const t = window.setInterval(() => {
+      const g = readLoginGuard();
+      const rem = Math.max(0, Math.ceil((g.lockedUntilMs - Date.now()) / 1000));
+      setLockSeconds(rem);
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [lockSeconds]);
 
   const switchMode = (next: AuthMode) => {
     setMode(next);
@@ -67,6 +275,7 @@ export const AuthScreen: React.FC = () => {
     setLoading(true);
     try {
       await signInWithGoogle();
+      clearLoginGuard();
     } catch (err) {
       setErrorMsg(mapAuthError(err));
     } finally {
@@ -78,6 +287,12 @@ export const AuthScreen: React.FC = () => {
     e.preventDefault();
     setErrorMsg(null);
     setInfoMsg(null);
+
+    if (honeypot.trim()) {
+      void reportAuthAttempt('signup_attempt', honeypot);
+      setErrorMsg({ text: 'could not complete request.', emoji: 'warning' });
+      return;
+    }
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
@@ -93,26 +308,51 @@ export const AuthScreen: React.FC = () => {
       setLoading(true);
       try {
         await sendResetEmail(email);
-        setInfoMsg({
-          text: 'password reset email sent! check your inbox (and spam)',
-          emoji: 'envelope',
-        });
-      } catch (err) {
-        setErrorMsg(mapAuthError(err));
+      } catch {
+        // Intentionally swallow user-lookup errors so attackers cannot enumerate accounts
       } finally {
         setLoading(false);
+        setInfoMsg({
+          text: 'if an account exists, we sent a link',
+          emoji: 'envelope',
+        });
       }
       return;
     }
 
-    if (mode === 'signup' && !name.trim()) {
-      setErrorMsg({ text: 'tell us your name so we can hype you up properly', emoji: 'wave' });
-      return;
-    }
-
-    if (password.length < 6) {
-      setErrorMsg({ text: 'password needs at least 6 characters', emoji: 'key' });
-      return;
+    if (mode === 'signup') {
+      if (!name.trim()) {
+        setErrorMsg({ text: 'tell us your name so we can hype you up properly', emoji: 'wave' });
+        return;
+      }
+      const pwError = validatePasswordPolicy(password);
+      if (pwError) {
+        setErrorMsg({ text: pwError, emoji: 'key' });
+        return;
+      }
+      const attemptRes = await reportAuthAttempt('signup_attempt', honeypot);
+      if (attemptRes.rateLimited) {
+        setErrorMsg({
+          text: attemptRes.message || 'too many sign-up attempts. wait a bit before trying again.',
+          emoji: 'warning',
+        });
+        return;
+      }
+    } else {
+      const guard = readLoginGuard();
+      const remaining = Math.ceil((guard.lockedUntilMs - Date.now()) / 1000);
+      if (remaining > 0) {
+        setLockSeconds(remaining);
+        setErrorMsg({
+          text: `too many failed sign-in attempts — wait ${remaining}s and try again.`,
+          emoji: 'warning',
+        });
+        return;
+      }
+      if (!password) {
+        setErrorMsg({ text: 'enter your password', emoji: 'key' });
+        return;
+      }
     }
 
     setLoading(true);
@@ -121,9 +361,39 @@ export const AuthScreen: React.FC = () => {
         await signUpWithEmail(name, email, password);
       } else {
         await signInWithEmail(email, password);
+        clearLoginGuard();
+        setLockSeconds(0);
       }
     } catch (err) {
-      setErrorMsg(mapAuthError(err));
+      if (mode === 'signin') {
+        const prev = readLoginGuard();
+        const failures = prev.failures + 1;
+        let cooldown = 0;
+        if (failures >= 7) cooldown = 300;
+        else if (failures === 6) cooldown = 60;
+        else if (failures >= 5) cooldown = 30;
+        const lockedUntilMs = cooldown > 0 ? Date.now() + cooldown * 1000 : 0;
+        writeLoginGuard({ failures, lockedUntilMs });
+        if (cooldown > 0) {
+          setLockSeconds(cooldown);
+        }
+        const serverCheck = await reportAuthAttempt('signin_failed');
+        if (serverCheck.rateLimited) {
+          setErrorMsg({
+            text: serverCheck.message || 'too many tries! wait a moment and try again.',
+            emoji: 'warning',
+          });
+        } else if (cooldown > 0) {
+          setErrorMsg({
+            text: `too many failed attempts — please wait ${cooldown}s before trying again.`,
+            emoji: 'warning',
+          });
+        } else {
+          setErrorMsg(mapAuthError(err));
+        }
+      } else {
+        setErrorMsg(mapAuthError(err));
+      }
     } finally {
       setLoading(false);
     }
@@ -216,6 +486,23 @@ export const AuthScreen: React.FC = () => {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        {/* Offscreen honeypot trap for automated bot sign-ups */}
+        <div
+          aria-hidden="true"
+          className="absolute -left-[9999px] w-px h-px overflow-hidden opacity-0 pointer-events-none"
+        >
+          <label htmlFor={`hp-website-${compact ? 'm' : 'd'}`}>website</label>
+          <input
+            id={`hp-website-${compact ? 'm' : 'd'}`}
+            name="website"
+            type="text"
+            tabIndex={-1}
+            autoComplete="off"
+            value={honeypot}
+            onChange={(e) => setHoneypot(e.target.value)}
+          />
+        </div>
+
         {mode === 'signup' && (
           <div>
             {!compact && (
@@ -295,6 +582,11 @@ export const AuthScreen: React.FC = () => {
               maxLength={128}
               className="neo-input w-full min-h-[48px] px-4 bg-white text-[#3F292B] text-[1rem] font-semibold placeholder:text-[#3F292B]/65"
             />
+            {mode === 'signup' && (
+              <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/75 mt-1.5">
+                at least 8 characters, with a letter and a number
+              </p>
+            )}
             {compact && mode === 'signin' && (
               <div className="flex justify-end mt-1.5">
                 <button
@@ -332,19 +624,23 @@ export const AuthScreen: React.FC = () => {
 
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || (mode === 'signin' && lockSeconds > 0)}
           className="neo-btn w-full bg-[#670626] text-[#FFFDD0] font-extrabold text-[1rem] py-3 px-5 cursor-pointer disabled:opacity-60 mt-1 inline-flex items-center justify-center gap-2"
         >
           <span>
             {loading
               ? 'loading...'
+              : mode === 'signin' && lockSeconds > 0
+              ? `try again in ${lockSeconds}s`
               : mode === 'signin'
               ? 'sign in'
               : mode === 'signup'
               ? 'create account'
               : 'send reset link'}
           </span>
-          {!loading && <Emoji name={mode === 'reset' ? 'envelope' : 'rocket'} size={20} />}
+          {!loading && !(mode === 'signin' && lockSeconds > 0) && (
+            <Emoji name={mode === 'reset' ? 'envelope' : 'rocket'} size={20} />
+          )}
         </button>
       </form>
 

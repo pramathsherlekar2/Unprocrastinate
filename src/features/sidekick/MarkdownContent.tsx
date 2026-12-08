@@ -90,6 +90,7 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
               {children}
             </a>
           ),
+          img: () => null,
           code: ({ className, children }) => {
             const raw = String(children ?? '');
             const isBlock = Boolean(className) || raw.includes('\n');

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { RefreshCw, Unplug, X } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import type { GmailInboxItem, GoogleIntegrationState } from '../../types';
@@ -10,6 +10,7 @@ interface SettingsModalProps {
   userName: string;
   userEmail: string;
   timezone: string;
+  usesPasswordOnly?: boolean;
   integration: GoogleIntegrationState | null;
   needsReconnect: boolean;
   connecting: boolean;
@@ -19,7 +20,7 @@ interface SettingsModalProps {
   pendingGmailItems: GmailInboxItem[];
   inboxLoading: boolean;
   onConnect: () => Promise<void>;
-  onDisconnect: () => Promise<void>;
+  onDisconnect: (currentPassword?: string) => Promise<void>;
   onSyncNow: () => Promise<string | null>;
   onAcceptAsTask: (item: GmailInboxItem) => Promise<void>;
   onAcceptAsEvent: (item: GmailInboxItem) => Promise<void>;
@@ -45,6 +46,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   userName,
   userEmail,
   timezone,
+  usesPasswordOnly = false,
   integration,
   needsReconnect,
   connecting,
@@ -60,9 +62,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onAcceptAsEvent,
   onDismissGmail,
 }) => {
+  const [confirmDisconnectOpen, setConfirmDisconnectOpen] = useState(false);
+  const [disconnectPw, setDisconnectPw] = useState('');
+
   if (!isOpen) return null;
 
   const isConnected = Boolean(integration?.connected);
+
+  const handleDisconnectClick = async () => {
+    if (usesPasswordOnly && !confirmDisconnectOpen) {
+      setConfirmDisconnectOpen(true);
+      return;
+    }
+    try {
+      await onDisconnect(usesPasswordOnly ? disconnectPw : undefined);
+      setConfirmDisconnectOpen(false);
+      setDisconnectPw('');
+    } catch {
+      // syncError displays message
+    }
+  };
 
   return (
     <div
@@ -205,11 +224,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             )}
 
-            {isConnected && (
+            {isConnected && !confirmDisconnectOpen && (
               <button
                 type="button"
                 disabled={disconnecting}
-                onClick={() => void onDisconnect()}
+                onClick={() => void handleDisconnectClick()}
                 className="neo-btn bg-white text-[#3F292B] px-4 py-2.5 text-[0.875rem] sm:text-[1rem] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 <Unplug className="w-4 h-4" />
@@ -217,6 +236,43 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             )}
           </div>
+
+          {isConnected && confirmDisconnectOpen && usesPasswordOnly && (
+            <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FFFDD0] p-4 space-y-3">
+              <p className="text-[0.875rem] font-bold text-[#3F292B]">
+                confirm your password to disconnect Google Classroom &amp; Gmail:
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={disconnectPw}
+                  onChange={(e) => setDisconnectPw(e.target.value)}
+                  placeholder="current password"
+                  className="neo-input flex-1 min-w-[180px] bg-white px-3.5 py-2 text-[0.875rem] text-[#3F292B]"
+                />
+                <button
+                  type="button"
+                  disabled={disconnecting || !disconnectPw}
+                  onClick={() => void handleDisconnectClick()}
+                  className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-[0.875rem] font-bold cursor-pointer disabled:opacity-60"
+                >
+                  {disconnecting ? 'confirming...' : 'confirm disconnect'}
+                </button>
+                <button
+                  type="button"
+                  disabled={disconnecting}
+                  onClick={() => {
+                    setConfirmDisconnectOpen(false);
+                    setDisconnectPw('');
+                  }}
+                  className="neo-btn bg-white text-[#3F292B] px-3 py-2 text-[0.875rem] font-bold cursor-pointer"
+                >
+                  cancel
+                </button>
+              </div>
+            </div>
+          )}
 
           <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80 inline-flex items-center gap-1.5">
             <Emoji name="lock" size={16} />

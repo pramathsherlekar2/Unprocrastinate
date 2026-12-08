@@ -14,6 +14,9 @@ import { applyRouteMeta, usePathname } from './lib/router';
 const AuthScreen = lazy(() =>
   import('./features/auth/AuthScreen').then((m) => ({ default: m.AuthScreen }))
 );
+const VerifyEmailScreen = lazy(() =>
+  import('./features/auth/AuthScreen').then((m) => ({ default: m.VerifyEmailScreen }))
+);
 const AppShell = lazy(() =>
   import('./features/shell/AppShell').then((m) => ({ default: m.AppShell }))
 );
@@ -33,7 +36,7 @@ function FullscreenLoader({ label = 'loading your workspace...' }: { label?: str
 }
 
 function RootRouter() {
-  const { user, authReady } = useAuth();
+  const { user, authReady, isEmailVerified } = useAuth();
   const pathname = usePathname();
   const meta = applyRouteMeta(pathname);
 
@@ -71,7 +74,13 @@ function RootRouter() {
 
   return (
     <Suspense fallback={<FullscreenLoader />}>
-      {user ? <AppShell /> : <AuthScreen />}
+      {!user ? (
+        <AuthScreen />
+      ) : !isEmailVerified ? (
+        <VerifyEmailScreen />
+      ) : (
+        <AppShell />
+      )}
     </Suspense>
   );
 }

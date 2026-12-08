@@ -5,6 +5,7 @@ import type {
   TaskFont,
   VisionBoardItem,
 } from '../../types';
+import { detectImageSignature } from '../../lib/fileSecurity';
 
 export interface BuiltInAffirmationPack {
   id: Exclude<AffirmationPackId, 'custom'>;
@@ -115,8 +116,12 @@ export const VISION_STICKER_STYLES: {
 ];
 
 export async function compressVisionImageFile(file: File): Promise<string> {
-  if (!file.type.startsWith('image/')) {
-    throw new Error('Please choose an image file (PNG, JPG, or WebP).');
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    throw new Error('Please choose a valid JPEG, PNG, or WebP image.');
+  }
+  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  if (!detectImageSignature(head)) {
+    throw new Error('Selected file failed image signature verification (JPG, PNG, or WebP only).');
   }
 
   const dataUrl = await new Promise<string>((resolve, reject) => {

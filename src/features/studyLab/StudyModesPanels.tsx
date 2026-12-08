@@ -22,7 +22,7 @@ import type {
 import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
 import { MarkdownContent } from '../sidekick/MarkdownContent';
-import { readFileAsBase64 } from '../sidekick/sidekickUtils';
+import { validateAndPrepareStudyFile } from '../../lib/fileSecurity';
 import { getWeakTopicsForSubject, type StudyFilePayload } from './useStudyLab';
 
 interface AskSidekickButtonProps {
@@ -975,16 +975,14 @@ export const PyqPanel: React.FC<PyqPanelProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 9 * 1024 * 1024) {
-      setLocalError('file exceeds 9 MB limit.');
-      return;
+    try {
+      const prepared = await validateAndPrepareStudyFile(file);
+      setFilePayload(prepared);
+    } catch (err) {
+      setLocalError(
+        err instanceof Error ? err.message : 'could not read the selected file.'
+      );
     }
-    const base64 = await readFileAsBase64(file);
-    setFilePayload({
-      name: file.name,
-      mimeType: file.type || 'application/pdf',
-      dataBase64: base64,
-    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -1033,7 +1031,7 @@ export const PyqPanel: React.FC<PyqPanelProps> = ({
             <input
               ref={fileRef}
               type="file"
-              accept=".pdf,.docx,.pptx,.txt,image/*"
+              accept=".pdf,.docx,.pptx,.txt,.md,image/jpeg,image/png,image/webp"
               onChange={(e) => void handleFile(e)}
               className="hidden"
             />

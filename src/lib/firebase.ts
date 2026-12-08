@@ -40,6 +40,13 @@ export interface FirestoreErrorInfo {
   };
 }
 
+function maskEmail(email: string | null | undefined): string | null {
+  if (!email) return null;
+  const at = email.indexOf('@');
+  if (at <= 0) return '***';
+  return `${email.charAt(0)}***${email.slice(at)}`;
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
@@ -49,14 +56,14 @@ export function handleFirestoreError(
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
       userId: auth.currentUser?.uid ?? null,
-      email: auth.currentUser?.email ?? null,
+      email: maskEmail(auth.currentUser?.email),
       emailVerified: auth.currentUser?.emailVerified ?? null,
       isAnonymous: auth.currentUser?.isAnonymous ?? null,
       tenantId: auth.currentUser?.tenantId ?? null,
       providerInfo:
         auth.currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
-          email: provider.email,
+          email: maskEmail(provider.email),
         })) ?? [],
     },
     operationType,

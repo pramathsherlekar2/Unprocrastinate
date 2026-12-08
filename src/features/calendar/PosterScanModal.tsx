@@ -3,6 +3,7 @@ import { Camera, Sparkles, Upload } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { useAuth } from '../auth/AuthContext';
 import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
+import { sanitizeAndCompressImage } from '../../lib/fileSecurity';
 import type { CalendarEventType } from '../../types';
 import { toLocalDateKey } from './eventUtils';
 import type { EventPrefill } from './EventModal';
@@ -38,32 +39,21 @@ export const PosterScanModal: React.FC<PosterScanModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     setError(null);
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setError('please pick an image file (png, jpg, or webp).');
-      return;
+    try {
+      const sanitized = await sanitizeAndCompressImage(file, {
+        maxDim: 1800,
+        maxDataUrlChars: 3_500_000,
+      });
+      setPreviewUrl(sanitized.dataUrl);
+      setBase64Data(sanitized.base64);
+      setMimeType(sanitized.mimeType);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'please pick a valid PNG, JPG, or WebP image.');
     }
-    if (file.size > 6 * 1024 * 1024) {
-      setError('image must be under 6 MB.');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      const commaIdx = dataUrl.indexOf(',');
-      if (commaIdx === -1) {
-        setError('could not read image data.');
-        return;
-      }
-      setPreviewUrl(dataUrl);
-      setBase64Data(dataUrl.slice(commaIdx + 1));
-      setMimeType(file.type || 'image/png');
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleScan = async () => {
@@ -155,8 +145,8 @@ export const PosterScanModal: React.FC<PosterScanModalProps> = ({
         <label className="block border-2 border-dashed border-[#3F292B] rounded-[18px] bg-white p-5 text-center cursor-pointer hover:bg-[#FEFFAF]/60 transition-colors">
           <input
             type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            onChange={handleFileChange}
+            accept="image/png,image/jpeg,image/webp"
+            onChange={(e) => void handleFileChange(e)}
             className="sr-only"
           />
           {previewUrl ? (

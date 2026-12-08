@@ -88,7 +88,7 @@ export function useWorkspaceSync({
   syncClassroomTasks,
   addEvent,
 }: UseWorkspaceSyncParams) {
-  const { user, profile, authReady, connectWorkspaceIntegrations } = useAuth();
+  const { user, profile, authReady, connectWorkspaceIntegrations, reauthenticate } = useAuth();
   const uid = user?.uid ?? null;
 
   const [integration, setIntegration] = useState<GoogleIntegrationState | null>(null);
@@ -446,34 +446,42 @@ export function useWorkspaceSync({
     syncNow,
   ]);
 
-  const disconnect = useCallback(async () => {
-    if (!uid || !user) return;
-    setDisconnecting(true);
-    setSyncError(null);
-    try {
-      const idToken = await user.getIdToken();
-      await fetch('/api/integrations/google/disconnect', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${idToken}` },
-      });
-      setHasServerToken(false);
-      setImportNotice(null);
-      await setDoc(doc(db, 'users', uid, 'integrations', 'google'), {
-        connected: false,
-        email: null,
-        scopes: [],
-        connectedAt: null,
-        lastSyncedAt: null,
-        lastSyncSummary: null,
-        updatedAt: serverTimestamp(),
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to disconnect.';
-      setSyncError(msg);
-    } finally {
-      setDisconnecting(false);
-    }
-  }, [uid, user]);
+  const disconnect = useCallback(
+    async (currentPassword?: string) => {
+      if (!uid || !user) return;
+      setDisconnecting(true);
+      setSyncError(null);
+      try {
+        await reauthenticate(currentPassword);
+        const idToken = await user.getIdToken();
+        const res = await fetch('/api/integrations/google/disconnect', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${idToken}` },
+        });
+        if (!res.ok) {
+          throw new Error('Could not revoke server tokens.');
+        }
+        setHasServerToken(false);
+        setImportNotice(null);
+        await setDoc(doc(db, 'users', uid, 'integrations', 'google'), {
+          connected: false,
+          email: null,
+          scopes: [],
+          connectedAt: null,
+          lastSyncedAt: null,
+          lastSyncSummary: null,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to disconnect.';
+        setSyncError(msg);
+        throw err;
+      } finally {
+        setDisconnecting(false);
+      }
+    },
+    [uid, user, reauthenticate]
+  );
 
   const acceptGmailItemAsTask = useCallback(
     async (item: GmailInboxItem) => {

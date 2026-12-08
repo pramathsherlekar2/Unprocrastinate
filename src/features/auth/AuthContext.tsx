@@ -32,6 +32,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { compressImageToDataUrl, saveUserFile } from '../../lib/fileStore';
+import { validatePasswordPolicy } from '../../lib/passwordPolicy';
 import { trackEvent } from '../../lib/analytics';
 import {
   auth,
@@ -48,16 +49,68 @@ import {
   type UserProfile,
 } from '../../types';
 
+const INACTIVITY_TIMEOUT_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const LAST_ACTIVE_STORAGE_KEY = 'unprocrastinate_last_active_ms';
+
+function readLastActiveMs(): number | null {
+  try {
+    const raw = window.localStorage.getItem(LAST_ACTIVE_STORAGE_KEY);
+    if (!raw) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLastActiveMs(ms = Date.now()): void {
+  try {
+    window.localStorage.setItem(LAST_ACTIVE_STORAGE_KEY, String(ms));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearLastActiveMs(): void {
+  try {
+    window.localStorage.removeItem(LAST_ACTIVE_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+async function notifyServerAuthAudit(
+  path: '/api/auth/event' | '/api/auth/revoke-session',
+  token: string,
+  body?: Record<string, unknown>
+): Promise<void> {
+  try {
+    await fetch(path, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: body ? JSON.stringify(body) : JSON.stringify({}),
+    });
+  } catch {
+    // Best-effort audit / revocation call
+  }
+}
+
 interface AuthContextValue {
   user: User | null;
   profile: UserProfile | null;
   authReady: boolean;
+  isEmailVerified: boolean;
   firstName: string;
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
   sendResetEmail: (email: string) => Promise<void>;
   signOutUser: () => Promise<void>;
+  reloadVerificationStatus: () => Promise<boolean>;
+  reauthenticate: (currentPassword?: string) => Promise<void>;
   calendarAccessToken: string | null;
   connectGoogleCalendar: () => Promise<string>;
   clearCalendarToken: () => void;
@@ -139,6 +192,14 @@ function cleanText(value: string, max: number): string | null {
   return trimmed ? trimmed : null;
 }
 
+function checkUserEmailVerified(firebaseUser: User | null): boolean {
+  if (!firebaseUser) return false;
+  if (firebaseUser.emailVerified) return true;
+  // Non-password providers (e.g. Google sign-in) are inherently email-verified
+  const usesPassword = firebaseUser.providerData.some((p) => p.providerId === 'password');
+  return !usesPassword;
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function deriveFirstName(user: User | null, profile: UserProfile | null): string {
@@ -148,6 +209,7 @@ function deriveFirstName(user: User | null, profile: UserProfile | null): string
 }
 
 async function bootstrapUserDoc(firebaseUser: User, explicitName?: string) {
+  if (!checkUserEmailVerified(firebaseUser)) return;
   const userRef = doc(db, 'users', firebaseUser.uid);
   const path = `users/${firebaseUser.uid}`;
   try {
@@ -180,23 +242,84 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [customAvatar, setCustomAvatar] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [verificationVersion, setVerificationVersion] = useState(0);
   // In-memory only (never persisted to localStorage/sessionStorage)
   const [calendarAccessToken, setCalendarAccessToken] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      setUser(firebaseUser);
-      if (!firebaseUser) {
+      if (firebaseUser) {
+        const lastActive = readLastActiveMs();
+        if (lastActive !== null && Date.now() - lastActive >= INACTIVITY_TIMEOUT_MS) {
+          clearLastActiveMs();
+          setCalendarAccessToken(null);
+          setProfile(null);
+          setUser(null);
+          setAuthReady(true);
+          void signOut(auth);
+          return;
+        }
+        writeLastActiveMs();
+      } else {
         setProfile(null);
         setCalendarAccessToken(null);
       }
+      setUser(firebaseUser);
+      setVerificationVersion((v) => v + 1);
       setAuthReady(true);
     });
     return unsubscribe;
   }, []);
 
+  // 30-day inactivity timeout watcher
   useEffect(() => {
-    if (!authReady || !user) return;
+    if (!user) return;
+    let lastWritten = Date.now();
+    writeLastActiveMs(lastWritten);
+
+    const recordActivity = () => {
+      const now = Date.now();
+      if (now - lastWritten >= 60_000) {
+        lastWritten = now;
+        writeLastActiveMs(now);
+      }
+    };
+
+    const checkInactivity = () => {
+      const last = readLastActiveMs();
+      if (last !== null && Date.now() - last >= INACTIVITY_TIMEOUT_MS) {
+        clearLastActiveMs();
+        setCalendarAccessToken(null);
+        void signOut(auth);
+      }
+    };
+
+    window.addEventListener('pointerdown', recordActivity, { passive: true });
+    window.addEventListener('keydown', recordActivity, { passive: true });
+    window.addEventListener('focus', checkInactivity);
+    const intervalId = window.setInterval(checkInactivity, 5 * 60_000);
+
+    return () => {
+      window.removeEventListener('pointerdown', recordActivity);
+      window.removeEventListener('keydown', recordActivity);
+      window.removeEventListener('focus', checkInactivity);
+      window.clearInterval(intervalId);
+    };
+  }, [user]);
+
+  const isEmailVerified = useMemo(() => {
+    void verificationVersion;
+    return checkUserEmailVerified(auth.currentUser ?? user);
+  }, [user, verificationVersion]);
+
+  useEffect(() => {
+    if (!authReady || !user || !isEmailVerified) {
+      if (!isEmailVerified) {
+        setProfile(null);
+        setCustomAvatar(null);
+      }
+      return;
+    }
     const uid = user.uid;
     const path = `users/${uid}`;
     const userRef = doc(db, 'users', uid);
@@ -256,7 +379,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubscribeAvatar();
       setCustomAvatar(null);
     };
-  }, [authReady, user]);
+  }, [authReady, user, isEmailVerified]);
 
   // A custom uploaded photo wins over the Google / auth photo everywhere in the app
   const effectiveProfile = useMemo<UserProfile | null>(
@@ -266,21 +389,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signInWithGoogle = async () => {
     const cred = await signInWithPopup(auth, googleProvider);
+    writeLastActiveMs();
     await bootstrapUserDoc(cred.user);
   };
 
   const signInWithEmail = async (email: string, password: string) => {
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+    writeLastActiveMs();
     await bootstrapUserDoc(cred.user);
   };
 
   const signUpWithEmail = async (name: string, email: string, password: string) => {
+    const pwErr = validatePasswordPolicy(password);
+    if (pwErr) throw new Error(pwErr);
+
     const trimmedName = name.trim();
     const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+    writeLastActiveMs();
     if (trimmedName) {
       await updateProfile(cred.user, { displayName: trimmedName });
     }
-    await bootstrapUserDoc(cred.user, trimmedName);
+    try {
+      await sendEmailVerification(cred.user);
+    } catch (err) {
+      console.warn('[auth] could not send initial verification email:', err);
+    }
+    const token = await cred.user.getIdToken();
+    void notifyServerAuthAudit('/api/auth/event', token, { event: 'signup' });
+  };
+
+  const reloadVerificationStatus = async (): Promise<boolean> => {
+    const current = auth.currentUser;
+    if (!current) return false;
+    await current.reload();
+    await current.getIdToken(true);
+    setVerificationVersion((v) => v + 1);
+    const verified = checkUserEmailVerified(current);
+    if (verified) {
+      await bootstrapUserDoc(current);
+    }
+    return verified;
   };
 
   const sendResetEmail = async (email: string) => {
@@ -288,6 +436,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signOutUser = async () => {
+    clearLastActiveMs();
     setCalendarAccessToken(null);
     await signOut(auth);
   };
@@ -546,7 +695,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const current = auth.currentUser;
     if (!current) throw new Error('Please sign in again.');
     const usesPassword = current.providerData.some((p) => p.providerId === 'password');
-    if (usesPassword) {
+    const usesGoogle = current.providerData.some((p) => p.providerId === 'google.com');
+    if (usesPassword && (currentPassword || !usesGoogle)) {
       if (!currentPassword || !current.email) {
         throw new Error('Enter your current password to confirm.');
       }
@@ -562,9 +712,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const changePassword = async (currentPassword: string, newPassword: string) => {
     const current = auth.currentUser;
     if (!current) throw new Error('Please sign in again.');
-    if (newPassword.length < 8) throw new Error('New password must be at least 8 characters.');
+    const pwErr = validatePasswordPolicy(newPassword);
+    if (pwErr) throw new Error(pwErr);
+
     await reauthenticate(currentPassword);
     await updatePassword(current, newPassword);
+    const freshToken = await current.getIdToken(true);
+    await notifyServerAuthAudit('/api/auth/revoke-session', freshToken, {
+      reason: 'password_changed',
+    });
   };
 
   const sendVerificationEmail = async () => {
@@ -580,6 +736,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // Firebase requires a recent sign-in before deleting an account
     await reauthenticate(currentPassword);
+    const idToken = await current.getIdToken();
+
+    try {
+      await fetch('/api/integrations/google/disconnect', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+    } catch {
+      // ignore disconnect errors during account deletion
+    }
+    await notifyServerAuthAudit('/api/auth/revoke-session', idToken, {
+      reason: 'account_deleted',
+    });
 
     for (const sub of USER_SUBCOLLECTIONS) {
       await deleteCollectionBestEffort(`users/${uid}/${sub}`);
@@ -605,6 +774,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.warn('[delete account] could not delete profile doc:', err)
     );
 
+    clearLastActiveMs();
     setCalendarAccessToken(null);
     await deleteUser(current);
   };
@@ -617,12 +787,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         profile: effectiveProfile,
         authReady,
+        isEmailVerified,
         firstName,
         signInWithGoogle,
         signInWithEmail,
         signUpWithEmail,
         sendResetEmail,
         signOutUser,
+        reloadVerificationStatus,
+        reauthenticate,
         calendarAccessToken,
         connectGoogleCalendar,
         clearCalendarToken,

@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, LogOut, Trash2, X } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { getDeviceTimezone } from '../../lib/date';
+import { detectImageSignature } from '../../lib/fileSecurity';
+import { validatePasswordPolicy } from '../../lib/passwordPolicy';
 import { navigate } from '../../lib/router';
 import { XP_PER_LEVEL, type ProfileDetailsInput } from '../../types';
 import { useAuth } from '../auth/AuthContext';
@@ -320,7 +322,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
     }
   };
 
-  const handlePickFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     setPhotoError(null);
@@ -333,7 +335,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
       setPhotoError('That photo is over 5 MB — pick a smaller one.');
       return;
     }
-    setPendingFile(file);
+    try {
+      const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+      if (!detectImageSignature(head)) {
+        setPhotoError('That file does not match a valid JPG, PNG, or WebP image.');
+        return;
+      }
+      setPendingFile(file);
+    } catch {
+      setPhotoError('Could not read the selected photo.');
+    }
   };
 
   const handleSavePhoto = async (blob: Blob) => {
@@ -370,8 +381,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
       setPwMessage('Enter your current password first.');
       return;
     }
-    if (newPw.length < 8) {
-      setPwMessage('New password must be at least 8 characters.');
+    const pwErr = validatePasswordPolicy(newPw);
+    if (pwErr) {
+      setPwMessage(pwErr);
       return;
     }
     setPwBusy(true);

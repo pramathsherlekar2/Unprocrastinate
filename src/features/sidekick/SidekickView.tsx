@@ -20,11 +20,11 @@ import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
 import type { MemoryCategory, SidekickMode } from '../../types';
 import { MarkdownContent } from './MarkdownContent';
 import { MemoryModal } from './MemoryModal';
+import { sanitizeAndCompressImage, validateAndReadPdf } from '../../lib/fileSecurity';
 import {
   INDIAN_HELPLINES,
   SIDEKICK_MODES,
   groupChatsByDate,
-  readFileAsBase64,
 } from './sidekickUtils';
 import type { PendingAttachment, useSidekick } from './useSidekick';
 
@@ -92,29 +92,39 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
     e.target.value = '';
     if (!file) return;
 
-    const isPdf = file.type === 'application/pdf';
-    const isImage = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(
-      file.type
-    );
+    const lowerName = file.name.toLowerCase();
+    const isPdf = file.type === 'application/pdf' || lowerName.endsWith('.pdf');
+    const isImage = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type);
     if (!isPdf && !isImage) {
-      setAttachError('please upload a JPG, PNG, WEBP, GIF, or PDF file.');
-      return;
-    }
-    if (file.size > 9 * 1024 * 1024) {
-      setAttachError('file is over 9 MB — please pick a smaller image or PDF.');
+      setAttachError('please upload a JPG, PNG, WEBP, or PDF file (PDF max 650 KB).');
       return;
     }
 
     try {
-      const base64 = await readFileAsBase64(file);
-      setAttachment({
-        name: file.name,
-        mimeType: file.type,
-        kind: isPdf ? 'pdf' : 'image',
-        dataBase64: base64,
-      });
-    } catch {
-      setAttachError('could not read that file. try another one.');
+      if (isPdf) {
+        const pdf = await validateAndReadPdf(file);
+        setAttachment({
+          name: file.name,
+          mimeType: pdf.mimeType,
+          kind: 'pdf',
+          dataBase64: pdf.base64,
+        });
+      } else {
+        const img = await sanitizeAndCompressImage(file, {
+          maxDim: 1800,
+          maxDataUrlChars: 3_500_000,
+        });
+        setAttachment({
+          name: file.name,
+          mimeType: img.mimeType,
+          kind: 'image',
+          dataBase64: img.base64,
+        });
+      }
+    } catch (err) {
+      setAttachError(
+        err instanceof Error ? err.message : 'could not read that file. try another one.'
+      );
     }
   };
 
@@ -734,7 +744,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
+                accept="image/jpeg,image/png,image/webp,application/pdf"
                 onChange={(e) => void handleFileChange(e)}
                 className="hidden"
               />
