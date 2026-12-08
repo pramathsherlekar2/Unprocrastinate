@@ -4,12 +4,17 @@ import {
   CheckCircle2,
   Clock,
   FileUp,
+  Headphones,
   Loader2,
   RotateCcw,
+  Search,
   Sparkles,
+  Square,
   Trash2,
+  Volume2,
 } from 'lucide-react';
 import type {
+  ExtraTimePercent,
   StudyCheatSheet,
   StudyDifficulty,
   StudyFlashcard,
@@ -21,6 +26,15 @@ import type {
 } from '../../types';
 import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
+import {
+  HighlightedSpeakableText,
+  READ_ALOUD_SPEEDS,
+  ReadAloudButton,
+} from '../../components/ReadAloudButton';
+import { SimplifyButtonPanel } from '../../components/SimplifyDrawer';
+import { VoiceMicButton } from '../../components/VoiceMicButton';
+import { useReadAloud } from '../../hooks/useReadAloud';
+import { fuzzyMatch } from '../../lib/fuzzySearch';
 import { MarkdownContent } from '../sidekick/MarkdownContent';
 import { validateAndPrepareStudyFile } from '../../lib/fileSecurity';
 import { getWeakTopicsForSubject, type StudyFilePayload } from './useStudyLab';
@@ -57,6 +71,8 @@ interface FlashcardsPanelProps {
   onRateCard: (card: StudyFlashcard, rating: 'hard' | 'good' | 'easy') => Promise<void>;
   onDeleteCard: (cardId: string) => Promise<void>;
   onAskSidekick: (prompt: string) => void;
+  ttsRate?: number;
+  audioFlashcardsAutoPlay?: boolean;
 }
 
 export const FlashcardsPanel: React.FC<FlashcardsPanelProps> = ({
@@ -71,8 +87,36 @@ export const FlashcardsPanel: React.FC<FlashcardsPanelProps> = ({
   onRateCard,
   onDeleteCard,
   onAskSidekick,
+  ttsRate = 1,
+  audioFlashcardsAutoPlay = false,
 }) => {
   const [flipped, setFlipped] = useState(false);
+  const [audioMode, setAudioMode] = useState(audioFlashcardsAutoPlay);
+  const [replayNonce, setReplayNonce] = useState(0);
+
+  const {
+    isSupported: ttsSupported,
+    speakingId,
+    activeCharIndex,
+    rate,
+    setRate,
+    speak,
+    stop,
+  } = useReadAloud(ttsRate);
+
+  const pauseTimerRef = useRef<number | null>(null);
+  const speakRef = useRef(speak);
+  speakRef.current = speak;
+  const stopRef = useRef(stop);
+  stopRef.current = stop;
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
+
+  useEffect(() => {
+    if (audioFlashcardsAutoPlay) {
+      setAudioMode(true);
+    }
+  }, [audioFlashcardsAutoPlay]);
 
   const scopedCards = useMemo(() => {
     const filtered = cards.filter(
@@ -95,6 +139,44 @@ export const FlashcardsPanel: React.FC<FlashcardsPanelProps> = ({
   useEffect(() => {
     setFlipped(false);
   }, [activeCard?.id]);
+
+  // Audio Mode: speak front -> pause briefly -> flip card -> speak back
+  useEffect(() => {
+    if (pauseTimerRef.current !== null) {
+      window.clearTimeout(pauseTimerRef.current);
+      pauseTimerRef.current = null;
+    }
+
+    if (!audioMode || !activeCard || !ttsSupported) {
+      return;
+    }
+
+    let cancelled = false;
+    setFlipped(false);
+
+    speakRef.current(`card-${activeCard.id}-front`, activeCard.front, {
+      rate: rateRef.current,
+      onFinish: () => {
+        if (cancelled) return;
+        pauseTimerRef.current = window.setTimeout(() => {
+          if (cancelled) return;
+          setFlipped(true);
+          speakRef.current(`card-${activeCard.id}-back`, activeCard.back, {
+            rate: rateRef.current,
+          });
+        }, 1600);
+      },
+    });
+
+    return () => {
+      cancelled = true;
+      if (pauseTimerRef.current !== null) {
+        window.clearTimeout(pauseTimerRef.current);
+        pauseTimerRef.current = null;
+      }
+      stopRef.current();
+    };
+  }, [audioMode, activeCard?.id, replayNonce, ttsSupported]);
 
   return (
     <div className="space-y-5">
@@ -147,7 +229,90 @@ export const FlashcardsPanel: React.FC<FlashcardsPanelProps> = ({
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {ttsSupported && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (audioMode) {
+                        setAudioMode(false);
+                        stop();
+                      } else {
+                        setAudioMode(true);
+                      }
+                    }}
+                    aria-pressed={audioMode}
+                    className={`neo-pill px-3 py-1 text-[0.8125rem] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+                      audioMode
+                        ? 'bg-[#004F49] text-[#FFFDD0]'
+                        : 'bg-[#FFFDD0] text-[#3F292B] hover:bg-[#FEFFAF]'
+                    }`}
+                  >
+                    <Headphones className="w-3.5 h-3.5" />
+                    <span>{audioMode ? 'audio mode on' : 'audio mode'}</span>
+                  </button>
+
+                  {audioMode ? (
+                    <button
+                      type="button"
+                      onClick={() => setReplayNonce((n) => n + 1)}
+                      className="neo-pill bg-white text-[#3F292B] px-2.5 py-1 text-[0.75rem] font-bold cursor-pointer hover:bg-[#FEFFAF]"
+                    >
+                      replay
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const sideId = `card-${activeCard.id}-${flipped ? 'back' : 'front'}`;
+                        const sideText = flipped ? activeCard.back : activeCard.front;
+                        if (speakingId === sideId) {
+                          stop();
+                        } else {
+                          speak(sideId, sideText, { rate });
+                        }
+                      }}
+                      className={`neo-pill px-2.5 py-1 text-[0.75rem] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                        speakingId === `card-${activeCard.id}-${flipped ? 'back' : 'front'}`
+                          ? 'bg-[#670626] text-[#FFFDD0]'
+                          : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
+                      }`}
+                    >
+                      {speakingId === `card-${activeCard.id}-${flipped ? 'back' : 'front'}` ? (
+                        <Square className="w-3 h-3 fill-current" />
+                      ) : (
+                        <Volume2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {speakingId === `card-${activeCard.id}-${flipped ? 'back' : 'front'}`
+                          ? 'stop'
+                          : 'listen'}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const idx = READ_ALOUD_SPEEDS.indexOf(
+                        rate as (typeof READ_ALOUD_SPEEDS)[number]
+                      );
+                      const next = READ_ALOUD_SPEEDS[(idx + 1) % READ_ALOUD_SPEEDS.length];
+                      setRate(next);
+                      rateRef.current = next;
+                      if (speakingId) {
+                        const sideText = flipped ? activeCard.back : activeCard.front;
+                        speak(speakingId, sideText, { rate: next });
+                      }
+                    }}
+                    title="change read-aloud speed"
+                    className="rounded-[10px] border-2 border-[#3F292B] bg-[#FFFDD0] px-2 py-1 font-mono-label text-[0.75rem] font-bold text-[#3F292B] cursor-pointer"
+                  >
+                    {rate}x
+                  </button>
+                </>
+              )}
               <AskSidekickButton
                 prompt={`explain this flashcard concept clearly and quiz me on it (${subject.name}):\nFront: ${activeCard.front}\nBack: ${activeCard.back}`}
                 onAskSidekick={onAskSidekick}
@@ -172,7 +337,14 @@ export const FlashcardsPanel: React.FC<FlashcardsPanelProps> = ({
               {flipped ? 'answer (tap to flip back)' : 'question (tap to reveal answer)'}
             </span>
             <p className="text-[1.0625rem] sm:text-[1.125rem] font-extrabold text-[#3F292B] py-4 whitespace-pre-wrap leading-relaxed">
-              {flipped ? activeCard.back : activeCard.front}
+              <HighlightedSpeakableText
+                text={flipped ? activeCard.back : activeCard.front}
+                activeCharIndex={
+                  speakingId === `card-${activeCard.id}-${flipped ? 'back' : 'front'}`
+                    ? activeCharIndex
+                    : -1
+                }
+              />
             </p>
             <span className="font-mono-label text-[0.8125rem] text-[#3F292B]/70">
               interval: {activeCard.intervalDays === 0 ? 'due now' : `${activeCard.intervalDays}d`} · ease {activeCard.ease.toFixed(1)}
@@ -227,6 +399,7 @@ interface QuizPanelProps {
   onGenerate: (focusWeakTopics: boolean) => Promise<string | null>;
   onAnswerQuestion: (quiz: StudyQuizSet, questionId: string, selectedIdx: number) => Promise<void>;
   onAskSidekick: (prompt: string) => void;
+  ttsRate?: number;
 }
 
 export const QuizPanel: React.FC<QuizPanelProps> = ({
@@ -239,6 +412,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
   onGenerate,
   onAnswerQuestion,
   onAskSidekick,
+  ttsRate = 1,
 }) => {
   const [focusWeak, setFocusWeak] = useState(false);
   const weakTopics = getWeakTopicsForSubject(subject);
@@ -361,10 +535,20 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                     </span>
                     {q.question}
                   </p>
-                  <AskSidekickButton
-                    prompt={`help me understand this ${subject.name} MCQ (${q.topicTitle}):\n${q.question}\nOptions: ${q.options.join(' | ')}`}
-                    onAskSidekick={onAskSidekick}
-                  />
+                  <div className="flex items-center gap-2 shrink-0">
+                    <ReadAloudButton
+                      compact
+                      id={`quiz-q-${q.id}`}
+                      text={`${q.question}. Options: ${q.options
+                        .map((o, i) => `${String.fromCharCode(65 + i)}: ${o}`)
+                        .join('. ')}`}
+                      defaultRate={ttsRate}
+                    />
+                    <AskSidekickButton
+                      prompt={`help me understand this ${subject.name} MCQ (${q.topicTitle}):\n${q.question}\nOptions: ${q.options.join(' | ')}`}
+                      onAskSidekick={onAskSidekick}
+                    />
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -403,18 +587,27 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                 </div>
 
                 {answered && (
-                  <div className="rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF]/85 px-4 py-3 text-[0.875rem] text-[#3F292B] flex items-start gap-2">
-                    <Emoji
-                      name={q.selectedIndex === q.correctIndex ? 'check' : 'bulb'}
-                      size={18}
-                      className="mt-0.5"
-                    />
-                    <div>
-                      <span className="font-extrabold">
-                        {q.selectedIndex === q.correctIndex ? 'spot on!' : 'explanation:'}
-                      </span>{' '}
-                      <span>{q.explanation}</span>
+                  <div className="rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF]/85 px-4 py-3 text-[0.875rem] text-[#3F292B] flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2">
+                      <Emoji
+                        name={q.selectedIndex === q.correctIndex ? 'check' : 'bulb'}
+                        size={18}
+                        className="mt-0.5"
+                      />
+                      <div>
+                        <span className="font-extrabold">
+                          {q.selectedIndex === q.correctIndex ? 'spot on!' : 'explanation:'}
+                        </span>{' '}
+                        <span>{q.explanation}</span>
+                      </div>
                     </div>
+                    <ReadAloudButton
+                      compact
+                      showSpeedSelector={false}
+                      id={`quiz-exp-${q.id}`}
+                      text={q.explanation}
+                      defaultRate={ttsRate}
+                    />
                   </div>
                 )}
               </div>
@@ -437,6 +630,7 @@ interface PracticePanelProps {
   onGenerate: () => Promise<string | null>;
   onToggleCheck: (set: StudyPracticeSet, qId: string) => Promise<void>;
   onAskSidekick: (prompt: string) => void;
+  ttsRate?: number;
 }
 
 export const PracticePanel: React.FC<PracticePanelProps> = ({
@@ -449,6 +643,7 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
   onGenerate,
   onToggleCheck,
   onAskSidekick,
+  ttsRate = 1,
 }) => {
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const scoped = practiceSets.filter(
@@ -506,7 +701,13 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
                   <span className={`neo-pill px-3 py-1 text-[0.8125rem] ${markBg}`}>
                     {item.marks} marks
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ReadAloudButton
+                      compact
+                      id={`practice-q-${item.id}`}
+                      text={item.question}
+                      defaultRate={ttsRate}
+                    />
                     <AskSidekickButton
                       prompt={`walk me through how to write a full-marks answer for this ${item.marks}-mark question in ${subject.name}:\n${item.question}`}
                       onAskSidekick={onAskSidekick}
@@ -530,22 +731,31 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
                   {item.question}
                 </p>
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    setRevealed((r) => ({ ...r, [item.id]: !r[item.id] }))
-                  }
-                  className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-1.5 text-[0.8125rem] inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  {isShown ? (
-                    <span>hide model answer</span>
-                  ) : (
-                    <>
-                      <Emoji name="eyes" size={16} />
-                      <span>reveal marking points &amp; model answer</span>
-                    </>
-                  )}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRevealed((r) => ({ ...r, [item.id]: !r[item.id] }))
+                    }
+                    className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-1.5 text-[0.8125rem] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {isShown ? (
+                      <span>hide model answer</span>
+                    ) : (
+                      <>
+                        <Emoji name="eyes" size={16} />
+                        <span>reveal marking points &amp; model answer</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <SimplifyButtonPanel
+                  compact
+                  sourceText={`${item.question}\n\nModel answer:\n${item.modelAnswer}`}
+                  contextLabel={`exam question (${item.marks} marks)`}
+                  defaultRate={ttsRate}
+                />
 
                 {isShown && (
                   <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FFFDD0] p-4 space-y-3">
@@ -588,6 +798,7 @@ interface CheatSheetsPanelProps {
   generating: boolean;
   onGenerate: () => Promise<string | null>;
   onAskSidekick: (prompt: string) => void;
+  ttsRate?: number;
 }
 
 export const CheatSheetsPanel: React.FC<CheatSheetsPanelProps> = ({
@@ -599,9 +810,45 @@ export const CheatSheetsPanel: React.FC<CheatSheetsPanelProps> = ({
   generating,
   onGenerate,
   onAskSidekick,
+  ttsRate = 1,
 }) => {
-  const scoped = notes.filter((n) => n.subjectId === subject.id && n.unitId === unitId);
-  const activeNote = scoped[0] ?? null;
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+
+  const scoped = useMemo(
+    () => notes.filter((n) => n.subjectId === subject.id && n.unitId === unitId),
+    [notes, subject.id, unitId]
+  );
+
+  const filteredNotes = useMemo(() => {
+    const q = searchQuery.trim();
+    if (!q) return scoped;
+    return scoped.filter((n) =>
+      fuzzyMatch(
+        q,
+        n.title,
+        n.bulletSummary.join(' '),
+        n.keyFormulas.join(' '),
+        n.commonTraps.join(' '),
+        n.cheatSheetMarkdown
+      )
+    );
+  }, [scoped, searchQuery]);
+
+  const activeNote =
+    filteredNotes.find((n) => n.id === selectedNoteId) ?? filteredNotes[0] ?? null;
+
+  const speakableNoteText = activeNote
+    ? [
+        activeNote.title,
+        ...activeNote.keyFormulas,
+        ...activeNote.commonTraps,
+        activeNote.cheatSheetMarkdown.replace(/[#*_`~]/g, ' '),
+      ]
+        .join('. ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    : '';
 
   return (
     <div className="space-y-5">
@@ -630,24 +877,82 @@ export const CheatSheetsPanel: React.FC<CheatSheetsPanelProps> = ({
         </button>
       </div>
 
-      {!activeNote ? (
+      {scoped.length > 0 && (
+        <div className="relative">
+          <Search className="w-4 h-4 text-[#3F292B]/65 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="search cheat sheets & formulas (spelling-tolerant)..."
+            aria-label="search cheat sheets"
+            className="neo-input w-full min-h-[42px] pl-9 pr-3 bg-white text-[0.875rem] font-bold text-[#3F292B]"
+          />
+        </div>
+      )}
+
+      {filteredNotes.length > 1 && (
+        <div className="flex flex-wrap gap-2">
+          {filteredNotes.map((n) => (
+            <button
+              key={n.id}
+              type="button"
+              onClick={() => setSelectedNoteId(n.id)}
+              className={`neo-pill px-3 py-1 text-[0.8125rem] cursor-pointer ${
+                activeNote?.id === n.id ? 'bg-[#3F292B] text-[#FFFDD0]' : 'bg-white text-[#3F292B]'
+              }`}
+            >
+              {n.title}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {scoped.length === 0 ? (
         <EmptyState
           emoji="memo"
           emojiSize={56}
           title="no cheat sheet generated here yet"
           description="create a crisp one-pager with formulas, key bullets, and common exam traps."
         />
+      ) : !activeNote ? (
+        <div className="rounded-[18px] border-2 border-dashed border-[#3F292B]/50 bg-white p-5 text-center space-y-2">
+          <p className="text-[0.9375rem] font-extrabold text-[#3F292B]">
+            no cheat sheet matched &ldquo;{searchQuery}&rdquo;
+          </p>
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 text-[0.8125rem] font-bold cursor-pointer"
+          >
+            clear search
+          </button>
+        </div>
       ) : (
         <div className="neo-card bg-white p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="font-display text-[1.125rem] font-bold text-[#3F292B]">
               {activeNote.title}
             </h4>
-            <AskSidekickButton
-              prompt={`quiz me rapidly from this cheat sheet (${activeNote.title} in ${subject.name}):\n${activeNote.bulletSummary.join('\n')}`}
-              onAskSidekick={onAskSidekick}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <ReadAloudButton
+                id={`cheat-${activeNote.id}`}
+                text={speakableNoteText}
+                defaultRate={ttsRate}
+                compact
+              />
+              <AskSidekickButton
+                prompt={`quiz me rapidly from this cheat sheet (${activeNote.title} in ${subject.name}):\n${activeNote.bulletSummary.join('\n')}`}
+                onAskSidekick={onAskSidekick}
+              />
+            </div>
           </div>
+
+          <SimplifyButtonPanel
+            sourceText={activeNote.cheatSheetMarkdown}
+            contextLabel={`cheat sheet: ${activeNote.title}`}
+            defaultRate={ttsRate}
+          />
 
           {activeNote.keyFormulas.length > 0 && (
             <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FEFFAF] p-4 space-y-2">
@@ -700,6 +1005,8 @@ interface MockTestPanelProps {
     submit: boolean
   ) => Promise<void>;
   onAskSidekick: (prompt: string) => void;
+  extraTimePercent?: ExtraTimePercent;
+  ttsRate?: number;
 }
 
 export const MockTestPanel: React.FC<MockTestPanelProps> = ({
@@ -711,6 +1018,8 @@ export const MockTestPanel: React.FC<MockTestPanelProps> = ({
   onStartTest,
   onSaveAndSubmit,
   onAskSidekick,
+  extraTimePercent = 0,
+  ttsRate = 1,
 }) => {
   const [durationMins, setDurationMins] = useState(30);
   const [nowMs, setNowMs] = useState(Date.now());
@@ -733,11 +1042,15 @@ export const MockTestPanel: React.FC<MockTestPanelProps> = ({
     return () => window.clearInterval(id);
   }, [activeTest?.status]);
 
+  const effectiveDurationMinutes = activeTest
+    ? Math.round(activeTest.durationMinutes * (1 + extraTimePercent / 100))
+    : 30;
+
   const remainingSeconds = useMemo(() => {
-    if (!activeTest?.startedAtMs) return (activeTest?.durationMinutes ?? 30) * 60;
-    const deadlineMs = activeTest.startedAtMs + activeTest.durationMinutes * 60_000;
+    if (!activeTest?.startedAtMs) return effectiveDurationMinutes * 60;
+    const deadlineMs = activeTest.startedAtMs + effectiveDurationMinutes * 60_000;
     return Math.max(0, Math.floor((deadlineMs - nowMs) / 1000));
-  }, [activeTest, nowMs]);
+  }, [activeTest?.startedAtMs, effectiveDurationMinutes, nowMs]);
 
   const mm = String(Math.floor(remainingSeconds / 60)).padStart(2, '0');
   const ss = String(remainingSeconds % 60).padStart(2, '0');
@@ -798,7 +1111,9 @@ export const MockTestPanel: React.FC<MockTestPanelProps> = ({
                 {activeTest.title}
               </p>
               <p className="font-mono-label text-[0.875rem] text-[#3F292B]/80">
-                {activeTest.totalMarks} marks · {activeTest.durationMinutes} min · {activeTest.difficulty}
+                {activeTest.totalMarks} marks · {effectiveDurationMinutes} min
+                {extraTimePercent > 0 ? ` (+${extraTimePercent}% extra time)` : ''} ·{' '}
+                {activeTest.difficulty}
               </p>
             </div>
 
@@ -853,10 +1168,22 @@ export const MockTestPanel: React.FC<MockTestPanelProps> = ({
                     <span className="font-mono-label text-[0.875rem] font-bold text-[#670626]">
                       Q{idx + 1} · {q.marks} marks · {q.topicTitle}
                     </span>
-                    <AskSidekickButton
-                      prompt={`help me with this mock test question (${q.marks} marks, ${subject.name}):\n${q.question}`}
-                      onAskSidekick={onAskSidekick}
-                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <ReadAloudButton
+                        compact
+                        id={`mock-q-${q.id}`}
+                        text={
+                          q.kind === 'mcq' && q.options.length > 0
+                            ? `${q.question}. Options: ${q.options.join(', ')}`
+                            : q.question
+                        }
+                        defaultRate={ttsRate}
+                      />
+                      <AskSidekickButton
+                        prompt={`help me with this mock test question (${q.marks} marks, ${subject.name}):\n${q.question}`}
+                        onAskSidekick={onAskSidekick}
+                      />
+                    </div>
                   </div>
                   <p className="text-[1rem] font-extrabold text-[#3F292B] leading-snug">
                     {q.question}
@@ -896,26 +1223,48 @@ export const MockTestPanel: React.FC<MockTestPanelProps> = ({
                       })}
                     </div>
                   ) : (
-                    <textarea
-                      rows={3}
-                      disabled={submitted || activeTest.status === 'ready'}
-                      value={q.userAnswerText}
-                      onChange={(e) =>
-                        setDraftQuestions((prev) =>
-                          prev.map((item) =>
-                            item.id === q.id
-                              ? { ...item, userAnswerText: e.target.value }
-                              : item
+                    <div className="flex items-start gap-2">
+                      <textarea
+                        rows={3}
+                        disabled={submitted || activeTest.status === 'ready'}
+                        value={q.userAnswerText}
+                        onChange={(e) =>
+                          setDraftQuestions((prev) =>
+                            prev.map((item) =>
+                              item.id === q.id
+                                ? { ...item, userAnswerText: e.target.value }
+                                : item
+                            )
                           )
-                        )
-                      }
-                      placeholder={
-                        activeTest.status === 'ready'
-                          ? 'click "start timer" above to unlock writing...'
-                          : 'write your structured answer points here...'
-                      }
-                      className="neo-input w-full bg-white px-3.5 py-2.5 text-[0.875rem] text-[#3F292B]"
-                    />
+                        }
+                        placeholder={
+                          activeTest.status === 'ready'
+                            ? 'click "start timer" above to unlock writing...'
+                            : 'write or speak your structured answer points here...'
+                        }
+                        className="neo-input flex-1 bg-white px-3.5 py-2.5 text-[0.875rem] text-[#3F292B]"
+                      />
+                      {!submitted && activeTest.status === 'in_progress' && (
+                        <VoiceMicButton
+                          compact
+                          ariaLabel={`speak answer for question ${idx + 1}`}
+                          onTranscript={(spoken) =>
+                            setDraftQuestions((prev) =>
+                              prev.map((item) =>
+                                item.id === q.id
+                                  ? {
+                                      ...item,
+                                      userAnswerText: item.userAnswerText.trim()
+                                        ? `${item.userAnswerText.trim()} ${spoken}`
+                                        : spoken,
+                                    }
+                                  : item
+                              )
+                            )
+                          }
+                        />
+                      )}
+                    </div>
                   )}
 
                   {submitted && (
@@ -949,6 +1298,7 @@ interface PyqPanelProps {
   }) => Promise<string | null>;
   onAskSidekick: (prompt: string) => void;
   onAddPyqTask: (title: string) => Promise<void>;
+  ttsRate?: number;
 }
 
 export const PyqPanel: React.FC<PyqPanelProps> = ({
@@ -959,6 +1309,7 @@ export const PyqPanel: React.FC<PyqPanelProps> = ({
   onAnalyzePyq,
   onAskSidekick,
   onAddPyqTask,
+  ttsRate = 1,
 }) => {
   const [paperTitle, setPaperTitle] = useState('');
   const [pastedText, setPastedText] = useState('');
@@ -1048,13 +1399,22 @@ export const PyqPanel: React.FC<PyqPanelProps> = ({
           </div>
         </div>
 
-        <textarea
-          rows={3}
-          value={pastedText}
-          onChange={(e) => setPastedText(e.target.value)}
-          placeholder="or paste previous year questions here..."
-          className="neo-input w-full bg-[#FFFDD0]/50 px-3.5 py-2.5 text-[0.875rem] text-[#3F292B]"
-        />
+        <div className="flex items-start gap-2">
+          <textarea
+            rows={3}
+            value={pastedText}
+            onChange={(e) => setPastedText(e.target.value)}
+            placeholder="or paste previous year questions here..."
+            className="neo-input flex-1 bg-[#FFFDD0]/50 px-3.5 py-2.5 text-[0.875rem] text-[#3F292B]"
+          />
+          <VoiceMicButton
+            compact
+            ariaLabel="speak previous year questions"
+            onTranscript={(spoken) =>
+              setPastedText((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken))
+            }
+          />
+        </div>
 
         {localError && (
           <p className="text-[0.875rem] font-bold text-[#670626] inline-flex items-center gap-1.5">
@@ -1141,10 +1501,18 @@ export const PyqPanel: React.FC<PyqPanelProps> = ({
                         {sq.topic}
                       </span>
                     </div>
-                    <AskSidekickButton
-                      prompt={`solve and explain this PYQ-style ${sq.marks}-mark question for ${subject.name}:\n${sq.question}`}
-                      onAskSidekick={onAskSidekick}
-                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <ReadAloudButton
+                        compact
+                        id={`pyq-q-${sq.id}`}
+                        text={sq.question}
+                        defaultRate={ttsRate}
+                      />
+                      <AskSidekickButton
+                        prompt={`solve and explain this PYQ-style ${sq.marks}-mark question for ${subject.name}:\n${sq.question}`}
+                        onAskSidekick={onAskSidekick}
+                      />
+                    </div>
                   </div>
 
                   <p className="text-[1rem] font-extrabold text-[#3F292B] leading-snug">

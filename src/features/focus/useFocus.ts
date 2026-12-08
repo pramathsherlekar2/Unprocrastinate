@@ -14,7 +14,12 @@ import {
 import { trackEvent } from '../../lib/analytics';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { useAuth } from '../auth/AuthContext';
-import type { DistractionItem, FocusMode, FocusSession } from '../../types';
+import type {
+  DistractionItem,
+  ExtraTimePercent,
+  FocusMode,
+  FocusSession,
+} from '../../types';
 
 export type FocusPhase =
   | 'idle'
@@ -47,7 +52,7 @@ function playGentleChime() {
   }
 }
 
-export function useFocus() {
+export function useFocus(extraTimePercent: ExtraTimePercent = 0) {
   const { user, authReady, awardXp } = useAuth();
   const uid = user?.uid ?? null;
 
@@ -185,7 +190,11 @@ export function useFocus() {
         (runStartMsRef.current !== null ? Math.max(0, nowMs - runStartMsRef.current) : 0)
       : accumulatedMsRef.current;
 
-  const targetFocusMs = focusMinutes * 60 * 1000;
+  const effectiveFocusMinutes = Math.max(
+    1,
+    Math.round(focusMinutes * (1 + (extraTimePercent || 0) / 100))
+  );
+  const targetFocusMs = effectiveFocusMinutes * 60 * 1000;
   const targetBreakMs = breakMinutes * 60 * 1000;
 
   // Detect automatic timer / break completion based on timestamps
@@ -199,7 +208,7 @@ export function useFocus() {
       accumulatedMsRef.current = 0;
       setPhase('break_prompt');
       playGentleChime();
-      void persistSession('timer', linkedTaskId, startMs, endMs, focusMinutes * 60);
+      void persistSession('timer', linkedTaskId, startMs, endMs, effectiveFocusMinutes * 60);
     } else if (phase === 'break_running' && elapsedMs >= targetBreakMs) {
       runStartMsRef.current = null;
       accumulatedMsRef.current = 0;
@@ -215,7 +224,7 @@ export function useFocus() {
     targetFocusMs,
     targetBreakMs,
     linkedTaskId,
-    focusMinutes,
+    effectiveFocusMinutes,
     persistSession,
   ]);
 
@@ -323,7 +332,7 @@ export function useFocus() {
   // Display seconds
   let displaySeconds = 0;
   if (phase === 'idle') {
-    displaySeconds = mode === 'timer' ? focusMinutes * 60 : 0;
+    displaySeconds = mode === 'timer' ? effectiveFocusMinutes * 60 : 0;
   } else if (phase === 'break_prompt') {
     displaySeconds = breakMinutes * 60;
   } else if (phase === 'break_running' || phase === 'break_paused') {
@@ -334,12 +343,16 @@ export function useFocus() {
     displaySeconds = Math.floor(elapsedMs / 1000);
   }
 
+  const elapsedFocusSeconds =
+    phase === 'running' || phase === 'paused' ? Math.floor(elapsedMs / 1000) : 0;
+
   return {
     sessions,
     distractions,
     mode,
     setMode,
     focusMinutes,
+    effectiveFocusMinutes,
     setFocusMinutes,
     breakMinutes,
     setBreakMinutes,
@@ -347,6 +360,7 @@ export function useFocus() {
     setLinkedTaskId,
     phase,
     displaySeconds,
+    elapsedFocusSeconds,
     fullscreenOpen,
     setFullscreenOpen,
     startFocus,

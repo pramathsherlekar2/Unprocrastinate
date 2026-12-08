@@ -1,13 +1,17 @@
-import React, { useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Search, Trash2, X } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
+import { ReadAloudButton } from '../../components/ReadAloudButton';
 import { SkeletonCard } from '../../components/Skeleton';
+import { VoiceMicButton } from '../../components/VoiceMicButton';
+import { fuzzyMatch } from '../../lib/fuzzySearch';
 import type { FutureNote } from '../../types';
 
 interface FutureNotesCardProps {
   notes: FutureNote[];
   loading: boolean;
+  ttsRate?: number;
   onAddNote: (message: string) => Promise<void>;
   onDeleteNote: (noteId: string) => Promise<void>;
 }
@@ -15,12 +19,22 @@ interface FutureNotesCardProps {
 export const FutureNotesCard: React.FC<FutureNotesCardProps> = ({
   notes,
   loading,
+  ttsRate = 1,
   onAddNote,
   onDeleteNote,
 }) => {
   const [message, setMessage] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const visibleNotes = useMemo(
+    () =>
+      searchQuery.trim()
+        ? notes.filter((n) => fuzzyMatch(searchQuery, n.message))
+        : notes,
+    [notes, searchQuery]
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,7 +86,15 @@ export const FutureNotesCard: React.FC<FutureNotesCardProps> = ({
           placeholder="e.g. bro don't skip tonight"
           maxLength={280}
           aria-label="note to future-you"
-          className="neo-input flex-1 min-h-[44px] px-3.5 bg-white font-hand text-[1.25rem] font-bold text-[#3F292B] placeholder:text-[#3F292B]/65"
+          className="neo-input flex-1 min-w-0 min-h-[44px] px-3.5 bg-white font-hand text-[1.25rem] font-bold text-[#3F292B] placeholder:text-[#3F292B]/65"
+        />
+        <VoiceMicButton
+          compact
+          ariaLabel="dictate future-you note"
+          onTranscript={(spoken) => {
+            setMessage((prev) => (prev ? `${prev.trim()} ${spoken}` : spoken));
+            if (error) setError(null);
+          }}
         />
         <button
           type="submit"
@@ -88,35 +110,72 @@ export const FutureNotesCard: React.FC<FutureNotesCardProps> = ({
         </p>
       )}
 
+      {notes.length > 2 && (
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-[#3F292B]/65 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="search notes (typos ok)..."
+            aria-label="search future-you notes"
+            className="neo-input w-full min-h-[38px] pl-8 pr-7 bg-white text-[0.8125rem] font-semibold text-[#3F292B]"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="clear note search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[#3F292B]/70 hover:text-[#670626] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
       {loading ? (
         <SkeletonCard heightClass="h-14" className="bg-white/75" />
-      ) : notes.length === 0 ? (
+      ) : visibleNotes.length === 0 ? (
         <EmptyState
           compact
           emoji="love-letter"
           emojiSize={48}
-          title="no future-you notes yet"
-          description="add one above or attach one to any task."
+          title={searchQuery.trim() ? 'no matching notes' : 'no future-you notes yet'}
+          description={
+            searchQuery.trim()
+              ? 'try a different word or clear search.'
+              : 'add one above or attach one to any task.'
+          }
           className="bg-white/60"
         />
       ) : (
         <ul className="space-y-2.5 max-h-48 overflow-y-auto pr-1">
-          {notes.map((n) => (
+          {visibleNotes.map((n) => (
             <li
               key={n.id}
               className="bg-white border-2 border-[#3F292B] rounded-[14px] px-3.5 py-2.5 flex items-start justify-between gap-2"
             >
-              <p className="font-hand text-[1.25rem] font-bold text-[#3F292B] leading-snug break-words">
+              <p className="font-hand text-[1.25rem] font-bold text-[#3F292B] leading-snug break-words flex-1 min-w-0">
                 &ldquo;{n.message}&rdquo;
               </p>
-              <button
-                type="button"
-                onClick={() => void onDeleteNote(n.id)}
-                aria-label="delete future-you note"
-                className="w-8 h-8 rounded-lg hover:bg-[#FFBDC5] flex items-center justify-center text-[#670626] shrink-0 cursor-pointer"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-0.5 shrink-0">
+                <ReadAloudButton
+                  compact
+                  showSpeedSelector={false}
+                  defaultRate={ttsRate}
+                  id={`future-note-${n.id}`}
+                  text={n.message}
+                />
+                <button
+                  type="button"
+                  onClick={() => void onDeleteNote(n.id)}
+                  aria-label="delete future-you note"
+                  className="w-8 h-8 rounded-lg hover:bg-[#FFBDC5] flex items-center justify-center text-[#670626] shrink-0 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
             </li>
           ))}
         </ul>
@@ -124,3 +183,4 @@ export const FutureNotesCard: React.FC<FutureNotesCardProps> = ({
     </section>
   );
 };
+

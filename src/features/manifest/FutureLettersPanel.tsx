@@ -3,6 +3,7 @@ import { Lock, MailOpen, Plus, Trash2, X } from 'lucide-react';
 import type { FutureSelfLetter } from '../../types';
 import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
+import { VoiceMicButton } from '../../components/VoiceMicButton';
 
 interface FutureLettersPanelProps {
   letters: FutureSelfLetter[];
@@ -140,9 +141,18 @@ export const FutureLettersPanel: React.FC<FutureLettersPanelProps> = ({
           </div>
 
           <div>
-            <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block mb-1.5">
-              your message to future you
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B]">
+                your message to future you
+              </label>
+              <VoiceMicButton
+                compact
+                ariaLabel="dictate future letter"
+                onTranscript={(spoken) =>
+                  setBody((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken))
+                }
+              />
+            </div>
             <textarea
               value={body}
               onChange={(e) => setBody(e.target.value)}

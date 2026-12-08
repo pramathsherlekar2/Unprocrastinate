@@ -1,6 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Emoji, type EmojiName } from '../../components/Emoji';
 import { Logo } from '../../components/Logo';
+import {
+  computeAgeBandFromMonthYear,
+  getBirthYearOptions,
+  MONTH_OPTIONS,
+  UNDER_18_FRIENDLY_MESSAGE,
+} from '../../lib/ageGate';
 import { validatePasswordPolicy } from '../../lib/passwordPolicy';
 import { navigate } from '../../lib/router';
 import { useAuth } from './AuthContext';
@@ -237,12 +243,362 @@ export const VerifyEmailScreen: React.FC = () => {
   );
 };
 
+export const GoogleAgeGateScreen: React.FC = () => {
+  const { profile, completeGoogleAgeGate, rejectUnder18AuthUser, signOutUser } = useAuth();
+  const [birthMonth, setBirthMonth] = useState('');
+  const [birthYear, setBirthYear] = useState('');
+  const [ageTermsConfirmed, setAgeTermsConfirmed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<AuthMessage | null>(null);
+
+  const yearOptions = useMemo(() => getBirthYearOptions(), []);
+  const computedAge = useMemo(() => {
+    if (!birthMonth || !birthYear) return null;
+    return computeAgeBandFromMonthYear(Number(birthMonth), Number(birthYear));
+  }, [birthMonth, birthYear]);
+
+  const handleContinue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    if (!computedAge) {
+      setErrorMsg({ text: 'pick your birth month and year first.', emoji: 'calendar' });
+      return;
+    }
+
+    if (computedAge === 'under_18') {
+      setSubmitting(true);
+      await rejectUnder18AuthUser().catch(() => undefined);
+      setSubmitting(false);
+      return;
+    }
+
+    if (!ageTermsConfirmed) {
+      setErrorMsg({
+        text: 'please confirm you are 18 or older and agree to the Terms and Privacy Policy.',
+        emoji: 'shield',
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await completeGoogleAgeGate();
+    } catch (err) {
+      setErrorMsg(mapAuthError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#FFFDD0] bg-cream-dots text-[#3F292B] flex flex-col items-center justify-center p-4 sm:p-6">
+      <div className="mb-6">
+        <Logo size="md" />
+      </div>
+
+      <div className="neo-card w-full max-w-[480px] p-6 sm:p-8 bg-white space-y-5">
+        <form onSubmit={handleContinue} className="space-y-4" noValidate>
+          <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 inline-flex items-center gap-1.5">
+            <Emoji name="sparkles" size={16} />
+            <span>18+ age check</span>
+          </span>
+          <h1 className="font-display text-[1.5rem] sm:text-[1.75rem] font-extrabold text-[#3F292B] leading-tight">
+            {profile
+              ? 'confirm you’re 18+ once to continue'
+              : 'one quick check before we set up your space'}
+          </h1>
+          <p className="text-[0.9375rem] text-[#3F292B]/80 font-medium leading-relaxed">
+            Unprocrastinate is for students aged 18+. We only store &ldquo;18+&rdquo; and the date
+            you confirmed — never your birth month or year.
+          </p>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="google-birth-month"
+                className="block text-[0.875rem] font-bold text-[#3F292B] mb-1.5"
+              >
+                birth month
+              </label>
+              <select
+                id="google-birth-month"
+                value={birthMonth}
+                onChange={(e) => {
+                  setBirthMonth(e.target.value);
+                  setErrorMsg(null);
+                }}
+                className="neo-input w-full min-h-[48px] px-3 bg-white text-[#3F292B] text-[1rem] font-semibold"
+              >
+                <option value="">month...</option>
+                {MONTH_OPTIONS.map((m) => (
+                  <option key={m.value} value={String(m.value)}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="google-birth-year"
+                className="block text-[0.875rem] font-bold text-[#3F292B] mb-1.5"
+              >
+                birth year
+              </label>
+              <select
+                id="google-birth-year"
+                value={birthYear}
+                onChange={(e) => {
+                  setBirthYear(e.target.value);
+                  setErrorMsg(null);
+                }}
+                className="neo-input w-full min-h-[48px] px-3 bg-white text-[#3F292B] text-[1rem] font-semibold"
+              >
+                <option value="">year...</option>
+                {yearOptions.map((y) => (
+                  <option key={y} value={String(y)}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {computedAge === 'under_18' && (
+            <div
+              role="status"
+              className="p-3.5 rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF] text-[#3F292B] text-[0.9375rem] font-bold flex items-start gap-2.5"
+            >
+              <Emoji name="yellow-heart" size={20} />
+              <span>{UNDER_18_FRIENDLY_MESSAGE}</span>
+            </div>
+          )}
+
+          {computedAge !== 'under_18' && (
+            <label
+              htmlFor="gate-age-terms"
+              className="flex items-start gap-3 p-3.5 rounded-[14px] border-2 border-[#3F292B] bg-[#FFFDD0]/65 cursor-pointer min-h-[44px]"
+            >
+              <input
+                id="gate-age-terms"
+                type="checkbox"
+                checked={ageTermsConfirmed}
+                onChange={(e) => {
+                  setAgeTermsConfirmed(e.target.checked);
+                  setErrorMsg(null);
+                }}
+                className="mt-0.5 w-5 h-5 accent-[#670626] shrink-0 cursor-pointer"
+              />
+              <span className="text-[0.875rem] font-bold text-[#3F292B] leading-snug">
+                I confirm I am 18 or older and agree to the{' '}
+                <a
+                  href="/terms"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    navigate('/terms');
+                  }}
+                  className="underline text-[#670626]"
+                >
+                  Terms
+                </a>{' '}
+                and{' '}
+                <a
+                  href="/privacy"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    navigate('/privacy');
+                  }}
+                  className="underline text-[#670626]"
+                >
+                  Privacy Policy
+                </a>
+              </span>
+            </label>
+          )}
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-[14px] border-2 border-[#3F292B] bg-[#FFBDC5] text-[#3F292B] text-[0.875rem] font-bold flex items-center gap-2"
+            >
+              <Emoji name={errorMsg.emoji} size={20} />
+              <span>{errorMsg.text}</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="neo-btn w-full bg-[#670626] text-[#FFFDD0] font-extrabold text-[1rem] py-3 px-5 cursor-pointer disabled:opacity-60"
+          >
+            {submitting
+              ? 'continuing...'
+              : computedAge === 'under_18'
+              ? 'close & sign out'
+              : 'continue'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void signOutUser()}
+            className="w-full min-h-[44px] rounded-[14px] border-2 border-[#3F292B] bg-white hover:bg-[#FFBDC5] text-[#3F292B] font-bold text-[0.875rem] py-2 px-4 cursor-pointer transition-colors"
+          >
+            use a different account / sign out
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export const Under18BlockedScreen: React.FC = () => {
+  const { user, signOutUser, deleteAccount } = useAuth();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<AuthMessage | null>(null);
+
+  const usesPasswordOnly =
+    Boolean(user?.providerData.some((p) => p.providerId === 'password')) &&
+    !user?.providerData.some((p) => p.providerId === 'google.com');
+
+  const handleDelete = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    if (usesPasswordOnly && !password) {
+      setErrorMsg({ text: 'enter your password to confirm deleting your account.', emoji: 'key' });
+      return;
+    }
+    setDeleting(true);
+    try {
+      await deleteAccount(usesPasswordOnly ? password : undefined);
+    } catch (err) {
+      setErrorMsg(mapAuthError(err));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#FFFDD0] bg-cream-dots text-[#3F292B] flex flex-col items-center justify-center p-4 sm:p-6">
+      <div className="mb-6">
+        <Logo size="md" />
+      </div>
+
+      <div className="neo-card w-full max-w-[480px] p-6 sm:p-8 bg-white space-y-5">
+        <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 inline-flex items-center gap-1.5">
+          <Emoji name="yellow-heart" size={16} />
+          <span>18+ only</span>
+        </span>
+        <h1 className="font-display text-[1.5rem] sm:text-[1.75rem] font-extrabold text-[#3F292B] leading-tight">
+          {UNDER_18_FRIENDLY_MESSAGE}
+        </h1>
+        <p className="text-[1rem] text-[#3F292B]/80 font-medium leading-relaxed">
+          you can sign out or permanently delete this account and all saved data below.
+        </p>
+
+        {errorMsg && (
+          <div
+            role="alert"
+            className="p-3.5 rounded-[14px] border-2 border-[#3F292B] bg-[#FFBDC5] text-[#3F292B] text-[0.875rem] font-bold flex items-center gap-2"
+          >
+            <Emoji name={errorMsg.emoji} size={20} />
+            <span>{errorMsg.text}</span>
+          </div>
+        )}
+
+        {!confirmOpen ? (
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={() => setConfirmOpen(true)}
+              className="neo-btn w-full bg-[#FFBDC5] text-[#3F292B] font-extrabold text-[1rem] py-3 px-5 cursor-pointer"
+            >
+              delete my account
+            </button>
+            <button
+              type="button"
+              onClick={() => void signOutUser()}
+              className="w-full min-h-[44px] rounded-[14px] border-2 border-[#3F292B] bg-[#3F292B] text-[#FFFDD0] font-bold text-[0.9375rem] py-2.5 px-4 cursor-pointer"
+            >
+              sign out
+            </button>
+          </div>
+        ) : (
+          <form
+            onSubmit={handleDelete}
+            className="p-4 rounded-[16px] border-2 border-[#3F292B] bg-[#FFE9EC] space-y-3"
+            noValidate
+          >
+            <p className="text-[0.875rem] font-extrabold text-[#670626]">
+              this permanently erases your account and all stored data.
+            </p>
+            {usesPasswordOnly && (
+              <div>
+                <label
+                  htmlFor="blocked-delete-pw"
+                  className="block text-[0.875rem] font-bold text-[#3F292B] mb-1"
+                >
+                  confirm with your password
+                </label>
+                <input
+                  id="blocked-delete-pw"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="neo-input w-full min-h-[46px] px-4 bg-white text-[#3F292B] text-[1rem] font-semibold"
+                />
+              </div>
+            )}
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                type="submit"
+                disabled={deleting}
+                className="flex-1 min-h-[44px] rounded-[14px] border-2 border-[#3F292B] bg-[#670626] text-[#FFFDD0] font-extrabold text-[0.9375rem] px-4 py-2 cursor-pointer disabled:opacity-60"
+              >
+                {deleting ? 'deleting...' : 'confirm delete my account'}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => {
+                  setConfirmOpen(false);
+                  setPassword('');
+                  setErrorMsg(null);
+                }}
+                className="min-h-[44px] rounded-[14px] border-2 border-[#3F292B] bg-white text-[#3F292B] font-bold text-[0.875rem] px-4 py-2 cursor-pointer"
+              >
+                cancel
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};
+
 export const AuthScreen: React.FC = () => {
-  const { signInWithGoogle, signInWithEmail, signUpWithEmail, sendResetEmail } = useAuth();
+  const {
+    signInWithGoogle,
+    signInWithEmail,
+    signUpWithEmail,
+    sendResetEmail,
+    under18Notice,
+    dismissUnder18Notice,
+  } = useAuth();
   const [mode, setMode] = useState<AuthMode>('signin');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [birthMonth, setBirthMonth] = useState('');
+  const [birthYear, setBirthYear] = useState('');
+  const [ageTermsConfirmed, setAgeTermsConfirmed] = useState(false);
+  const [under18Blocked, setUnder18Blocked] = useState(false);
   // Hidden bot-trap honeypot field (never filled by human users)
   const [honeypot, setHoneypot] = useState('');
   const [loading, setLoading] = useState(false);
@@ -252,6 +608,12 @@ export const AuthScreen: React.FC = () => {
     const g = readLoginGuard();
     return Math.max(0, Math.ceil((g.lockedUntilMs - Date.now()) / 1000));
   });
+
+  const yearOptions = useMemo(() => getBirthYearOptions(), []);
+  const computedAgeBand = useMemo(() => {
+    if (!birthMonth || !birthYear) return null;
+    return computeAgeBandFromMonthYear(Number(birthMonth), Number(birthYear));
+  }, [birthMonth, birthYear]);
 
   useEffect(() => {
     if (lockSeconds <= 0) return;
@@ -267,11 +629,14 @@ export const AuthScreen: React.FC = () => {
     setMode(next);
     setErrorMsg(null);
     setInfoMsg(null);
+    setUnder18Blocked(false);
+    dismissUnder18Notice();
   };
 
   const handleGoogle = async () => {
     setErrorMsg(null);
     setInfoMsg(null);
+    dismissUnder18Notice();
     setLoading(true);
     try {
       await signInWithGoogle();
@@ -287,6 +652,7 @@ export const AuthScreen: React.FC = () => {
     e.preventDefault();
     setErrorMsg(null);
     setInfoMsg(null);
+    dismissUnder18Notice();
 
     if (honeypot.trim()) {
       void reportAuthAttempt('signup_attempt', honeypot);
@@ -325,6 +691,25 @@ export const AuthScreen: React.FC = () => {
         setErrorMsg({ text: 'tell us your name so we can hype you up properly', emoji: 'wave' });
         return;
       }
+      if (!computedAgeBand) {
+        setErrorMsg({ text: 'select your birth month and year to continue', emoji: 'calendar' });
+        return;
+      }
+      if (computedAgeBand === 'under_18') {
+        setUnder18Blocked(true);
+        setErrorMsg({
+          text: UNDER_18_FRIENDLY_MESSAGE,
+          emoji: 'yellow-heart',
+        });
+        return;
+      }
+      if (!ageTermsConfirmed) {
+        setErrorMsg({
+          text: 'please confirm you are 18 or older and agree to the Terms and Privacy Policy',
+          emoji: 'shield',
+        });
+        return;
+      }
       const pwError = validatePasswordPolicy(password);
       if (pwError) {
         setErrorMsg({ text: pwError, emoji: 'key' });
@@ -358,7 +743,8 @@ export const AuthScreen: React.FC = () => {
     setLoading(true);
     try {
       if (mode === 'signup') {
-        await signUpWithEmail(name, email, password);
+        if (computedAgeBand !== '18+') return;
+        await signUpWithEmail(name, email, password, '18+');
       } else {
         await signInWithEmail(email, password);
         clearLoginGuard();
@@ -462,6 +848,16 @@ export const AuthScreen: React.FC = () => {
           {mode === 'reset' && 'no stress. drop your email and we will send a reset link.'}
         </p>
       </div>
+
+      {under18Notice && (
+        <div
+          role="status"
+          className="mb-5 p-4 rounded-[16px] border-2 border-[#3F292B] bg-[#FEFFAF] text-[#3F292B] text-[0.9375rem] font-bold flex items-start gap-2.5"
+        >
+          <Emoji name="yellow-heart" size={20} />
+          <span className="flex-1">{UNDER_18_FRIENDLY_MESSAGE}</span>
+        </div>
+      )}
 
       {mode !== 'reset' && (
         <>
@@ -599,6 +995,106 @@ export const AuthScreen: React.FC = () => {
                 </button>
               </div>
             )}
+          </div>
+        )}
+
+        {mode === 'signup' && (
+          <div className="space-y-3 pt-1">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-[#3F292B] mb-1.5">
+                <span>birth month &amp; year</span>
+                <Emoji name="calendar" size={18} />
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <select
+                  aria-label="birth month"
+                  value={birthMonth}
+                  onChange={(e) => {
+                    setBirthMonth(e.target.value);
+                    setUnder18Blocked(false);
+                  }}
+                  className="neo-input w-full min-h-[48px] px-3 bg-white text-[#3F292B] text-[0.9375rem] font-semibold"
+                >
+                  <option value="">month...</option>
+                  {MONTH_OPTIONS.map((m) => (
+                    <option key={m.value} value={String(m.value)}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="birth year"
+                  value={birthYear}
+                  onChange={(e) => {
+                    setBirthYear(e.target.value);
+                    setUnder18Blocked(false);
+                  }}
+                  className="neo-input w-full min-h-[48px] px-3 bg-white text-[#3F292B] text-[0.9375rem] font-semibold"
+                >
+                  <option value="">year...</option>
+                  {yearOptions.map((y) => (
+                    <option key={y} value={String(y)}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/75 mt-1">
+                used once to check you’re 18+ — we only save &ldquo;18+&rdquo; and the date, never your birth date
+              </p>
+            </div>
+
+            {(computedAgeBand === 'under_18' || under18Blocked) && (
+              <div
+                role="status"
+                className="p-3.5 rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF] text-[#3F292B] text-[0.875rem] font-bold flex items-start gap-2"
+              >
+                <Emoji name="yellow-heart" size={20} />
+                <span>{UNDER_18_FRIENDLY_MESSAGE}</span>
+              </div>
+            )}
+
+            <label
+              htmlFor={`signup-age-terms-${compact ? 'm' : 'd'}`}
+              className="flex items-start gap-3 p-3 rounded-[14px] border-2 border-[#3F292B] bg-[#FFFDD0]/65 cursor-pointer min-h-[44px]"
+            >
+              <input
+                id={`signup-age-terms-${compact ? 'm' : 'd'}`}
+                type="checkbox"
+                checked={ageTermsConfirmed}
+                onChange={(e) => {
+                  setAgeTermsConfirmed(e.target.checked);
+                  if (errorMsg?.emoji === 'shield') setErrorMsg(null);
+                }}
+                className="mt-0.5 w-5 h-5 accent-[#670626] shrink-0 cursor-pointer"
+              />
+              <span className="text-[0.875rem] font-bold text-[#3F292B] leading-snug">
+                I confirm I am 18 or older and agree to the{' '}
+                <a
+                  href="/terms"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    navigate('/terms');
+                  }}
+                  className="underline text-[#670626]"
+                >
+                  Terms
+                </a>{' '}
+                and{' '}
+                <a
+                  href="/privacy"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    navigate('/privacy');
+                  }}
+                  className="underline text-[#670626]"
+                >
+                  Privacy Policy
+                </a>
+              </span>
+            </label>
           </div>
         )}
 

@@ -125,6 +125,16 @@ export const FLUENT_EMOJIS = {
   'purple-heart': { path: 'Purple heart/3D/purple_heart_3d.png', fallback: '💜' },
   sunset: { path: 'Sunset/3D/sunset_3d.png', fallback: '🌇' },
   'pause-button': { path: 'Pause button/3D/pause_button_3d.png', fallback: '⏸️' },
+  'rain-cloud': { path: 'Cloud with rain/3D/cloud_with_rain_3d.png', fallback: '🌧️' },
+  'sun-cloud': { path: 'Sun behind small cloud/3D/sun_behind_small_cloud_3d.png', fallback: '🌤️' },
+  phone: { path: 'Telephone receiver/3D/telephone_receiver_3d.png', fallback: '📞' },
+  shield: { path: 'Shield/3D/shield_3d.png', fallback: '🛡️' },
+  persevering: { path: 'Persevering face/3D/persevering_face_3d.png', fallback: '😣' },
+  neutral: { path: 'Neutral face/3D/neutral_face_3d.png', fallback: '😐' },
+  smile: { path: 'Slightly smiling face/3D/slightly_smiling_face_3d.png', fallback: '🙂' },
+  grin: { path: 'Grinning face with smiling eyes/3D/grinning_face_with_smiling_eyes_3d.png', fallback: '😄' },
+  speaker: { path: 'Speaker high volume/3D/speaker_high_volume_3d.png', fallback: '🔊' },
+  wind: { path: 'Wind face/3D/wind_face_3d.png', fallback: '🌬️' },
 } as const;
 
 export type EmojiName = keyof typeof FLUENT_EMOJIS;

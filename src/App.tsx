@@ -17,6 +17,12 @@ const AuthScreen = lazy(() =>
 const VerifyEmailScreen = lazy(() =>
   import('./features/auth/AuthScreen').then((m) => ({ default: m.VerifyEmailScreen }))
 );
+const GoogleAgeGateScreen = lazy(() =>
+  import('./features/auth/AuthScreen').then((m) => ({ default: m.GoogleAgeGateScreen }))
+);
+const Under18BlockedScreen = lazy(() =>
+  import('./features/auth/AuthScreen').then((m) => ({ default: m.Under18BlockedScreen }))
+);
 const AppShell = lazy(() =>
   import('./features/shell/AppShell').then((m) => ({ default: m.AppShell }))
 );
@@ -36,7 +42,8 @@ function FullscreenLoader({ label = 'loading your workspace...' }: { label?: str
 }
 
 function RootRouter() {
-  const { user, authReady, isEmailVerified } = useAuth();
+  const { user, profileLoaded, authReady, isEmailVerified, needsAgeGate, isBlockedUnder18Account } =
+    useAuth();
   const pathname = usePathname();
   const meta = applyRouteMeta(pathname);
 
@@ -78,6 +85,12 @@ function RootRouter() {
         <AuthScreen />
       ) : !isEmailVerified ? (
         <VerifyEmailScreen />
+      ) : !profileLoaded ? (
+        <FullscreenLoader />
+      ) : isBlockedUnder18Account ? (
+        <Under18BlockedScreen />
+      ) : needsAgeGate ? (
+        <GoogleAgeGateScreen />
       ) : (
         <AppShell />
       )}

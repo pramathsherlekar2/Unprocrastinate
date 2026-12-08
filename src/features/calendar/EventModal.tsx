@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Timestamp } from 'firebase/firestore';
 import { Emoji } from '../../components/Emoji';
+import { VoiceMicButton } from '../../components/VoiceMicButton';
 import {
   EVENT_TYPES,
   type CalendarEvent,
@@ -265,16 +266,25 @@ export const EventModal: React.FC<EventModalProps> = ({
             <label htmlFor="event-title" className="block font-mono-label text-[0.875rem] font-medium mb-1.5">
               event title
             </label>
-            <input
-              id="event-title"
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. DBMS mid-sem exam or Smart India Hackathon"
-              maxLength={200}
-              autoFocus
-              className="neo-input w-full min-h-[46px] px-4 text-[0.9375rem] font-bold text-[#3F292B]"
-            />
+            <div className="flex items-center gap-2">
+              <input
+                id="event-title"
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. DBMS mid-sem exam or Smart India Hackathon"
+                maxLength={200}
+                autoFocus
+                className="neo-input flex-1 min-h-[46px] px-4 text-[0.9375rem] font-bold text-[#3F292B]"
+              />
+              <VoiceMicButton
+                compact
+                ariaLabel="speak event title"
+                onTranscript={(spoken) =>
+                  setTitle((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken))
+                }
+              />
+            </div>
           </div>
 
           {/* Type Chips */}
@@ -421,15 +431,24 @@ export const EventModal: React.FC<EventModalProps> = ({
             <label htmlFor="event-notes" className="block font-mono-label text-[0.875rem] font-medium mb-1">
               notes (optional)
             </label>
-            <textarea
-              id="event-notes"
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="syllabus chapters, team details, dress code..."
-              maxLength={1000}
-              className="neo-input w-full p-3.5 text-[0.875rem] font-semibold"
-            />
+            <div className="flex items-start gap-2">
+              <textarea
+                id="event-notes"
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="syllabus chapters, team details, dress code..."
+                maxLength={1000}
+                className="neo-input flex-1 p-3.5 text-[0.875rem] font-semibold"
+              />
+              <VoiceMicButton
+                compact
+                ariaLabel="speak event notes"
+                onTranscript={(spoken) =>
+                  setNotes((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken))
+                }
+              />
+            </div>
           </div>
 
           {/* Auto-create prep tasks offer for exams & hackathons */}

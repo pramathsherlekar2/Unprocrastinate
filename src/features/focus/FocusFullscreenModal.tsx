@@ -26,6 +26,12 @@ interface FocusFullscreenModalProps {
   onSkipBreak: () => void;
   onAddDistraction: (label: string) => Promise<void>;
   onDeleteDistraction: (id: string) => Promise<void>;
+  focusSupportEnabled?: boolean;
+  bodyDoublingEnabled?: boolean;
+  ambientSound?: 'off' | 'rain' | 'brown' | 'hum';
+  onToggleBodyDoubling?: () => void;
+  onChangeAmbientSound?: (sound: 'off' | 'rain' | 'brown' | 'hum') => void;
+  onOpenQuietRooms?: () => void;
 }
 
 export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
@@ -47,6 +53,12 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
   onSkipBreak,
   onAddDistraction,
   onDeleteDistraction,
+  focusSupportEnabled = false,
+  bodyDoublingEnabled = false,
+  ambientSound = 'off',
+  onToggleBodyDoubling,
+  onChangeAmbientSound,
+  onOpenQuietRooms,
 }) => {
   const [newSite, setNewSite] = useState('');
   const [confirmExit, setConfirmExit] = useState(false);
@@ -60,6 +72,14 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
   if (!isOpen) return null;
 
   const isRunning = phase === 'running' || phase === 'paused';
+  const totalSeconds =
+    phase === 'break_running' || phase === 'break_paused'
+      ? Math.max(60, breakMinutes * 60)
+      : Math.max(60, focusMinutes * 60);
+  const visualRatio = mode === 'timer' ? Math.max(0, Math.min(1, displaySeconds / totalSeconds)) : 1;
+  const fsRadius = 112;
+  const fsCirc = 2 * Math.PI * fsRadius;
+  const fsOffset = fsCirc * (1 - visualRatio);
 
   const handleRequestExit = () => {
     if (isRunning) {
@@ -96,6 +116,18 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
               <span>break ({breakMinutes}m)</span>
             </span>
           ) : null}
+          {focusSupportEnabled && onToggleBodyDoubling && (
+            <button
+              type="button"
+              onClick={onToggleBodyDoubling}
+              className={`neo-pill px-3.5 py-1.5 inline-flex items-center gap-1.5 cursor-pointer ${
+                bodyDoublingEnabled ? 'bg-[#FEFFAF] text-[#3F292B]' : 'bg-white/15 text-[#FFFDD0]'
+              }`}
+            >
+              <Emoji name="books" size={16} />
+              <span>study with me {bodyDoublingEnabled ? '· ON' : ''}</span>
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -136,10 +168,84 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
           </div>
         )}
 
-        <div>
-          <div className="font-display text-[4.5rem] sm:text-[6.5rem] font-extrabold tracking-tight tabular-nums leading-none text-[#FFFDD0]">
-            {formatClock(displaySeconds)}
-          </div>
+        <div className="flex flex-col items-center">
+          {mode === 'timer' && focusSupportEnabled ? (
+            <div className="relative inline-flex items-center justify-center">
+              <svg width="260" height="260" viewBox="0 0 260 260" aria-hidden="true">
+                <circle
+                  cx="130"
+                  cy="130"
+                  r={fsRadius}
+                  fill="none"
+                  stroke="#FFFDD0"
+                  strokeOpacity="0.15"
+                  strokeWidth="12"
+                />
+                <circle
+                  cx="130"
+                  cy="130"
+                  r={fsRadius}
+                  fill="none"
+                  stroke={
+                    phase === 'break_running' || phase === 'break_paused' ? '#CAD183' : '#CDBDFF'
+                  }
+                  strokeWidth="12"
+                  strokeLinecap="round"
+                  strokeDasharray={fsCirc}
+                  strokeDashoffset={fsOffset}
+                  transform="rotate(-90 130 130)"
+                  className="transition-[stroke-dashoffset] duration-500"
+                />
+              </svg>
+              <span className="absolute font-display text-[3.5rem] sm:text-[4rem] font-extrabold tracking-tight tabular-nums leading-none text-[#FFFDD0]">
+                {formatClock(displaySeconds)}
+              </span>
+            </div>
+          ) : (
+            <div className="font-display text-[4.5rem] sm:text-[6.5rem] font-extrabold tracking-tight tabular-nums leading-none text-[#FFFDD0]">
+              {formatClock(displaySeconds)}
+            </div>
+          )}
+
+          {focusSupportEnabled && bodyDoublingEnabled && (
+            <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-3 rounded-[18px] border-2 border-[#FFFDD0]/35 bg-white/10 px-4 py-2.5">
+              <span className="inline-flex items-center gap-2 text-[0.875rem] font-bold">
+                <span className="w-3 h-3 rounded-full bg-[#CAD183] animate-pulse" />
+                <span>companion studying quietly beside you</span>
+              </span>
+              {onChangeAmbientSound && (
+                <div className="flex items-center gap-1.5">
+                  {(['off', 'rain', 'brown', 'hum'] as const).map((snd) => (
+                    <button
+                      key={snd}
+                      type="button"
+                      onClick={() => onChangeAmbientSound(snd)}
+                      className={`px-2.5 py-1 rounded-[10px] border text-[0.75rem] font-bold cursor-pointer ${
+                        ambientSound === snd
+                          ? 'bg-[#FEFFAF] text-[#3F292B] border-[#3F292B]'
+                          : 'border-[#FFFDD0]/35 text-[#FFFDD0] hover:bg-white/15'
+                      }`}
+                    >
+                      {snd}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {onOpenQuietRooms && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCloseMinimize();
+                    onOpenQuietRooms();
+                  }}
+                  className="underline text-[0.8125rem] font-bold text-[#FEFFAF] cursor-pointer"
+                >
+                  quiet rooms →
+                </button>
+              )}
+            </div>
+          )}
+
           <p className="font-mono-label text-[0.875rem] sm:text-[1rem] text-[#FFBDC5] mt-3 inline-flex items-center justify-center gap-1.5">
             {phase === 'idle' ? (
               mode === 'timer'

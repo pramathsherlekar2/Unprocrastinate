@@ -8,6 +8,7 @@ import {
   MicOff,
   Paperclip,
   RefreshCw,
+  Ruler,
   Sparkles,
   Trash2,
   Volume2,
@@ -15,9 +16,12 @@ import {
   X,
 } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
+import { ReadAloudInlineBlock } from '../../components/ReadAloudButton';
+import { SimplifyButtonPanel } from '../../components/SimplifyDrawer';
 import { auth } from '../../lib/firebase';
 import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
-import type { MemoryCategory, SidekickMode } from '../../types';
+import { WELLBEING_DISCLAIMER, type MemoryCategory, type SidekickMode } from '../../types';
+import { useAuth } from '../auth/AuthContext';
 import { MarkdownContent } from './MarkdownContent';
 import { MemoryModal } from './MemoryModal';
 import { sanitizeAndCompressImage, validateAndReadPdf } from '../../lib/fileSecurity';
@@ -31,6 +35,15 @@ import type { PendingAttachment, useSidekick } from './useSidekick';
 interface SidekickViewProps {
   sidekick: ReturnType<typeof useSidekick>;
   onToggleMemoryEnabled: (enabled: boolean) => Promise<void>;
+  onOpenHelpNow?: () => void;
+  campusCounselling?: {
+    name: string | null;
+    contact: string | null;
+    hours: string | null;
+  } | null;
+  ttsRate?: number;
+  readingRuler?: boolean;
+  onToggleReadingRuler?: () => void;
 }
 
 const MODE_KEYS: SidekickMode[] = ['study', 'career', 'personal', 'code'];
@@ -60,7 +73,13 @@ interface SpeechRecognitionLike {
 export const SidekickView: React.FC<SidekickViewProps> = ({
   sidekick,
   onToggleMemoryEnabled,
+  onOpenHelpNow,
+  campusCounselling,
+  ttsRate = 1,
+  readingRuler = false,
+  onToggleReadingRuler,
 }) => {
+  const { profile } = useAuth();
   const [inputText, setInputText] = useState('');
   const [attachment, setAttachment] = useState<PendingAttachment | null>(null);
   const [attachError, setAttachError] = useState<string | null>(null);
@@ -68,6 +87,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
+  const [highlightMsgId, setHighlightMsgId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -412,7 +432,19 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                {onOpenHelpNow && (
+                  <button
+                    type="button"
+                    onClick={onOpenHelpNow}
+                    aria-label="open help now"
+                    className="neo-pill bg-[#FFBDC5] hover:bg-[#FEFFAF] text-[#3F292B] px-3 py-1.5 min-h-[36px] inline-flex items-center gap-1.5 cursor-pointer font-extrabold"
+                  >
+                    <Emoji name="sos" size={16} />
+                    <span>help now</span>
+                  </button>
+                )}
+
                 {/* Mobile History & Memory buttons */}
                 <button
                   type="button"
@@ -431,6 +463,25 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                 >
                   <Brain className="w-3.5 h-3.5" />
                 </button>
+
+                {onToggleReadingRuler && (
+                  <button
+                    type="button"
+                    onClick={onToggleReadingRuler}
+                    aria-pressed={readingRuler}
+                    title="toggle reading ruler"
+                    className={`neo-pill px-3 py-1.5 inline-flex items-center gap-1.5 cursor-pointer ${
+                      readingRuler
+                        ? 'bg-[#3F292B] text-[#FFFDD0]'
+                        : 'bg-[#FFFDD0] text-[#3F292B]'
+                    }`}
+                  >
+                    <Ruler className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">
+                      {readingRuler ? 'ruler on' : 'ruler'}
+                    </span>
+                  </button>
+                )}
 
                 {/* Voice output toggle */}
                 <button
@@ -551,9 +602,34 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
 
                   return (
                     <div key={msg.id} className="flex flex-col items-start gap-2 max-w-[92%] sm:max-w-[84%]">
-                      <div className="w-full rounded-[18px] rounded-tl-sm border-2 border-[#3F292B] bg-white px-4 py-3.5 space-y-2 shadow-[3px_3px_0_#3F292B]">
-                        <MarkdownContent content={msg.content} />
-                        <div className="flex items-center justify-end gap-2 pt-1">
+                      <div className="w-full rounded-[18px] rounded-tl-sm border-2 border-[#3F292B] bg-white px-4 py-3.5 space-y-2.5 shadow-[3px_3px_0_#3F292B]">
+                        {highlightMsgId === msg.id ? (
+                          <ReadAloudInlineBlock
+                            id={`sidekick-hl-${msg.id}`}
+                            text={msg.content.replace(/[#*_`~]/g, ' ').replace(/\s+/g, ' ').trim()}
+                            defaultRate={ttsRate}
+                            textClassName="text-[0.9375rem] leading-relaxed text-[#3F292B] whitespace-pre-wrap"
+                          />
+                        ) : (
+                          <MarkdownContent content={msg.content} />
+                        )}
+                        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setHighlightMsgId((prev) => (prev === msg.id ? null : msg.id))
+                            }
+                            className={`neo-pill px-2.5 py-1 text-[0.75rem] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                              highlightMsgId === msg.id
+                                ? 'bg-[#004F49] text-[#FFFDD0]'
+                                : 'bg-[#FFFDD0] text-[#3F292B] hover:bg-[#FEFFAF]'
+                            }`}
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                            <span>
+                              {highlightMsgId === msg.id ? 'formatted view' : 'read-along highlight'}
+                            </span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => void sidekick.speakText(msg.content)}
@@ -565,15 +641,75 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                             <span>listen</span>
                           </button>
                         </div>
+                        <SimplifyButtonPanel
+                          compact
+                          sourceText={msg.content}
+                          contextLabel="sidekick reply"
+                          defaultRate={ttsRate}
+                        />
                       </div>
 
-                      {/* Indian Crisis Helplines Support Card */}
+                      {/* Indian Crisis Helplines & Help Now Support Card */}
                       {msg.isSafetyNotice && (
-                        <div className="w-full rounded-[18px] border-2 border-[#3F292B] bg-[#FFBDC5] p-4 space-y-2.5 shadow-[3px_3px_0_#3F292B]">
-                          <p className="text-[0.9375rem] font-extrabold text-[#670626] inline-flex items-center gap-2 flex-wrap">
-                            <Emoji name="yellow-heart" size={18} />
-                            <span>you don&apos;t have to carry this alone — free 24/7 support in India</span>
-                          </p>
+                        <div className="w-full rounded-[18px] border-2 border-[#3F292B] bg-[#FFBDC5] p-4 space-y-3 shadow-[3px_3px_0_#3F292B]">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[0.9375rem] font-extrabold text-[#670626] inline-flex items-center gap-2 flex-wrap">
+                              <Emoji name="yellow-heart" size={18} />
+                              <span>you don&apos;t have to handle this alone — free 24/7 support</span>
+                            </p>
+                            {onOpenHelpNow && (
+                              <button
+                                type="button"
+                                onClick={onOpenHelpNow}
+                                className="neo-pill bg-[#FFFDD0] hover:bg-[#FEFFAF] text-[#3F292B] px-3 py-1.5 min-h-[40px] inline-flex items-center gap-1.5 font-extrabold cursor-pointer"
+                              >
+                                <Emoji name="sos" size={16} />
+                                <span>open help now</span>
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap gap-2">
+                            <a
+                              href="tel:14416"
+                              className="neo-btn bg-[#004F49] text-[#FFFDD0] px-3.5 py-2 min-h-[44px] font-extrabold text-[0.875rem] inline-flex items-center gap-1.5"
+                            >
+                              <Emoji name="phone" size={16} />
+                              <span>call 14416 (Tele-MANAS)</span>
+                            </a>
+                            <a
+                              href="tel:18008914416"
+                              className="neo-btn bg-white text-[#3F292B] px-3.5 py-2 min-h-[44px] font-bold text-[0.875rem] inline-flex items-center gap-1.5"
+                            >
+                              <span>1-800-891-4416</span>
+                            </a>
+                            <a
+                              href="tel:112"
+                              className="neo-btn bg-[#670626] text-[#FFFDD0] px-3.5 py-2 min-h-[44px] font-extrabold text-[0.875rem] inline-flex items-center gap-1.5"
+                            >
+                              <Emoji name="siren" size={16} />
+                              <span>emergency 112</span>
+                            </a>
+                          </div>
+
+                          {(campusCounselling?.contact || campusCounselling?.name) && (
+                            <div className="rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF] px-3 py-2 text-[0.875rem] text-[#3F292B] space-y-0.5">
+                              <p className="font-extrabold">
+                                campus counselling{campusCounselling.name ? `: ${campusCounselling.name}` : ''}
+                              </p>
+                              {campusCounselling.contact && (
+                                <p className="font-mono-label font-semibold text-[#670626]">
+                                  {campusCounselling.contact}
+                                </p>
+                              )}
+                              {campusCounselling.hours && (
+                                <p className="text-[0.8125rem] text-[#3F292B]/80">
+                                  {campusCounselling.hours}
+                                </p>
+                              )}
+                            </div>
+                          )}
+
                           <ul className="space-y-1.5">
                             {INDIAN_HELPLINES.map((h) => (
                               <li
@@ -590,8 +726,8 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                               </li>
                             ))}
                           </ul>
-                          <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80">
-                            sidekick is an AI study companion — not a doctor, lawyer, or therapist.
+                          <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/85 leading-relaxed">
+                            {WELLBEING_DISCLAIMER}
                           </p>
                         </div>
                       )}
@@ -648,9 +784,28 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                       )}
                     </div>
                     {sidekick.streamingSafety && (
-                      <div className="w-full rounded-[18px] border-2 border-[#3F292B] bg-[#FFBDC5] px-4 py-3 text-[0.875rem] font-bold text-[#670626] inline-flex items-center gap-2 flex-wrap">
-                        <Emoji name="yellow-heart" size={16} />
-                        <span>Tele-MANAS (India 24/7): 14416 / 1800-891-4416 · Kiran: 1800-599-0019</span>
+                      <div className="w-full rounded-[18px] border-2 border-[#3F292B] bg-[#FFBDC5] px-4 py-3 text-[0.875rem] font-bold text-[#670626] flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-2 flex-wrap">
+                          <Emoji name="yellow-heart" size={16} />
+                          <span>Tele-MANAS: 14416 / 1800-891-4416 · Emergency: 112</span>
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <a
+                            href="tel:14416"
+                            className="neo-pill bg-[#004F49] text-[#FFFDD0] px-3 py-1 font-extrabold"
+                          >
+                            call 14416
+                          </a>
+                          {onOpenHelpNow && (
+                            <button
+                              type="button"
+                              onClick={onOpenHelpNow}
+                              className="neo-pill bg-[#FFFDD0] text-[#3F292B] px-3 py-1 font-extrabold cursor-pointer"
+                            >
+                              help now
+                            </button>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>

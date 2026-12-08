@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { Timestamp } from 'firebase/firestore';
-import { Plus } from 'lucide-react';
+import { Plus, Ruler } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
 import { SkeletonCard } from '../../components/Skeleton';
-import type { CalendarEvent, StudyDifficulty } from '../../types';
+import type { CalendarEvent, ExtraTimePercent, StudyDifficulty } from '../../types';
 import type { TaskInput } from '../todos/useTasks';
 import {
   CheatSheetsPanel,
@@ -25,6 +25,11 @@ interface StudyLabViewProps {
   events: CalendarEvent[];
   onAddTask: (input: TaskInput) => Promise<unknown>;
   onAskSidekick: (prompt: string) => void;
+  extraTimePercent?: ExtraTimePercent;
+  ttsRate?: number;
+  audioFlashcardsAutoPlay?: boolean;
+  readingRuler?: boolean;
+  onToggleReadingRuler?: () => void;
 }
 
 const STUDY_TABS: { id: StudyTab; emoji: string; label: string }[] = [
@@ -47,6 +52,11 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
   events,
   onAddTask,
   onAskSidekick,
+  extraTimePercent = 0,
+  ttsRate = 1,
+  audioFlashcardsAutoPlay = false,
+  readingRuler = false,
+  onToggleReadingRuler,
 }) => {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
@@ -125,14 +135,36 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
           </h1>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setUploadOpen(true)}
-          className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-[0.9375rem] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
-        >
-          <Plus className="w-4 h-4" />
-          <span>upload syllabus / notes</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {extraTimePercent > 0 && (
+            <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1.5 text-[0.75rem] font-extrabold">
+              +{extraTimePercent}% extra time
+            </span>
+          )}
+          {onToggleReadingRuler && (
+            <button
+              type="button"
+              onClick={onToggleReadingRuler}
+              aria-pressed={readingRuler}
+              className={`neo-pill px-3 py-2 text-[0.8125rem] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+                readingRuler
+                  ? 'bg-[#3F292B] text-[#FFFDD0]'
+                  : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
+              }`}
+            >
+              <Ruler className="w-3.5 h-3.5" />
+              <span>{readingRuler ? 'ruler on' : 'reading ruler'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setUploadOpen(true)}
+            className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 text-[0.9375rem] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>upload syllabus / notes</span>
+          </button>
+        </div>
       </header>
 
       {studyLab.error && (
@@ -272,6 +304,8 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
                     difficulty={difficulty}
                     cards={studyLab.flashcards}
                     generating={studyLab.busyAction === 'flashcards'}
+                    ttsRate={ttsRate}
+                    audioFlashcardsAutoPlay={audioFlashcardsAutoPlay}
                     onGenerate={() =>
                       studyLab.generateMaterial({
                         kind: 'flashcards',
@@ -296,6 +330,7 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
                     difficulty={difficulty}
                     quizzes={studyLab.quizzes}
                     generating={studyLab.busyAction === 'quiz'}
+                    ttsRate={ttsRate}
                     onGenerate={(focusWeakTopics) =>
                       studyLab.generateMaterial({
                         kind: 'quiz',
@@ -319,6 +354,7 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
                     difficulty={difficulty}
                     practiceSets={studyLab.practiceSets}
                     generating={studyLab.busyAction === 'practice'}
+                    ttsRate={ttsRate}
                     onGenerate={() =>
                       studyLab.generateMaterial({
                         kind: 'practice',
@@ -341,6 +377,7 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
                     difficulty={difficulty}
                     notes={studyLab.notes}
                     generating={studyLab.busyAction === 'notes'}
+                    ttsRate={ttsRate}
                     onGenerate={() =>
                       studyLab.generateMaterial({
                         kind: 'notes',
@@ -360,6 +397,8 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
                     difficulty={difficulty}
                     mockTests={studyLab.mockTests}
                     generating={studyLab.busyAction === 'mock_test'}
+                    extraTimePercent={extraTimePercent}
+                    ttsRate={ttsRate}
                     onGenerate={(durationMinutes) =>
                       studyLab.generateMaterial({
                         kind: 'mock_test',
@@ -383,6 +422,7 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
                     difficulty={difficulty}
                     pyqs={studyLab.pyqs}
                     busy={studyLab.busyAction === 'pyq'}
+                    ttsRate={ttsRate}
                     onAnalyzePyq={studyLab.analyzePyq}
                     onAskSidekick={onAskSidekick}
                     onAddPyqTask={(title) => handleAddStudyTask(title)}

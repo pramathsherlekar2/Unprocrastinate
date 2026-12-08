@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { CalendarPlus, CheckSquare, ExternalLink, RefreshCw, X } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
+import { ReadAloudButton } from '../../components/ReadAloudButton';
+import { SimplifyButtonPanel } from '../../components/SimplifyDrawer';
 import { SkeletonCard } from '../../components/Skeleton';
 import type { GmailInboxItem, GmailItemType } from '../../types';
 
@@ -11,6 +13,7 @@ interface GmailReviewPanelProps {
   connected: boolean;
   needsReconnect: boolean;
   syncing: boolean;
+  ttsRate?: number;
   onAcceptAsTask: (item: GmailInboxItem) => Promise<void>;
   onAcceptAsEvent: (item: GmailInboxItem) => Promise<void>;
   onDismiss: (item: GmailInboxItem) => Promise<void>;
@@ -53,6 +56,7 @@ export const GmailReviewPanel: React.FC<GmailReviewPanelProps> = ({
   connected,
   needsReconnect,
   syncing,
+  ttsRate = 1,
   onAcceptAsTask,
   onAcceptAsEvent,
   onDismiss,
@@ -191,6 +195,23 @@ export const GmailReviewPanel: React.FC<GmailReviewPanelProps> = ({
                     {item.notes}
                   </p>
                 )}
+
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <ReadAloudButton
+                    compact
+                    defaultRate={ttsRate}
+                    id={`gmail-${item.id}`}
+                    text={item.notes ? `${item.title}. ${item.notes}` : item.title}
+                  />
+                  <SimplifyButtonPanel
+                    compact
+                    defaultRate={ttsRate}
+                    sourceText={
+                      item.notes ? `${item.title}\n${item.notes}` : `${item.title}${item.subject ? `\nSubject: ${item.subject}` : ''}`
+                    }
+                    contextLabel="gmail assignment notice"
+                  />
+                </div>
 
                 {isSafeHttpUrl(item.link) && (
                   <a

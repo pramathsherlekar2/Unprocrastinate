@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { ArrowDown, ArrowUp, Moon, Pencil, Trash2 } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
+import { ReadAloudButton } from '../../components/ReadAloudButton';
 import { triggerTaskConfetti } from '../../lib/confetti';
 import { formatDueTimestamp, isOverdue } from '../../lib/date';
 import { ensureFontsLoaded } from '../../lib/fontLoader';
@@ -11,6 +12,7 @@ interface TaskCardProps {
   canMoveUp: boolean;
   canMoveDown: boolean;
   compact?: boolean;
+  ttsRate?: number;
   onToggle: (task: TaskItem) => void;
   onEdit: (task: TaskItem) => void;
   onDelete: (taskId: string) => void;
@@ -27,6 +29,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   canMoveUp,
   canMoveDown,
   compact = false,
+  ttsRate = 1,
   onToggle,
   onEdit,
   onDelete,
@@ -190,6 +193,13 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               : 'opacity-100'
           } transition-opacity duration-150`}
         >
+          <ReadAloudButton
+            compact
+            showSpeedSelector={false}
+            defaultRate={ttsRate}
+            id={`task-card-${task.id}`}
+            text={task.futureNote ? `${task.title}. note: ${task.futureNote}` : task.title}
+          />
           {!task.completed && onSnooze && (
             <button
               type="button"

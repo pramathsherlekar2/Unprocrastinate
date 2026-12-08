@@ -11,6 +11,8 @@ import {
 import { Timestamp } from 'firebase/firestore';
 import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
+import { ReadAloudButton } from '../../components/ReadAloudButton';
+import { SimplifyButtonPanel } from '../../components/SimplifyDrawer';
 import { SkeletonCard } from '../../components/Skeleton';
 import {
   EVENT_TYPES,
@@ -20,6 +22,7 @@ import {
   type ExamPlan,
   type ExamPlanSession,
   type ExamSubjectInput,
+  type SleepQuietWindow,
   type TimetableSlot,
 } from '../../types';
 import type { TaskInput } from '../todos/useTasks';
@@ -91,6 +94,8 @@ interface EventCalendarViewProps {
   onMarkPlanSessionsAdded: (plan: ExamPlan, sessionIndices: number[]) => Promise<void>;
   onDeleteExamPlan: (planId: string) => Promise<void>;
   onCreateTasks: (tasks: TaskInput[]) => Promise<void>;
+  sleepQuietWindow?: SleepQuietWindow | null;
+  ttsRate?: number;
 }
 
 const WEEKDAY_HEADERS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -132,6 +137,8 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
   onMarkPlanSessionsAdded,
   onDeleteExamPlan,
   onCreateTasks,
+  sleepQuietWindow,
+  ttsRate = 1,
 }) => {
   const [workspaceTab, setWorkspaceTab] = useState<CalendarWorkspaceTab>('events');
   const [viewMode, setViewMode] = useState<EventViewMode>('month');
@@ -380,7 +387,21 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
           >
             edit
           </button>
+          <ReadAloudButton
+            compact
+            id={`event-${ev.id}`}
+            text={ev.notes ? `${ev.title}. ${ev.notes}` : ev.title}
+            defaultRate={ttsRate}
+          />
         </div>
+        {ev.notes && (
+          <SimplifyButtonPanel
+            compact
+            sourceText={`${ev.title}\n${ev.notes}`}
+            contextLabel="event notes"
+            defaultRate={ttsRate}
+          />
+        )}
       </div>
     );
   };
@@ -870,6 +891,7 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
           onDeletePlan={onDeleteExamPlan}
           onCreateTasks={onCreateTasks}
           onOpenTimetable={() => setWorkspaceTab('timetable')}
+          sleepQuietWindow={sleepQuietWindow}
         />
       )}
 

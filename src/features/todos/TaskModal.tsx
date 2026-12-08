@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Emoji } from '../../components/Emoji';
+import { VoiceMicButton } from '../../components/VoiceMicButton';
 import { fromDateTimeInputs, toDateTimeInputValue } from '../../lib/date';
 import { ensureAllOptionalTaskFonts } from '../../lib/fontLoader';
 import {
@@ -145,17 +146,25 @@ export const TaskModal: React.FC<TaskModalProps> = ({
             >
               what needs doing?
             </label>
-            <input
-              id="modal-task-title"
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. submit DBMS assignment"
-              maxLength={200}
-              autoFocus
-              style={{ fontFamily: selectedFontCss, color }}
-              className="neo-input w-full min-h-[48px] px-4 bg-white text-[1rem] font-bold placeholder:text-[#3F292B]/65"
-            />
+            <div className="flex items-center gap-2">
+              <input
+                id="modal-task-title"
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. submit DBMS assignment"
+                maxLength={200}
+                autoFocus
+                style={{ fontFamily: selectedFontCss, color }}
+                className="neo-input flex-1 min-h-[48px] px-4 bg-white text-[1rem] font-bold placeholder:text-[#3F292B]/65"
+              />
+              <VoiceMicButton
+                ariaLabel="speak task title"
+                onTranscript={(spoken) =>
+                  setTitle((prev) => (prev ? `${prev.trim()} ${spoken}` : spoken))
+                }
+              />
+            </div>
           </div>
 
           {/* Due Date & Time */}
@@ -311,15 +320,24 @@ export const TaskModal: React.FC<TaskModalProps> = ({
               <Emoji name="love-letter" size={18} />
               <span>note to future-you (shows if you try to snooze)</span>
             </label>
-            <input
-              id="modal-future-note"
-              type="text"
-              value={futureNote}
-              onChange={(e) => setFutureNote(e.target.value)}
-              placeholder="e.g. you promised not to push this to midnight"
-              maxLength={280}
-              className="neo-input w-full min-h-[44px] px-3.5 bg-[#FEFFAF]/60 font-hand text-[1.25rem] font-bold text-[#3F292B] placeholder:text-[#3F292B]/65"
-            />
+            <div className="flex items-center gap-2">
+              <input
+                id="modal-future-note"
+                type="text"
+                value={futureNote}
+                onChange={(e) => setFutureNote(e.target.value)}
+                placeholder="e.g. you promised not to push this to midnight"
+                maxLength={280}
+                className="neo-input flex-1 min-h-[44px] px-3.5 bg-[#FEFFAF]/60 font-hand text-[1.25rem] font-bold text-[#3F292B] placeholder:text-[#3F292B]/65"
+              />
+              <VoiceMicButton
+                compact
+                ariaLabel="speak note to future-you"
+                onTranscript={(spoken) =>
+                  setFutureNote((prev) => (prev ? `${prev.trim()} ${spoken}` : spoken))
+                }
+              />
+            </div>
           </div>
 
           {error && (

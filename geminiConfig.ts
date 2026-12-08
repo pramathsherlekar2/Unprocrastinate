@@ -74,4 +74,20 @@ export const FEATURE_MODELS = {
     primary: VOICE_TRANSCRIBE_MODEL,
     fallback: FAST_FALLBACK_MODEL,
   },
+  wellbeingSimplify: {
+    primary: FAST_PRIMARY_MODEL,
+    fallback: FAST_FALLBACK_MODEL,
+  },
+  focusHelper: {
+    primary: FAST_PRIMARY_MODEL,
+    fallback: FAST_FALLBACK_MODEL,
+  },
+  socialPractice: {
+    primary: FAST_PRIMARY_MODEL,
+    fallback: FAST_FALLBACK_MODEL,
+  },
+  journalReflect: {
+    primary: FAST_PRIMARY_MODEL,
+    fallback: FAST_FALLBACK_MODEL,
+  },
 } satisfies Record<string, FeatureModelConfig>;

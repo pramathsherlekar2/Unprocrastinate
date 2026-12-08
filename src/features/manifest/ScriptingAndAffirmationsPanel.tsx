@@ -8,6 +8,7 @@ import type {
 } from '../../types';
 import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
+import { VoiceMicButton } from '../../components/VoiceMicButton';
 import { AFFIRMATION_PACKS, SCRIPTING_PROMPTS } from './manifestPacks';
 
 interface DailyAffirmationsPanelProps {
@@ -125,15 +126,24 @@ export const DailyAffirmationsPanel: React.FC<DailyAffirmationsPanelProps> = ({
           <Emoji name="writing" size={18} />
           <span>write your own affirmation</span>
         </label>
-        <div className="flex flex-col sm:flex-row gap-3">
-          <input
-            type="text"
-            value={customText}
-            onChange={(e) => setCustomText(e.target.value)}
-            maxLength={300}
-            placeholder="e.g. i lock in calmly and finish what i start today."
-            className="neo-input flex-1 min-h-[44px] px-3.5 bg-[#FFFDD0]/50 text-[0.9375rem] font-bold text-[#3F292B]"
-          />
+        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+          <div className="flex flex-1 items-center gap-2">
+            <input
+              type="text"
+              value={customText}
+              onChange={(e) => setCustomText(e.target.value)}
+              maxLength={300}
+              placeholder="e.g. i lock in calmly and finish what i start today."
+              className="neo-input flex-1 min-h-[44px] px-3.5 bg-[#FFFDD0]/50 text-[0.9375rem] font-bold text-[#3F292B]"
+            />
+            <VoiceMicButton
+              compact
+              ariaLabel="speak affirmation"
+              onTranscript={(spoken) =>
+                setCustomText((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken))
+              }
+            />
+          </div>
           <button
             type="submit"
             disabled={saving || !customText.trim()}
@@ -371,10 +381,19 @@ export const ScriptingJournalPanel: React.FC<ScriptingJournalPanelProps> = ({
         )}
 
         <div>
-          <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] flex items-center gap-1.5 mb-1.5">
-            <span>write as if it already happened</span>
-            <Emoji name="sparkles" size={16} />
-          </label>
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] flex items-center gap-1.5">
+              <span>write as if it already happened</span>
+              <Emoji name="sparkles" size={16} />
+            </label>
+            <VoiceMicButton
+              compact
+              ariaLabel="speak scripting journal entry"
+              onTranscript={(spoken) =>
+                setBody((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken))
+              }
+            />
+          </div>
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}

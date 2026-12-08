@@ -1,16 +1,19 @@
-import React, { useEffect, useMemo } from 'react';
-import { Moon } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Moon, Search, X } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
+import { ReadAloudButton } from '../../components/ReadAloudButton';
 import { SkeletonCard } from '../../components/Skeleton';
 import { triggerTaskConfetti } from '../../lib/confetti';
 import { formatDueTimestamp, formatHeaderDate, getTimeGreeting } from '../../lib/date';
 import { ensureFontsLoaded } from '../../lib/fontLoader';
+import { fuzzyMatch } from '../../lib/fuzzySearch';
 import {
   EVENT_TYPES,
   QUADRANTS,
   TASK_FONTS,
   type CalendarEvent,
+  type ExtraTimePercent,
   type FutureNote,
   type NavSection,
   type Quadrant,
@@ -55,6 +58,8 @@ interface HomeViewProps {
   onReplanWithSidekick: (prompt: string) => void;
   hypeWall: ReturnType<typeof useHypeWall>;
   manifest: ReturnType<typeof useManifest>;
+  extraTimePercent?: ExtraTimePercent;
+  ttsRate?: number;
 }
 
 const QUADRANT_KEYS: Quadrant[] = ['q1', 'q2', 'q3', 'q4'];
@@ -84,7 +89,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onReplanWithSidekick,
   hypeWall,
   manifest,
+  extraTimePercent = 0,
+  ttsRate = 1,
 }) => {
+  const [taskSearch, setTaskSearch] = useState('');
   const now = new Date();
   const greeting = getTimeGreeting(now);
   const dateLabel = formatHeaderDate(now);
@@ -96,6 +104,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const openTasks = useMemo(() => tasks.filter((t) => !t.completed), [tasks]);
 
+  const filteredOpenTasks = useMemo(
+    () =>
+      taskSearch.trim()
+        ? openTasks.filter((t) => fuzzyMatch(taskSearch, t.title, t.futureNote))
+        : openTasks,
+    [openTasks, taskSearch]
+  );
+
   const openTasksByQuadrant = useMemo(() => {
     const grouped: Record<Quadrant, TaskItem[]> = {
       q1: [],
@@ -103,11 +119,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
       q3: [],
       q4: [],
     };
-    for (const task of openTasks) {
+    for (const task of filteredOpenTasks) {
       grouped[task.quadrant].push(task);
     }
     return grouped;
-  }, [openTasks]);
+  }, [filteredOpenTasks]);
 
   const totalOpen = openTasks.length;
   const totalCompleted = tasks.length - totalOpen;
@@ -234,6 +250,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           openTasks={openTasks}
           phase={focus.phase}
           displaySeconds={focus.displaySeconds}
+          extraTimePercent={extraTimePercent}
+          effectiveFocusMinutes={focus.effectiveFocusMinutes}
           sessions={focus.sessions}
           distractions={focus.distractions}
           onStartFocus={focus.startFocus}
@@ -275,13 +293,38 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </p>
               </div>
               {!isEmptyDashboard && (
-                <button
-                  type="button"
-                  onClick={() => onAddTaskInQuadrant('q1')}
-                  className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-[0.875rem] sm:text-[1rem] font-bold cursor-pointer"
-                >
-                  + new task
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {totalOpen > 0 && (
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-[#3F292B]/65 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="search"
+                        value={taskSearch}
+                        onChange={(e) => setTaskSearch(e.target.value)}
+                        placeholder="search tasks (typos ok)..."
+                        aria-label="search priority matrix tasks"
+                        className="neo-input min-h-[40px] w-48 sm:w-56 pl-8 pr-7 bg-[#FFFDD0]/60 text-[0.8125rem] font-semibold text-[#3F292B]"
+                      />
+                      {taskSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setTaskSearch('')}
+                          aria-label="clear task search"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-[#3F292B]/70 hover:text-[#670626] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onAddTaskInQuadrant('q1')}
+                    className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-[0.875rem] sm:text-[1rem] font-bold cursor-pointer"
+                  >
+                    + new task
+                  </button>
+                </div>
               )}
             </div>
 
@@ -399,15 +442,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                       )}
                                     </button>
                                   </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => onSnoozeTask(task)}
-                                    aria-label={`snooze "${task.title}"`}
-                                    title="snooze task"
-                                    className="w-8 h-8 rounded-lg hover:bg-[#FEFFAF] flex items-center justify-center text-[#3F292B]/75 hover:text-[#3F292B] shrink-0 cursor-pointer transition-colors"
-                                  >
-                                    <Moon className="w-4 h-4" />
-                                  </button>
+                                  <div className="flex items-center gap-0.5 shrink-0">
+                                    <ReadAloudButton
+                                      compact
+                                      showSpeedSelector={false}
+                                      defaultRate={ttsRate}
+                                      id={`home-task-${task.id}`}
+                                      text={
+                                        task.futureNote
+                                          ? `${task.title}. note: ${task.futureNote}`
+                                          : task.title
+                                      }
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => onSnoozeTask(task)}
+                                      aria-label={`snooze "${task.title}"`}
+                                      title="snooze task"
+                                      className="w-8 h-8 rounded-lg hover:bg-[#FEFFAF] flex items-center justify-center text-[#3F292B]/75 hover:text-[#3F292B] shrink-0 cursor-pointer transition-colors"
+                                    >
+                                      <Moon className="w-4 h-4" />
+                                    </button>
+                                  </div>
                                 </li>
                               );
                             })}
@@ -450,6 +506,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               openTasks={openTasks}
               phase={focus.phase}
               displaySeconds={focus.displaySeconds}
+              extraTimePercent={extraTimePercent}
+              effectiveFocusMinutes={focus.effectiveFocusMinutes}
               sessions={focus.sessions}
               distractions={focus.distractions}
               onStartFocus={focus.startFocus}
@@ -568,6 +626,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <FutureNotesCard
             notes={futureNotes}
             loading={notesLoading}
+            ttsRate={ttsRate}
             onAddNote={(msg) => onAddFutureNote(msg)}
             onDeleteNote={onDeleteFutureNote}
           />

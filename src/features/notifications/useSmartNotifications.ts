@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CalendarEvent, HabitLog, TaskItem } from '../../types';
+import type { CalendarEvent, HabitLog, SleepQuietWindow, TaskItem } from '../../types';
 import { getNowInTimezone } from '../habits/habitUtils';
 
 export type NotificationTone = 'chill' | 'normal' | 'savage';
@@ -116,8 +116,19 @@ export function useSmartNotifications(params: {
   timezone: string;
   permission: NotificationPermission | 'unsupported';
   ready: boolean;
+  sleepQuietWindow?: SleepQuietWindow | null;
 }) {
-  const { tasks, events, habitLogs, dueFlashcards, streak, timezone, permission, ready } = params;
+  const {
+    tasks,
+    events,
+    habitLogs,
+    dueFlashcards,
+    streak,
+    timezone,
+    permission,
+    ready,
+    sleepQuietWindow,
+  } = params;
   const [settings, setSettings] = useState<NotificationSettings>(() =>
     readJson(SETTINGS_KEY, DEFAULT_NOTIFICATION_SETTINGS)
   );
@@ -290,8 +301,12 @@ export function useSmartNotifications(params: {
     if (!due.length) return;
 
     const zoned = getNowInTimezone(timezone, new Date(nowMs));
-    const quiet =
+    const inUserQuiet =
       settings.quietEnabled && isInQuietHours(zoned.hhmm, settings.quietStart, settings.quietEnd);
+    const inSleepQuiet =
+      Boolean(sleepQuietWindow) &&
+      isInQuietHours(zoned.hhmm, sleepQuietWindow!.bedtime, sleepQuietWindow!.wakeTime);
+    const quiet = inUserQuiet || inSleepQuiet;
 
     for (const c of due) {
       firedRef.current[c.id] = nowMs;
@@ -317,7 +332,7 @@ export function useSmartNotifications(params: {
       // Urgent first, newest first, keep the queue short
       return [...added, ...prev].sort((a, b) => Number(Boolean(b.urgent)) - Number(Boolean(a.urgent))).slice(0, 8);
     });
-  }, [candidates, nowMs, ready, permission, settings, timezone]);
+  }, [candidates, nowMs, ready, permission, settings, timezone, sleepQuietWindow]);
 
   // Drop in-app alerts whose task got completed or deleted
   useEffect(() => {

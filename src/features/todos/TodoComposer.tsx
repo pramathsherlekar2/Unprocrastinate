@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, Plus } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
+import { VoiceMicButton } from '../../components/VoiceMicButton';
 import { fromDateTimeInputs } from '../../lib/date';
 import { ensureAllOptionalTaskFonts, ensureFontsLoaded } from '../../lib/fontLoader';
 import {
@@ -198,6 +199,15 @@ export const TodoComposer: React.FC<TodoComposerProps> = ({ compact = false, onA
             } bg-white font-semibold placeholder:text-[#3F292B]/65`}
           />
         </div>
+
+        <VoiceMicButton
+          compact
+          ariaLabel="dictate task title"
+          onTranscript={(spoken) => {
+            setTitle((prev) => (prev ? `${prev.trim()} ${spoken}` : spoken));
+            if (error) setError(null);
+          }}
+        />
 
         {!compact && (
           <button

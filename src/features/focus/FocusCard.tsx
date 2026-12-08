@@ -16,6 +16,8 @@ interface FocusCardProps {
   openTasks: TaskItem[];
   phase: FocusPhase;
   displaySeconds: number;
+  extraTimePercent?: 0 | 25 | 50;
+  effectiveFocusMinutes?: number;
   sessions: FocusSession[];
   distractions: DistractionItem[];
   onStartFocus: (openFullscreen?: boolean) => void;
@@ -25,6 +27,13 @@ interface FocusCardProps {
   onStartBreak: () => void;
   onSkipBreak: () => void;
   onOpenFullscreen: () => void;
+  focusSupportEnabled?: boolean;
+  bedtimeHhmm?: string | null;
+  bodyDoublingEnabled?: boolean;
+  ambientSound?: 'off' | 'rain' | 'brown' | 'hum';
+  onToggleBodyDoubling?: () => void;
+  onChangeAmbientSound?: (sound: 'off' | 'rain' | 'brown' | 'hum') => void;
+  onOpenQuietRooms?: () => void;
 }
 
 export function formatClock(totalSeconds: number): string {
@@ -35,6 +44,35 @@ export function formatClock(totalSeconds: number): string {
     return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function computeTimeLeftUntil(bedtimeHhmm?: string | null): {
+  label: string;
+  pctRemaining: number;
+} {
+  const now = new Date();
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+  let targetMins = 24 * 60;
+  let targetLabel = 'midnight';
+  if (bedtimeHhmm && /^([01]?\d|2[0-3]):([0-5]\d)$/.test(bedtimeHhmm)) {
+    const [h, m] = bedtimeHhmm.split(':').map(Number);
+    const candidate = h * 60 + m;
+    if (candidate > nowMins) {
+      targetMins = candidate;
+    } else if (candidate <= 4 * 60) {
+      targetMins = candidate + 24 * 60;
+    }
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    targetLabel = `${h12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'pm' : 'am'} bedtime`;
+  }
+  const minsLeft = Math.max(0, targetMins - nowMins);
+  const hrs = Math.floor(minsLeft / 60);
+  const remMins = minsLeft % 60;
+  const pctRemaining = Math.max(0, Math.min(100, Math.round((minsLeft / (16 * 60)) * 100)));
+  return {
+    label: `${hrs}h ${remMins}m left until ${targetLabel}`,
+    pctRemaining,
+  };
 }
 
 const PRESETS = [25, 45, 60];
@@ -51,6 +89,8 @@ export const FocusCard: React.FC<FocusCardProps> = ({
   openTasks,
   phase,
   displaySeconds,
+  extraTimePercent = 0,
+  effectiveFocusMinutes,
   sessions,
   distractions,
   onStartFocus,
@@ -60,7 +100,15 @@ export const FocusCard: React.FC<FocusCardProps> = ({
   onStartBreak,
   onSkipBreak,
   onOpenFullscreen,
+  focusSupportEnabled = false,
+  bedtimeHhmm = null,
+  bodyDoublingEnabled = false,
+  ambientSound = 'off',
+  onToggleBodyDoubling,
+  onChangeAmbientSound,
+  onOpenQuietRooms,
 }) => {
+  const shownFocusMins = effectiveFocusMinutes ?? focusMinutes;
   const [showCustom, setShowCustom] = useState(false);
 
   const todayMinutes = useMemo(() => {
@@ -73,11 +121,23 @@ export const FocusCard: React.FC<FocusCardProps> = ({
     return Math.round(totalSecs / 60);
   }, [sessions]);
 
+  const timeLeftToday = useMemo(() => computeTimeLeftUntil(bedtimeHhmm), [bedtimeHhmm]);
+
   const isRunningOrPaused =
     phase === 'running' ||
     phase === 'paused' ||
     phase === 'break_running' ||
     phase === 'break_paused';
+
+  const totalTimerSeconds =
+    phase === 'break_running' || phase === 'break_paused'
+      ? Math.max(60, breakMinutes * 60)
+      : Math.max(60, shownFocusMins * 60);
+  const visualRatio =
+    mode === 'timer' ? Math.max(0, Math.min(1, displaySeconds / totalTimerSeconds)) : 1;
+  const ringRadius = 62;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - visualRatio);
 
   return (
     <section
@@ -138,11 +198,45 @@ export const FocusCard: React.FC<FocusCardProps> = ({
         </button>
       </div>
 
-      {/* Giant Clock Display */}
-      <div className="text-center py-1">
-        <div className="font-display text-[3rem] sm:text-[3.25rem] font-extrabold text-[#3F292B] tracking-tight tabular-nums leading-none">
-          {formatClock(displaySeconds)}
-        </div>
+      {/* Giant Clock Display + Shrinking Circle Visual Timer */}
+      <div className="text-center py-1 flex flex-col items-center">
+        {mode === 'timer' && focusSupportEnabled ? (
+          <div className="relative inline-flex items-center justify-center my-1">
+            <svg width="148" height="148" viewBox="0 0 148 148" aria-hidden="true">
+              <circle
+                cx="74"
+                cy="74"
+                r={ringRadius}
+                fill="#FFFDD0"
+                stroke="#3F292B"
+                strokeOpacity="0.18"
+                strokeWidth="9"
+              />
+              <circle
+                cx="74"
+                cy="74"
+                r={ringRadius}
+                fill="none"
+                stroke={
+                  phase === 'break_running' || phase === 'break_paused' ? '#004F49' : '#670626'
+                }
+                strokeWidth="9"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+                transform="rotate(-90 74 74)"
+                className="transition-[stroke-dashoffset] duration-500"
+              />
+            </svg>
+            <span className="absolute font-display text-[2rem] font-extrabold text-[#3F292B] tracking-tight tabular-nums leading-none">
+              {formatClock(displaySeconds)}
+            </span>
+          </div>
+        ) : (
+          <div className="font-display text-[3rem] sm:text-[3.25rem] font-extrabold text-[#3F292B] tracking-tight tabular-nums leading-none">
+            {formatClock(displaySeconds)}
+          </div>
+        )}
         <p className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/80 mt-2.5 inline-flex items-center justify-center gap-1.5">
           {phase === 'break_running' || phase === 'break_paused' ? (
             <>
@@ -158,7 +252,8 @@ export const FocusCard: React.FC<FocusCardProps> = ({
             <>
               <Emoji name="tomato" size={16} />
               <span>
-                {focusMinutes}m focus · {breakMinutes}m break
+                {shownFocusMins}m focus
+                {extraTimePercent > 0 ? ` (+${extraTimePercent}%)` : ''} · {breakMinutes}m break
               </span>
             </>
           ) : (
@@ -169,6 +264,75 @@ export const FocusCard: React.FC<FocusCardProps> = ({
           )}
         </p>
       </div>
+
+      {/* Focus Support: Time Left Today bar + Study With Me */}
+      {focusSupportEnabled && (
+        <div className="rounded-[16px] border-2 border-[#3F292B] bg-[#FFFDD0]/85 p-3 space-y-2.5">
+          <div>
+            <div className="flex items-center justify-between gap-2 font-mono-label text-[0.75rem] font-semibold text-[#3F292B]">
+              <span>time left today</span>
+              <span>{timeLeftToday.label}</span>
+            </div>
+            <div className="h-2 rounded-full bg-white border border-[#3F292B] overflow-hidden mt-1">
+              <div
+                className="h-full bg-[#004F49] transition-all duration-500"
+                style={{ width: `${timeLeftToday.pctRemaining}%` }}
+              />
+            </div>
+          </div>
+
+          {onToggleBodyDoubling && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#3F292B]/20">
+              <button
+                type="button"
+                aria-pressed={bodyDoublingEnabled}
+                onClick={onToggleBodyDoubling}
+                className={`px-3 py-1.5 rounded-[10px] border-2 border-[#3F292B] text-[0.75rem] font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
+                  bodyDoublingEnabled ? 'bg-[#FEFFAF] text-[#3F292B]' : 'bg-white text-[#3F292B]'
+                }`}
+              >
+                <Emoji name={bodyDoublingEnabled ? 'books' : 'headphones'} size={14} />
+                <span>study with me {bodyDoublingEnabled ? '· ON' : ''}</span>
+              </button>
+
+              {onOpenQuietRooms && (
+                <button
+                  type="button"
+                  onClick={onOpenQuietRooms}
+                  className="text-[0.75rem] font-bold underline text-[#3F292B] cursor-pointer"
+                >
+                  quiet study rooms →
+                </button>
+              )}
+            </div>
+          )}
+
+          {bodyDoublingEnabled && (
+            <div className="rounded-[12px] border border-[#3F292B] bg-white px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 text-[0.8125rem] font-bold text-[#3F292B]">
+                <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#004F49] animate-pulse" />
+                <span>studying beside you — quiet &amp; steady</span>
+              </span>
+              {onChangeAmbientSound && (
+                <div className="flex items-center gap-1">
+                  {(['off', 'rain', 'brown', 'hum'] as const).map((snd) => (
+                    <button
+                      key={snd}
+                      type="button"
+                      onClick={() => onChangeAmbientSound(snd)}
+                      className={`px-2 py-0.5 rounded-[8px] border border-[#3F292B] text-[0.75rem] font-bold cursor-pointer ${
+                        ambientSound === snd ? 'bg-[#3F292B] text-[#FFFDD0]' : 'bg-[#FFFDD0]'
+                      }`}
+                    >
+                      {snd}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Presets & Custom Inputs */}
       {mode === 'timer' && phase === 'idle' && (

@@ -24,8 +24,10 @@ import {
   type StuckReason,
   type TaskColor,
   type TaskFont,
+  type TaskGroupRole,
   type TaskItem,
   type TaskSource,
+  type TaskSubtask,
 } from '../../types';
 
 export function suggestQuadrantFromDue(dueDate: Date | null): Quadrant {
@@ -42,8 +44,35 @@ export interface TaskInput {
   color: TaskColor;
   dueAt: Timestamp | null;
   futureNote?: string | null;
+  subtasks?: TaskSubtask[];
+  groupRoles?: TaskGroupRole[];
   source?: TaskSource;
   externalId?: string | null;
+}
+
+function sanitizeSubtasks(list?: TaskSubtask[]): TaskSubtask[] {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((s) => ({
+      id: typeof s.id === 'string' && s.id.trim() ? s.id.trim().slice(0, 40) : crypto.randomUUID().slice(0, 12),
+      title: typeof s.title === 'string' ? s.title.trim().slice(0, 140) : '',
+      done: Boolean(s.done),
+    }))
+    .filter((s) => s.title.length > 0)
+    .slice(0, 20);
+}
+
+function sanitizeGroupRoles(list?: TaskGroupRole[]): TaskGroupRole[] {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((r) => ({
+      id: typeof r.id === 'string' && r.id.trim() ? r.id.trim().slice(0, 40) : crypto.randomUUID().slice(0, 12),
+      role: typeof r.role === 'string' ? r.role.trim().slice(0, 80) : '',
+      owner: typeof r.owner === 'string' ? r.owner.trim().slice(0, 60) : '',
+      done: Boolean(r.done),
+    }))
+    .filter((r) => r.role.length > 0)
+    .slice(0, 15);
 }
 
 function computeSnoozeDueAt(option: SnoozeOption): Timestamp {
@@ -95,6 +124,8 @@ export function useTasks() {
             color: (data.color as TaskColor) || '#3F292B',
             dueAt: data.dueAt ?? null,
             futureNote: typeof data.futureNote === 'string' ? data.futureNote : null,
+            subtasks: sanitizeSubtasks(data.subtasks),
+            groupRoles: sanitizeGroupRoles(data.groupRoles),
             completed: Boolean(data.completed),
             completedAt: data.completedAt ?? null,
             snoozeCount: typeof data.snoozeCount === 'number' ? data.snoozeCount : 0,
@@ -126,6 +157,8 @@ export function useTasks() {
       const nextOrder =
         tasks.length > 0 ? Math.max(...tasks.map((t) => t.order)) + 1 : 1;
       const note = input.futureNote?.trim().slice(0, 280) || null;
+      const subtasks = sanitizeSubtasks(input.subtasks);
+      const groupRoles = sanitizeGroupRoles(input.groupRoles);
 
       try {
         const docRef = await addDoc(collection(db, path), {
@@ -135,6 +168,8 @@ export function useTasks() {
           color: input.color,
           dueAt: input.dueAt,
           futureNote: note,
+          ...(subtasks.length > 0 ? { subtasks } : {}),
+          ...(groupRoles.length > 0 ? { groupRoles } : {}),
           completed: false,
           completedAt: null,
           snoozeCount: 0,
@@ -182,6 +217,8 @@ export function useTasks() {
       if (!trimmed) return;
       const path = `users/${uid}/tasks/${taskId}`;
       const note = input.futureNote?.trim().slice(0, 280) || null;
+      const subtasks = sanitizeSubtasks(input.subtasks);
+      const groupRoles = sanitizeGroupRoles(input.groupRoles);
       try {
         await updateDoc(doc(db, 'users', uid, 'tasks', taskId), {
           title: trimmed,
@@ -190,8 +227,26 @@ export function useTasks() {
           color: input.color,
           dueAt: input.dueAt,
           futureNote: note,
+          subtasks,
+          groupRoles,
           updatedAt: serverTimestamp(),
         });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
+    },
+    [uid]
+  );
+
+  const updateTaskSubtasksAndRoles = useCallback(
+    async (taskId: string, subtasks?: TaskSubtask[], groupRoles?: TaskGroupRole[]) => {
+      if (!uid) return;
+      const path = `users/${uid}/tasks/${taskId}`;
+      const payload: Record<string, unknown> = { updatedAt: serverTimestamp() };
+      if (subtasks !== undefined) payload.subtasks = sanitizeSubtasks(subtasks);
+      if (groupRoles !== undefined) payload.groupRoles = sanitizeGroupRoles(groupRoles);
+      try {
+        await updateDoc(doc(db, 'users', uid, 'tasks', taskId), payload);
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, path);
       }

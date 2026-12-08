@@ -5,14 +5,32 @@ import { getDeviceTimezone } from '../../lib/date';
 import { detectImageSignature } from '../../lib/fileSecurity';
 import { validatePasswordPolicy } from '../../lib/passwordPolicy';
 import { navigate } from '../../lib/router';
-import { XP_PER_LEVEL, type ProfileDetailsInput } from '../../types';
+import {
+  SUPPORT_OPTIONS,
+  WELLBEING_DISCLAIMER,
+  XP_PER_LEVEL,
+  type AccessibilitySettings,
+  type ProfileDetailsInput,
+  type WellbeingPreferences,
+  type WellbeingSupportKey,
+  type WellbeingSupportProfile,
+} from '../../types';
 import { useAuth } from '../auth/AuthContext';
+import { AccessibilitySettingsPanel } from '../wellbeing/AccessibilitySettingsPanel';
 
 interface ProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
   /** Optional extra section (e.g. notification settings) rendered inside the modal */
   extraSection?: React.ReactNode;
+  supportProfile?: WellbeingSupportProfile;
+  wellbeingPreferences?: WellbeingPreferences;
+  accessibilitySettings?: AccessibilitySettings;
+  onToggleSupport?: (key: WellbeingSupportKey) => Promise<void>;
+  onSaveCampusCounselling?: (input: { name: string; contact: string; hours: string }) => Promise<void>;
+  onSaveAccessibility?: (
+    partial: Partial<Omit<AccessibilitySettings, 'updatedAt'>>
+  ) => Promise<void>;
 }
 
 const PREVIEW_SIZE = 220;
@@ -208,7 +226,17 @@ const CropEditor: React.FC<CropEditorProps> = ({ file, busy, onCancel, onSave })
 
 /* ---------------- Profile modal ---------------- */
 
-export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, extraSection }) => {
+export const ProfileModal: React.FC<ProfileModalProps> = ({
+  isOpen,
+  onClose,
+  extraSection,
+  supportProfile,
+  wellbeingPreferences,
+  accessibilitySettings,
+  onToggleSupport,
+  onSaveCampusCounselling,
+  onSaveAccessibility,
+}) => {
   const {
     user,
     profile,
@@ -218,6 +246,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
     removeAvatar,
     changePassword,
     sendVerificationEmail,
+    deleteWellbeingData,
     deleteAccount,
   } = useAuth();
 
@@ -246,6 +275,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
   const [pwBusy, setPwBusy] = useState(false);
   const [pwMessage, setPwMessage] = useState<string | null>(null);
 
+  const [campusName, setCampusName] = useState('');
+  const [campusContact, setCampusContact] = useState('');
+  const [campusHours, setCampusHours] = useState('');
+  const [campusBusy, setCampusBusy] = useState(false);
+  const [confirmWellbeingDelete, setConfirmWellbeingDelete] = useState(false);
+  const [wellbeingBusy, setWellbeingBusy] = useState(false);
+  const [wellbeingMessage, setWellbeingMessage] = useState<string | null>(null);
+
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [deletePw, setDeletePw] = useState('');
@@ -270,6 +307,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
     setPendingFile(null);
     setPhotoError(null);
     setPwMessage(null);
+    setCampusName(wellbeingPreferences?.campusCounsellingName || '');
+    setCampusContact(wellbeingPreferences?.campusCounsellingContact || '');
+    setCampusHours(wellbeingPreferences?.campusCounsellingHours || '');
+    setConfirmWellbeingDelete(false);
+    setWellbeingMessage(null);
     setDeleteOpen(false);
     setDeleteConfirm('');
     setDeletePw('');
@@ -727,6 +769,186 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
           </div>
         </div>
 
+        {/* My support & private wellbeing controls */}
+        <div className="neo-card-sm bg-white p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-[1.125rem] font-bold inline-flex items-center gap-2">
+              <Emoji name="seedling" size={20} />
+              <span>my support</span>
+            </h3>
+            <span className="neo-pill bg-[#E7F6E7] text-[#3F292B] px-3 py-0.5">private · owner-only</span>
+          </div>
+          <p className="text-[0.875rem] text-[#3F292B]/80 font-medium">
+            optional preferences to tailor how gentle and supportive Unprocrastinate feels. never
+            shared or sent to analytics.
+          </p>
+
+          {supportProfile && onToggleSupport && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {SUPPORT_OPTIONS.map((opt) => {
+                const active = supportProfile[opt.key];
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => void onToggleSupport(opt.key)}
+                    className={`text-left rounded-[14px] border-2 border-[#3F292B] p-3 min-h-[52px] flex items-center justify-between gap-2.5 cursor-pointer transition-colors ${
+                      active ? 'bg-[#FEFFAF]' : 'bg-[#FFFDD0]/40 hover:bg-[#FFFDD0]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Emoji emoji={opt.emoji} size={20} />
+                      <span className="font-bold text-[0.875rem] text-[#3F292B] truncate">
+                        {opt.label}
+                      </span>
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`w-6 h-6 rounded-[6px] border-2 border-[#3F292B] flex items-center justify-center text-[0.75rem] font-extrabold shrink-0 ${
+                        active ? 'bg-[#004F49] text-[#FFFDD0]' : 'bg-white text-transparent'
+                      }`}
+                    >
+                      ✓
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {onSaveCampusCounselling && (
+            <div className="border-t-2 border-dashed border-[#3F292B]/20 pt-4 space-y-2.5">
+              <p className="font-bold text-[0.9375rem] text-[#3F292B]">
+                campus counselling contact
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <input
+                  type="text"
+                  value={campusName}
+                  onChange={(e) => setCampusName(e.target.value)}
+                  placeholder="centre name"
+                  maxLength={120}
+                  className={inputCls}
+                />
+                <input
+                  type="text"
+                  value={campusContact}
+                  onChange={(e) => setCampusContact(e.target.value)}
+                  placeholder="phone or email"
+                  maxLength={160}
+                  className={inputCls}
+                />
+                <input
+                  type="text"
+                  value={campusHours}
+                  onChange={(e) => setCampusHours(e.target.value)}
+                  placeholder="hours / room"
+                  maxLength={120}
+                  className={inputCls}
+                />
+              </div>
+              <button
+                type="button"
+                disabled={campusBusy}
+                onClick={async () => {
+                  setCampusBusy(true);
+                  setWellbeingMessage(null);
+                  try {
+                    await onSaveCampusCounselling({
+                      name: campusName,
+                      contact: campusContact,
+                      hours: campusHours,
+                    });
+                    setWellbeingMessage('campus counselling contact saved');
+                  } catch (err) {
+                    setWellbeingMessage(friendlyError(err, 'couldn’t save contact.'));
+                  } finally {
+                    setCampusBusy(false);
+                  }
+                }}
+                className="neo-btn bg-[#004F49] text-[#FFFDD0] px-4 font-bold text-[0.875rem] cursor-pointer disabled:opacity-60"
+              >
+                {campusBusy ? 'saving…' : 'save counselling contact'}
+              </button>
+            </div>
+          )}
+
+          <div className="border-t-2 border-dashed border-[#3F292B]/20 pt-4 space-y-2.5">
+            {!confirmWellbeingDelete ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[0.875rem] text-[#3F292B]/80">
+                  remove all saved support choices, sleep logs/worries, accessibility settings, and campus counselling info anytime.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setConfirmWellbeingDelete(true)}
+                  className="min-h-[44px] px-4 rounded-[12px] border-2 border-[#670626] bg-white text-[#670626] font-bold text-[0.875rem] cursor-pointer"
+                >
+                  delete my wellbeing data
+                </button>
+              </div>
+            ) : (
+              <div className="rounded-[14px] border-2 border-[#670626] bg-[#FFE9EC] p-3.5 space-y-2.5">
+                <p className="text-[0.875rem] font-bold text-[#670626]">
+                  delete all saved wellbeing data (support choices, sleep schedule/logs/worries, accessibility settings, and campus counselling contact)?
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={wellbeingBusy}
+                    onClick={async () => {
+                      setWellbeingBusy(true);
+                      setWellbeingMessage(null);
+                      try {
+                        await deleteWellbeingData();
+                        setCampusName('');
+                        setCampusContact('');
+                        setCampusHours('');
+                        setConfirmWellbeingDelete(false);
+                        setWellbeingMessage('your wellbeing data has been deleted.');
+                      } catch (err) {
+                        setWellbeingMessage(friendlyError(err, 'couldn’t delete wellbeing data.'));
+                      } finally {
+                        setWellbeingBusy(false);
+                      }
+                    }}
+                    className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 font-bold text-[0.875rem] cursor-pointer disabled:opacity-60"
+                  >
+                    {wellbeingBusy ? 'deleting…' : 'yes, delete wellbeing data'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={wellbeingBusy}
+                    onClick={() => setConfirmWellbeingDelete(false)}
+                    className="min-h-[44px] px-4 rounded-[12px] border-2 border-[#3F292B] bg-white text-[#3F292B] font-bold text-[0.875rem] cursor-pointer"
+                  >
+                    cancel
+                  </button>
+                </div>
+              </div>
+            )}
+            {wellbeingMessage && (
+              <p role="status" className="text-[0.875rem] font-bold text-[#004F49]">
+                {wellbeingMessage}
+              </p>
+            )}
+            <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/75 leading-relaxed">
+              {WELLBEING_DISCLAIMER}
+            </p>
+          </div>
+        </div>
+
+        {/* Accessibility & Reading-Friendly */}
+        {accessibilitySettings && onSaveAccessibility && (
+          <div className="neo-card-sm bg-white p-5 space-y-4">
+            <AccessibilitySettingsPanel
+              settings={accessibilitySettings}
+              onSave={onSaveAccessibility}
+            />
+          </div>
+        )}
+
         {extraSection}
 
         {/* Danger zone */}
@@ -738,7 +960,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
           {!deleteOpen ? (
             <>
               <p className="text-[0.9375rem] text-[#3F292B]">
-                permanently deletes your profile, tasks, habits, events, chats and all other data. this can’t be undone.
+                permanently deletes your profile, tasks, habits, events, chats, wellbeing data, and all other data. this can’t be undone.
               </p>
               <button
                 type="button"

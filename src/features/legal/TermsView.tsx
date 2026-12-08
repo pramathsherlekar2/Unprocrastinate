@@ -65,8 +65,21 @@ export const TermsView: React.FC = () => {
 
           <section className="space-y-2.5">
             <h2 className="font-display text-[1.25rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+              <Emoji name="shield" size={22} />
+              <span>1. eligibility (18+ only)</span>
+            </h2>
+            <p className="text-[1rem] leading-relaxed text-[#3F292B]">
+              Unprocrastinate is available exclusively to users aged 18 and over. By creating an
+              account, you represent and confirm that you are at least 18 years old. If we learn
+              that an account belongs to someone under 18, access will be blocked and the account
+              and its data will be deleted.
+            </p>
+          </section>
+
+          <section className="space-y-2.5">
+            <h2 className="font-display text-[1.25rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
               <Emoji name="check" size={22} />
-              <span>1. acceptable use</span>
+              <span>2. acceptable use</span>
             </h2>
             <p className="text-[1rem] leading-relaxed text-[#3F292B]">
               By signing in to Unprocrastinate, you agree to use the workspace lawfully and keep
@@ -79,7 +92,7 @@ export const TermsView: React.FC = () => {
           <section className="space-y-2.5 rounded-[20px] border-2 border-[#3F292B] bg-[#FEFFAF] p-5">
             <h2 className="font-display text-[1.125rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
               <Emoji name="robot" size={20} />
-              <span>2. AI outputs &amp; disclaimers</span>
+              <span>3. AI outputs &amp; disclaimers</span>
             </h2>
             <p className="text-[1rem] leading-relaxed text-[#3F292B]">
               AI features (including Sidekick, daily plans, Study Lab summaries, quizzes, mock tests,
@@ -93,7 +106,7 @@ export const TermsView: React.FC = () => {
           <section className="space-y-2.5">
             <h2 className="font-display text-[1.25rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
               <Emoji name="sparkles" size={22} />
-              <span>3. you own your content</span>
+              <span>4. you own your content</span>
             </h2>
             <p className="text-[1rem] leading-relaxed text-[#3F292B]">
               You retain full ownership of all tasks, notes, study materials, vision board images,
@@ -106,7 +119,7 @@ export const TermsView: React.FC = () => {
           <section className="space-y-2.5">
             <h2 className="font-display text-[1.25rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
               <Emoji name="warning" size={22} />
-              <span>4. account suspension for abuse</span>
+              <span>5. account suspension for abuse</span>
             </h2>
             <p className="text-[1rem] leading-relaxed text-[#3F292B]">
               We reserve the right to rate-limit, suspend, or terminate accounts involved in
@@ -118,7 +131,7 @@ export const TermsView: React.FC = () => {
           <section className="space-y-2.5">
             <h2 className="font-display text-[1.25rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
               <Emoji name="scroll" size={22} />
-              <span>5. &ldquo;as is&rdquo; service</span>
+              <span>6. &ldquo;as is&rdquo; service</span>
             </h2>
             <p className="text-[1rem] leading-relaxed text-[#3F292B]">
               Unprocrastinate is provided on an &ldquo;as is&rdquo; and &ldquo;as available&rdquo;

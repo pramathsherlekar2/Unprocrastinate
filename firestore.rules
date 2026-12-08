@@ -17,8 +17,17 @@ service cloud.firestore {
           || request.auth.token.email_verified == true);
     }
 
-    function isOwner(uid) {
+    function isRawOwner(uid) {
       return isSignedIn() && isEmailVerified() && request.auth.uid == uid;
+    }
+
+    function isAdultProfile(uid) {
+      let profilePath = /databases/$(database)/documents/users/$(uid);
+      return exists(profilePath) && get(profilePath).data.ageBand == '18+';
+    }
+
+    function isOwner(uid) {
+      return isRawOwner(uid) && isAdultProfile(uid);
     }
 
     function isValidId(id) {
@@ -33,9 +42,8 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function isValidUserProfile(data) {
+    function isValidUserProfileFields(data) {
       return data.keys().hasAll(['name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'createdAt'])
-        && data.keys().hasOnly(['name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'createdAt', 'activeTheme', 'activeSticker', 'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals'])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.email is string && data.email.size() <= 254
         && (data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 2048))
@@ -48,11 +56,30 @@ service cloud.firestore {
         && (!('activeSticker' in data) || (data.activeSticker is string && data.activeSticker.size() >= 1 && data.activeSticker.size() <= 16))
         && (!('memoryEnabled' in data) || data.memoryEnabled is bool)
         && (!('username' in data) || data.username == null || (data.username is string && data.username.matches('^[a-z0-9_.]{3,24}$')))
+        && (!('ageBand' in data) || data.ageBand == '18+')
+        && (!('ageConfirmedAt' in data) || data.ageConfirmedAt == null || data.ageConfirmedAt is timestamp)
         && isOptionalText(data, 'college', 120)
         && isOptionalText(data, 'branch', 120)
         && isOptionalText(data, 'year', 20)
         && isOptionalText(data, 'bio', 300)
         && isOptionalText(data, 'goals', 500);
+    }
+
+    function hasOnlyCurrentUserProfileKeys(data) {
+      return data.keys().hasOnly([
+        'name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'createdAt',
+        'activeTheme', 'activeSticker', 'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals',
+        'ageBand', 'ageConfirmedAt'
+      ]);
+    }
+
+    function hasOnlyExistingCompatibleUserProfileKeys(data) {
+      return data.keys().hasOnly([
+        'name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'createdAt',
+        'activeTheme', 'activeSticker', 'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals',
+        'ageBand', 'ageConfirmedAt',
+        'consentStatus', 'parentEmailMasked', 'consentPolicyVersion', 'consentProof', 'consentRecordedAt', 'consentWithdrawnAt'
+      ]);
     }
 
     function isOptionalText(data, field, maxLen) {
@@ -67,6 +94,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'title', 'quadrant', 'font', 'color', 'dueAt', 'futureNote',
+          'subtasks', 'groupRoles',
           'completed', 'completedAt', 'snoozeCount', 'order',
           'source', 'externalId', 'createdAt', 'updatedAt'
         ])
@@ -76,6 +104,8 @@ service cloud.firestore {
         && data.color in ['#3F292B', '#670626', '#004F49', '#66023C', '#355E3B']
         && (data.dueAt == null || data.dueAt is timestamp)
         && (!('futureNote' in data) || data.futureNote == null || (data.futureNote is string && data.futureNote.size() <= 280))
+        && (!('subtasks' in data) || (data.subtasks is list && data.subtasks.size() <= 20))
+        && (!('groupRoles' in data) || (data.groupRoles is list && data.groupRoles.size() <= 15))
         && data.completed is bool
         && (data.completedAt == null || data.completedAt is timestamp)
         && data.snoozeCount is int && data.snoozeCount >= 0 && data.snoozeCount <= 10000
@@ -87,22 +117,33 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow get: if isValidId(uid) && isOwner(uid);
+      allow get: if isValidId(uid) && isRawOwner(uid);
       allow list: if false;
       allow create: if isValidId(uid)
-        && isOwner(uid)
-        && isValidUserProfile(incoming())
+        && isRawOwner(uid)
+        && hasOnlyCurrentUserProfileKeys(incoming())
+        && isValidUserProfileFields(incoming())
         && incoming().createdAt == request.time
         && incoming().xp == 0
         && incoming().level == 0
-        && incoming().currentStreak == 0;
+        && incoming().currentStreak == 0
+        && incoming().ageBand == '18+'
+        && incoming().ageConfirmedAt == request.time;
       allow update: if isValidId(uid)
-        && isOwner(uid)
-        && isValidUserProfile(incoming())
+        && isRawOwner(uid)
+        && hasOnlyExistingCompatibleUserProfileKeys(incoming())
+        && isValidUserProfileFields(incoming())
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'activeTheme', 'activeSticker', 'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals']);
+        && incoming().ageBand == '18+'
+        && (
+          (existing().ageBand == '18+'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'activeTheme', 'activeSticker', 'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals']))
+          || (!('ageBand' in existing())
+            && incoming().diff(existing()).affectedKeys().hasOnly(['ageBand', 'ageConfirmedAt'])
+            && incoming().ageConfirmedAt == request.time)
+        );
       // Owner can delete their own profile (used by "delete account")
-      allow delete: if isValidId(uid) && isOwner(uid);
+      allow delete: if isValidId(uid) && isRawOwner(uid);
 
       match /tasks/{taskId} {
         allow get: if isValidId(uid) && isValidId(taskId) && isOwner(uid);
@@ -128,12 +169,14 @@ service cloud.firestore {
             // Action 1: Toggle completion
             (incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'completedAt', 'updatedAt'])) ||
             // Action 2: Edit task details
-            (incoming().diff(existing()).affectedKeys().hasOnly(['title', 'quadrant', 'font', 'color', 'dueAt', 'futureNote', 'updatedAt'])) ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['title', 'quadrant', 'font', 'color', 'dueAt', 'futureNote', 'subtasks', 'groupRoles', 'updatedAt'])) ||
             // Action 3: Reorder task
             (incoming().diff(existing()).affectedKeys().hasOnly(['order', 'updatedAt'])) ||
             // Action 4: Snooze task
             (incoming().diff(existing()).affectedKeys().hasOnly(['dueAt', 'snoozeCount', 'updatedAt'])
-              && incoming().snoozeCount == existing().snoozeCount + 1)
+              && incoming().snoozeCount == existing().snoozeCount + 1) ||
+            // Action 5: Inline subtasks / group roles toggle
+            (incoming().diff(existing()).affectedKeys().hasOnly(['subtasks', 'groupRoles', 'updatedAt']))
           );
         allow delete: if isValidId(uid) && isValidId(taskId) && isOwner(uid);
       }
@@ -1063,14 +1106,331 @@ service cloud.firestore {
           allow delete: if isValidId(uid) && settingId == 'config' && isOwner(uid);
         }
       }
+      function isValidWellbeingProfile(data) {
+        return data.keys().hasAll(['sleep', 'learning', 'focus', 'social', 'toughTime', 'lowMood', 'updatedAt'])
+          && data.keys().hasOnly(['sleep', 'learning', 'focus', 'social', 'toughTime', 'lowMood', 'updatedAt'])
+          && data.sleep is bool
+          && data.learning is bool
+          && data.focus is bool
+          && data.social is bool
+          && data.toughTime is bool
+          && data.lowMood is bool
+          && data.updatedAt is timestamp;
+      }
+
+      function isValidWellbeingPreferences(data) {
+        return data.keys().hasAll(['campusCounsellingName', 'campusCounsellingContact', 'campusCounsellingHours', 'onboardingCompletedAt', 'updatedAt'])
+          && data.keys().hasOnly(['campusCounsellingName', 'campusCounsellingContact', 'campusCounsellingHours', 'onboardingCompletedAt', 'updatedAt'])
+          && isOptionalText(data, 'campusCounsellingName', 120)
+          && isOptionalText(data, 'campusCounsellingContact', 160)
+          && isOptionalText(data, 'campusCounsellingHours', 120)
+          && (data.onboardingCompletedAt == null || data.onboardingCompletedAt is timestamp)
+          && data.updatedAt is timestamp;
+      }
+
+      function isValidSleepSettings(data) {
+        return data.keys().hasAll([
+            'manualEnabled',
+            'wakeTime',
+            'targetHours',
+            'windDownEnabled',
+            'windDownNotify',
+            'caffeineCurfewEnabled',
+            'caffeineHoursBefore',
+            'screenCurfewEnabled',
+            'screenMinsBefore',
+            'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'manualEnabled',
+            'wakeTime',
+            'targetHours',
+            'windDownEnabled',
+            'windDownNotify',
+            'caffeineCurfewEnabled',
+            'caffeineHoursBefore',
+            'screenCurfewEnabled',
+            'screenMinsBefore',
+            'updatedAt'
+          ])
+          && data.manualEnabled is bool
+          && data.wakeTime is string && data.wakeTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+          && data.targetHours is number && data.targetHours >= 4 && data.targetHours <= 12
+          && data.windDownEnabled is bool
+          && data.windDownNotify is bool
+          && data.caffeineCurfewEnabled is bool
+          && data.caffeineHoursBefore is int && data.caffeineHoursBefore >= 2 && data.caffeineHoursBefore <= 14
+          && data.screenCurfewEnabled is bool
+          && data.screenMinsBefore is int && data.screenMinsBefore >= 10 && data.screenMinsBefore <= 180
+          && data.updatedAt is timestamp;
+      }
+
+      function isValidAccessibilitySettings(data) {
+        return data.keys().hasAll([
+            'manualEnabled',
+            'font',
+            'textScale',
+            'letterSpacing',
+            'lineSpacing',
+            'tint',
+            'readingRuler',
+            'extraTimePercent',
+            'ttsRate',
+            'audioFlashcardsAutoPlay',
+            'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'manualEnabled',
+            'font',
+            'textScale',
+            'letterSpacing',
+            'lineSpacing',
+            'tint',
+            'readingRuler',
+            'extraTimePercent',
+            'ttsRate',
+            'audioFlashcardsAutoPlay',
+            'updatedAt'
+          ])
+          && data.manualEnabled is bool
+          && data.font in ['default', 'lexend', 'opendyslexic']
+          && data.textScale is int && data.textScale >= 100 && data.textScale <= 150
+          && data.letterSpacing in ['normal', 'relaxed', 'wide']
+          && data.lineSpacing in ['normal', 'relaxed', 'loose']
+          && data.tint in ['default', 'cream', 'peach', 'blue', 'green']
+          && data.readingRuler is bool
+          && data.extraTimePercent in [0, 25, 50]
+          && data.ttsRate is number && data.ttsRate >= 0.75 && data.ttsRate <= 1.5
+          && data.audioFlashcardsAutoPlay is bool
+          && data.updatedAt is timestamp;
+      }
+
+      function isValidSleepLog(data, dateKey) {
+        return data.keys().hasAll(['dateKey', 'quality', 'hoursSlept', 'note', 'createdAt', 'updatedAt'])
+          && data.keys().hasOnly(['dateKey', 'quality', 'hoursSlept', 'note', 'createdAt', 'updatedAt'])
+          && data.dateKey is string && data.dateKey == dateKey
+          && data.quality is int && data.quality >= 1 && data.quality <= 4
+          && (data.hoursSlept == null || (data.hoursSlept is number && data.hoursSlept >= 0 && data.hoursSlept <= 24))
+          && isOptionalText(data, 'note', 400)
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      function isValidWorryNote(data) {
+        return data.keys().hasAll(['text', 'targetDateKey', 'resolved', 'createdAt', 'updatedAt'])
+          && data.keys().hasOnly(['text', 'targetDateKey', 'resolved', 'createdAt', 'updatedAt'])
+          && isNonEmptyText(data, 'text', 500)
+          && data.targetDateKey is string && data.targetDateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && data.resolved is bool
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      function isValidFocusConfig(data) {
+        return data.keys().hasAll(['manualEnabled', 'nowNextOnly', 'hyperfocusAlertEnabled', 'transitionWarnEnabled', 'updatedAt'])
+          && data.keys().hasOnly(['manualEnabled', 'nowNextOnly', 'hyperfocusAlertEnabled', 'transitionWarnEnabled', 'updatedAt'])
+          && data.manualEnabled is bool
+          && data.nowNextOnly is bool
+          && data.hyperfocusAlertEnabled is bool
+          && data.transitionWarnEnabled is bool
+          && data.updatedAt is timestamp;
+      }
+
+      function isValidSocialConfig(data) {
+        return data.keys().hasAll(['manualEnabled', 'updatedAt'])
+          && data.keys().hasOnly(['manualEnabled', 'updatedAt'])
+          && data.manualEnabled is bool
+          && data.updatedAt is timestamp;
+      }
+
+      function isValidToughTimeConfig(data) {
+        return data.keys().hasAll(['manualEnabled', 'calmInterface', 'updatedAt'])
+          && data.keys().hasOnly(['manualEnabled', 'calmInterface', 'updatedAt'])
+          && data.manualEnabled is bool
+          && data.calmInterface is bool
+          && data.updatedAt is timestamp;
+      }
+
+      function isValidFocusReward(data) {
+        return data.keys().hasAll(['title', 'emoji', 'usedCount', 'createdAt', 'updatedAt'])
+          && data.keys().hasOnly(['title', 'emoji', 'usedCount', 'createdAt', 'updatedAt'])
+          && isNonEmptyText(data, 'title', 120)
+          && isNonEmptyText(data, 'emoji', 16)
+          && data.usedCount is int && data.usedCount >= 0 && data.usedCount <= 100000
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      function isValidQuickCapture(data) {
+        return data.keys().hasAll(['text', 'createdAt'])
+          && data.keys().hasOnly(['text', 'createdAt'])
+          && isNonEmptyText(data, 'text', 400)
+          && data.createdAt is timestamp;
+      }
+
+      function isValidSocialStep(data, weekKey) {
+        return data.keys().hasAll(['weekKey', 'text', 'status', 'createdAt', 'updatedAt'])
+          && data.keys().hasOnly(['weekKey', 'text', 'status', 'createdAt', 'updatedAt'])
+          && data.weekKey is string && data.weekKey == weekKey
+          && isNonEmptyText(data, 'text', 180)
+          && data.status in ['active', 'done', 'skipped']
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      function isValidJournalEntry(data) {
+        return data.keys().hasAll(['prompt', 'body', 'moodEmoji', 'createdAt', 'updatedAt'])
+          && data.keys().hasOnly(['prompt', 'body', 'moodEmoji', 'createdAt', 'updatedAt'])
+          && isOptionalText(data, 'prompt', 240)
+          && isNonEmptyText(data, 'body', 8000)
+          && isOptionalText(data, 'moodEmoji', 16)
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      function isValidTrustedContact(data) {
+        return data.keys().hasAll(['name', 'channel', 'value', 'createdAt', 'updatedAt'])
+          && data.keys().hasOnly(['name', 'channel', 'value', 'createdAt', 'updatedAt'])
+          && isNonEmptyText(data, 'name', 80)
+          && data.channel in ['sms', 'whatsapp', 'email']
+          && isNonEmptyText(data, 'value', 160)
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      match /wellbeing/{docId} {
+        allow get: if isValidId(uid) && (docId == 'profile' || docId == 'preferences' || docId == 'sleepSettings' || docId == 'accessibility' || docId == 'focusConfig' || docId == 'socialConfig' || docId == 'toughTimeConfig') && isOwner(uid);
+        allow list: if isValidId(uid) && isOwner(uid);
+        allow create, update: if isValidId(uid)
+          && isOwner(uid)
+          && (
+            (docId == 'profile' && isValidWellbeingProfile(incoming()) && incoming().updatedAt == request.time)
+            || (docId == 'preferences' && isValidWellbeingPreferences(incoming()) && incoming().updatedAt == request.time)
+            || (docId == 'sleepSettings' && isValidSleepSettings(incoming()) && incoming().updatedAt == request.time)
+            || (docId == 'accessibility' && isValidAccessibilitySettings(incoming()) && incoming().updatedAt == request.time)
+            || (docId == 'focusConfig' && isValidFocusConfig(incoming()) && incoming().updatedAt == request.time)
+            || (docId == 'socialConfig' && isValidSocialConfig(incoming()) && incoming().updatedAt == request.time)
+            || (docId == 'toughTimeConfig' && isValidToughTimeConfig(incoming()) && incoming().updatedAt == request.time)
+          );
+        allow delete: if isValidId(uid) && (docId == 'profile' || docId == 'preferences' || docId == 'sleepSettings' || docId == 'accessibility' || docId == 'focusConfig' || docId == 'socialConfig' || docId == 'toughTimeConfig') && isRawOwner(uid);
+      }
+
+      match /wellbeing/sleep {
+        allow read, write: if false;
+
+        match /logs/{dateKey} {
+          allow get: if isValidId(uid) && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && isOwner(uid);
+          allow list: if isValidId(uid) && isOwner(uid);
+          allow create: if isValidId(uid) && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && isOwner(uid)
+            && isValidSleepLog(incoming(), dateKey)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time;
+          allow update: if isValidId(uid) && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && isOwner(uid)
+            && isValidSleepLog(incoming(), dateKey)
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time;
+          allow delete: if isValidId(uid) && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && isRawOwner(uid);
+        }
+
+        match /worries/{worryId} {
+          allow get: if isValidId(uid) && isValidId(worryId) && isOwner(uid);
+          allow list: if isValidId(uid) && isOwner(uid);
+          allow create: if isValidId(uid) && isValidId(worryId) && isOwner(uid)
+            && isValidWorryNote(incoming())
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time;
+          allow update: if isValidId(uid) && isValidId(worryId) && isOwner(uid)
+            && isValidWorryNote(incoming())
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time;
+          allow delete: if isValidId(uid) && isValidId(worryId) && isRawOwner(uid);
+        }
+      }
+
+      match /wellbeing/focus {
+        allow read, write: if false;
+
+        match /rewards/{rewardId} {
+          allow get: if isValidId(uid) && isValidId(rewardId) && isOwner(uid);
+          allow list: if isValidId(uid) && isOwner(uid);
+          allow create: if isValidId(uid) && isValidId(rewardId) && isOwner(uid)
+            && isValidFocusReward(incoming())
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time;
+          allow update: if isValidId(uid) && isValidId(rewardId) && isOwner(uid)
+            && isValidFocusReward(incoming())
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time;
+          allow delete: if isValidId(uid) && isValidId(rewardId) && isRawOwner(uid);
+        }
+
+        match /captures/{captureId} {
+          allow get: if isValidId(uid) && isValidId(captureId) && isOwner(uid);
+          allow list: if isValidId(uid) && isOwner(uid);
+          allow create: if isValidId(uid) && isValidId(captureId) && isOwner(uid)
+            && isValidQuickCapture(incoming())
+            && incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if isValidId(uid) && isValidId(captureId) && isRawOwner(uid);
+        }
+      }
+
+      match /wellbeing/social {
+        allow read, write: if false;
+
+        match /steps/{weekKey} {
+          allow get: if isValidId(uid) && weekKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && isOwner(uid);
+          allow list: if isValidId(uid) && isOwner(uid);
+          allow create: if isValidId(uid) && weekKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && isOwner(uid)
+            && isValidSocialStep(incoming(), weekKey)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time;
+          allow update: if isValidId(uid) && weekKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && isOwner(uid)
+            && isValidSocialStep(incoming(), weekKey)
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time;
+          allow delete: if isValidId(uid) && weekKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && isRawOwner(uid);
+        }
+      }
+
+      match /wellbeing/toughTime {
+        allow read, write: if false;
+
+        match /journal/{entryId} {
+          allow get: if isValidId(uid) && isValidId(entryId) && isOwner(uid);
+          allow list: if isValidId(uid) && isOwner(uid);
+          allow create: if isValidId(uid) && isValidId(entryId) && isOwner(uid)
+            && isValidJournalEntry(incoming())
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time;
+          allow update: if isValidId(uid) && isValidId(entryId) && isOwner(uid)
+            && isValidJournalEntry(incoming())
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time;
+          allow delete: if isValidId(uid) && isValidId(entryId) && isRawOwner(uid);
+        }
+
+        match /contacts/{contactId} {
+          allow get: if isValidId(uid) && isValidId(contactId) && isOwner(uid);
+          allow list: if isValidId(uid) && isOwner(uid);
+          allow create: if isValidId(uid) && isValidId(contactId) && isOwner(uid)
+            && isValidTrustedContact(incoming())
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time;
+          allow update: if isValidId(uid) && isValidId(contactId) && isOwner(uid)
+            && isValidTrustedContact(incoming())
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time;
+          allow delete: if isValidId(uid) && isValidId(contactId) && isRawOwner(uid);
+        }
+      }
     }
 
     // Unique usernames registry: usernames/{username} -> { uid, createdAt }
     match /usernames/{username} {
-      allow get: if isSignedIn() && isEmailVerified() && username.matches('^[a-z0-9_.]{3,24}$');
+      allow get: if isSignedIn() && isEmailVerified() && isAdultProfile(request.auth.uid) && username.matches('^[a-z0-9_.]{3,24}$');
       allow list: if false;
-      allow create: if isSignedIn()
-        && isEmailVerified()
+      allow create: if isOwner(request.auth.uid)
         && username.matches('^[a-z0-9_.]{3,24}$')
         && incoming().keys().hasOnly(['uid', 'createdAt'])
         && incoming().uid == request.auth.uid
@@ -1126,6 +1486,66 @@ service cloud.firestore {
         && isValidCounterUpdate(incoming(), existing(), 'sidekickMessages')
         && (isSignedIn() || incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt', 'pageViews']));
       allow delete: if false;
+    }
+
+    // Privacy-preserving Quiet Study Rooms: anonymous active counts only, zero PII/chat/profiles
+    function isValidQuietRoomId(roomId) {
+      return roomId in ['library', 'rainy_desk', 'night_owl'];
+    }
+
+    function isValidQuietRoom(data) {
+      return data.keys().hasAll(['isPublic', 'label', 'cycleMinutes', 'activeCount', 'updatedAt'])
+        && data.keys().hasOnly(['isPublic', 'label', 'cycleMinutes', 'activeCount', 'updatedAt'])
+        && data.isPublic == true
+        && isNonEmptyText(data, 'label', 60)
+        && data.cycleMinutes in [25, 50]
+        && data.activeCount is int && data.activeCount >= 0 && data.activeCount <= 10000
+        && data.updatedAt is timestamp;
+    }
+
+    match /quietRooms/{roomId} {
+      allow get: if isSignedIn() && isEmailVerified() && isAdultProfile(request.auth.uid)
+        && isValidQuietRoomId(roomId)
+        && (resource == null || resource.data.isPublic == true);
+      allow list: if isSignedIn() && isEmailVerified() && isAdultProfile(request.auth.uid)
+        && existing().isPublic == true;
+      allow create: if isSignedIn() && isEmailVerified() && isAdultProfile(request.auth.uid)
+        && isValidQuietRoomId(roomId)
+        && isValidQuietRoom(incoming())
+        && incoming().activeCount == 1
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/quietRooms/$(roomId)/sessions/$(request.auth.uid));
+      allow update: if isSignedIn() && isEmailVerified() && isAdultProfile(request.auth.uid)
+        && isValidQuietRoomId(roomId)
+        && isValidQuietRoom(incoming())
+        && incoming().isPublic == existing().isPublic
+        && incoming().label == existing().label
+        && incoming().cycleMinutes == existing().cycleMinutes
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['activeCount', 'updatedAt'])
+        && (
+          (incoming().activeCount == existing().activeCount + 1
+            && !exists(/databases/$(database)/documents/quietRooms/$(roomId)/sessions/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/quietRooms/$(roomId)/sessions/$(request.auth.uid)))
+          || (incoming().activeCount == existing().activeCount - 1
+            && exists(/databases/$(database)/documents/quietRooms/$(roomId)/sessions/$(request.auth.uid))
+            && !existsAfter(/databases/$(database)/documents/quietRooms/$(roomId)/sessions/$(request.auth.uid)))
+          || (incoming().activeCount == existing().activeCount
+            && exists(/databases/$(database)/documents/quietRooms/$(roomId)/sessions/$(request.auth.uid)))
+        );
+      allow delete: if false;
+
+      match /sessions/{uid} {
+        allow get: if isValidQuietRoomId(roomId) && isValidId(uid) && isRawOwner(uid);
+        allow list: if false;
+        allow create, update: if isValidQuietRoomId(roomId) && isValidId(uid) && isOwner(uid)
+          && incoming().keys().hasAll(['active', 'expiresAtMs', 'updatedAt'])
+          && incoming().keys().hasOnly(['active', 'expiresAtMs', 'updatedAt'])
+          && incoming().active == true
+          && incoming().expiresAtMs is int
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidQuietRoomId(roomId) && isValidId(uid) && isRawOwner(uid);
+      }
     }
   }
 }

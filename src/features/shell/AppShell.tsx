@@ -2,11 +2,13 @@ import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { LogOut, Plus, RefreshCw, Settings, X } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { Logo } from '../../components/Logo';
+import { ReadingRuler } from '../../components/ReadingRuler';
 import { SkeletonCard } from '../../components/Skeleton';
 import { getDeviceTimezone } from '../../lib/date';
 import {
   DESKTOP_NAV_ITEMS,
   THEME_REWARDS,
+  type ExtraTimePercent,
   type NavSection,
   type Quadrant,
   type TaskItem,
@@ -41,6 +43,12 @@ import { TaskModal } from '../todos/TaskModal';
 import { TodoComposer } from '../todos/TodoComposer';
 import { TodoSidebarPanel } from '../todos/TodoSidebarPanel';
 import { useTasks, type TaskInput } from '../todos/useTasks';
+import { HelpNowSheet } from '../wellbeing/HelpNowSheet';
+import { SupportOnboardingModal } from '../wellbeing/SupportOnboardingModal';
+import { WindDownOverlay } from '../wellbeing/WindDownOverlay';
+import { useAccessibility } from '../wellbeing/useAccessibility';
+import { useSleepSupport } from '../wellbeing/useSleepSupport';
+import { useWellbeing } from '../wellbeing/useWellbeing';
 
 const HabitTrackerView = lazy(() =>
   import('../habits/HabitTrackerView').then((m) => ({ default: m.HabitTrackerView }))
@@ -63,6 +71,9 @@ const HypeWallView = lazy(() =>
 const LoreDropView = lazy(() =>
   import('../loreDrop/LoreDropView').then((m) => ({ default: m.LoreDropView }))
 );
+const WellbeingView = lazy(() =>
+  import('../wellbeing/WellbeingView').then((m) => ({ default: m.WellbeingView }))
+);
 
 const LazyViewFallback: React.FC = () => (
   <div className="space-y-4">
@@ -80,6 +91,7 @@ const MOBILE_TABS: { id: NavSection; emoji: string; label: string }[] = [
 ];
 
 const MORE_MENU_ITEMS: { id: NavSection; emoji: string; label: string }[] = [
+  { id: 'wellbeing', emoji: '🌱', label: 'Wellbeing' },
   { id: 'study', emoji: '🧪', label: 'Study Lab' },
   { id: 'manifest', emoji: '✨', label: 'Manifest mode' },
   { id: 'hype', emoji: '💬', label: 'Hype wall' },
@@ -120,7 +132,26 @@ export const AppShell: React.FC = () => {
     deleteHabit,
     toggleHabitLog,
   } = useHabits();
-  const focus = useFocus();
+  const wellbeing = useWellbeing();
+  const [windDownModalOpen, setWindDownModalOpen] = useState(false);
+  const [extraTimePercent, setExtraTimePercent] = useState<ExtraTimePercent>(0);
+  const [dismissedCurfew, setDismissedCurfew] = useState<{ caffeine: boolean; screen: boolean }>({
+    caffeine: false,
+    screen: false,
+  });
+  const [morningWorriesDismissed, setMorningWorriesDismissed] = useState(false);
+
+  const focus = useFocus(extraTimePercent);
+  const sleepSupport = useSleepSupport(wellbeing.supportProfile.sleep, focus.sessions);
+  const accessibility = useAccessibility(
+    wellbeing.supportProfile.learning,
+    sleepSupport.windDownActive
+  );
+
+  useEffect(() => {
+    setExtraTimePercent(accessibility.settings.extraTimePercent);
+  }, [accessibility.settings.extraTimePercent]);
+
   const {
     notes: futureNotes,
     loading: notesLoading,
@@ -159,7 +190,7 @@ export const AppShell: React.FC = () => {
     dismissReminder,
     notificationPermission,
     requestNotificationPermission,
-  } = useHabitReminders(habits, logs, userTimezone);
+  } = useHabitReminders(habits, logs, userTimezone, sleepSupport.sleepQuietWindow);
 
   const [activeSection, setActiveSection] = useState<NavSection>('home');
   const [modalOpen, setModalOpen] = useState(false);
@@ -170,6 +201,7 @@ export const AppShell: React.FC = () => {
   const [rewardsOpen, setRewardsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [helpNowOpen, setHelpNowOpen] = useState(false);
 
   const workspaceSync = useWorkspaceSync({
     tasks,
@@ -217,6 +249,7 @@ export const AppShell: React.FC = () => {
     eventsLoading,
     timetableSlots,
     timetableLoading,
+    sleepQuietWindow: sleepSupport.sleepQuietWindow,
   });
 
   const studyLab = useStudyLab();
@@ -235,6 +268,7 @@ export const AppShell: React.FC = () => {
     timezone: userTimezone,
     permission: notificationPermission,
     ready: !loading && !eventsLoading && !habitsLoading && Boolean(profile),
+    sleepQuietWindow: sleepSupport.sleepQuietWindow,
   });
 
   const handleAlertDone = (taskId: string) => {
@@ -261,6 +295,142 @@ export const AppShell: React.FC = () => {
     />
   );
 
+  const renderWellbeingBanners = (compact = false) => (
+    <>
+      {sleepSupport.shouldShowWindDownBanner && (
+        <div
+          className={`${compact ? 'mb-4 p-3.5 rounded-[20px]' : 'mb-6 px-5 py-3.5 rounded-[24px]'} border-2 border-[#3F292B] bg-[#CDBDFF] shadow-[4px_4px_0_#3F292B] flex flex-wrap items-center justify-between gap-2.5`}
+        >
+          <span className="text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+            <Emoji name="sleep" size={20} />
+            <span>
+              wind-down started ({sleepSupport.derived.windDownStart}) — dim the screen, park tomorrow&apos;s worries &amp; breathe?
+            </span>
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                sleepSupport.setWindDownActive(true);
+                setWindDownModalOpen(true);
+              }}
+              className="neo-pill bg-[#670626] text-[#FFFDD0] px-3.5 py-1.5 cursor-pointer"
+            >
+              enter wind-down
+            </button>
+            <button
+              type="button"
+              onClick={sleepSupport.dismissWindDownBanner}
+              className="neo-pill bg-white text-[#3F292B] px-3.5 py-1.5 cursor-pointer"
+            >
+              not tonight
+            </button>
+          </div>
+        </div>
+      )}
+
+      {sleepSupport.windDownActive && !windDownModalOpen && (
+        <div
+          className={`${compact ? 'mb-4 p-3 rounded-[20px]' : 'mb-5 px-5 py-3 rounded-[24px]'} border-2 border-[#3F292B] bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B] flex flex-wrap items-center justify-between gap-2`}
+        >
+          <span className="text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+            <Emoji name="sleep" size={18} />
+            <span>dim warm wind-down theme is active</span>
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setWindDownModalOpen(true)}
+              className="neo-pill bg-[#670626] text-[#FFFDD0] px-3 py-1 cursor-pointer"
+            >
+              open wind-down
+            </button>
+            <button
+              type="button"
+              onClick={() => sleepSupport.setWindDownActive(false)}
+              className="neo-pill bg-white text-[#3F292B] px-3 py-1 cursor-pointer"
+            >
+              turn off dim theme
+            </button>
+          </div>
+        </div>
+      )}
+
+      {sleepSupport.inCaffeineCurfew && !dismissedCurfew.caffeine && (
+        <div
+          className={`${compact ? 'mb-4 p-3 rounded-[20px]' : 'mb-5 px-5 py-3 rounded-[24px]'} border-2 border-[#3F292B] bg-[#FFFDD0] shadow-[3px_3px_0_#3F292B] flex flex-wrap items-center justify-between gap-2`}
+        >
+          <span className="text-[0.875rem] font-semibold text-[#3F292B] inline-flex items-center gap-2">
+            <Emoji name="coffee" size={18} />
+            <span>
+              gentle caffeine curfew ({sleepSupport.derived.caffeineCurfewTime}) — skipping caffeine now keeps sleep deeper tonight.
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setDismissedCurfew((p) => ({ ...p, caffeine: true }))}
+            className="neo-pill bg-white text-[#3F292B] px-3 py-1 cursor-pointer"
+          >
+            got it
+          </button>
+        </div>
+      )}
+
+      {sleepSupport.inScreenCurfew && !dismissedCurfew.screen && !sleepSupport.windDownActive && (
+        <div
+          className={`${compact ? 'mb-4 p-3 rounded-[20px]' : 'mb-5 px-5 py-3 rounded-[24px]'} border-2 border-[#3F292B] bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B] flex flex-wrap items-center justify-between gap-2`}
+        >
+          <span className="text-[0.875rem] font-semibold text-[#3F292B] inline-flex items-center gap-2">
+            <Emoji name="phone" size={18} />
+            <span>
+              screen curfew ({sleepSupport.derived.screenCurfewTime}) — good time to lower brightness or wrap up tonight.
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setDismissedCurfew((p) => ({ ...p, screen: true }))}
+            className="neo-pill bg-white text-[#3F292B] px-3 py-1 cursor-pointer"
+          >
+            got it
+          </button>
+        </div>
+      )}
+
+      {!sleepSupport.inWindDownWindow &&
+        sleepSupport.morningWorries.length > 0 &&
+        !morningWorriesDismissed &&
+        activeSection !== 'wellbeing' && (
+          <div
+            className={`${compact ? 'mb-4 p-3 rounded-[20px]' : 'mb-5 px-5 py-3 rounded-[24px]'} border-2 border-[#3F292B] bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B] flex flex-wrap items-center justify-between gap-2`}
+          >
+            <span className="text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+              <Emoji name="sunrise" size={18} />
+              <span>
+                you parked {sleepSupport.morningWorries.length} note
+                {sleepSupport.morningWorries.length === 1 ? '' : 's'} for this morning
+              </span>
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveSection('wellbeing')}
+                className="neo-pill bg-[#004F49] text-[#FFFDD0] px-3 py-1 cursor-pointer"
+              >
+                view in wellbeing →
+              </button>
+              <button
+                type="button"
+                onClick={() => setMorningWorriesDismissed(true)}
+                className="neo-pill bg-white text-[#3F292B] px-3 py-1 cursor-pointer"
+              >
+                dismiss
+              </button>
+            </div>
+          </div>
+        )}
+    </>
+  );
+
   const manifest = useManifest({
     timezone: userTimezone,
     tasks,
@@ -275,6 +445,7 @@ export const AppShell: React.FC = () => {
     streak: profile?.currentStreak ?? 0,
     firstName,
     goals: manifest.goals,
+    sleepQuietWindow: sleepSupport.sleepQuietWindow,
   });
 
   const deadlineRisk = useMemo(
@@ -405,7 +576,11 @@ export const AppShell: React.FC = () => {
   return (
     <div
       className="min-h-screen overflow-x-clip bg-cream-dots text-[#3F292B] transition-colors duration-300"
-      style={{ backgroundColor: themeBg }}
+      style={
+        !sleepSupport.windDownActive && accessibility.settings.tint === 'default'
+          ? { backgroundColor: themeBg }
+          : undefined
+      }
     >
       {/* ================= DESKTOP SHELL (>=768px) ================= */}
       <div className="hidden md:flex min-h-screen">
@@ -439,11 +614,21 @@ export const AppShell: React.FC = () => {
               })}
             </nav>
 
+            <button
+              type="button"
+              onClick={() => setHelpNowOpen(true)}
+              className="w-full min-h-[44px] px-3 py-2 rounded-[14px] border-2 border-[#3F292B] bg-[#FFFDD0] hover:bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B] text-left flex items-center gap-3 text-[0.9375rem] font-extrabold text-[#670626] transition-colors cursor-pointer"
+            >
+              <Emoji name="sos" size={22} />
+              <span>help now</span>
+            </button>
+
             {/* Embedded To-do List (scrolls with nav inside sidebar-scroll) */}
             <TodoSidebarPanel
               tasks={tasks}
               loading={loading}
               hideComposer
+              ttsRate={accessibility.settings.ttsRate}
               onAdd={addTask}
               onToggle={toggleTask}
               onEdit={openEditTaskModal}
@@ -484,6 +669,7 @@ export const AppShell: React.FC = () => {
 
           <main className="flex-1 px-6 lg:px-10 pb-12 pt-2 max-w-[1200px] w-full">
             {renderSmartBanner()}
+            {renderWellbeingBanners(false)}
             {(workspaceSync.importNotice || workspaceSync.needsReconnect) && (
               <div className="mb-6 rounded-[24px] border-2 border-[#3F292B] bg-[#CDBDFF] shadow-[4px_4px_0_#3F292B] px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
                 <p className="text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
@@ -619,6 +805,8 @@ export const AppShell: React.FC = () => {
                 onReplanWithSidekick={handleReplanWithSidekick}
                 hypeWall={hypeWall}
                 manifest={manifest}
+                extraTimePercent={accessibility.settings.extraTimePercent}
+                ttsRate={accessibility.settings.ttsRate}
               />
             ) : (
               <Suspense fallback={<LazyViewFallback />}>
@@ -648,6 +836,8 @@ export const AppShell: React.FC = () => {
                     examPlans={examPlans}
                     examPlansLoading={examPlansLoading}
                     timezone={userTimezone}
+                    sleepQuietWindow={sleepSupport.sleepQuietWindow}
+                    ttsRate={accessibility.settings.ttsRate}
                     calendarAccessToken={calendarAccessToken}
                     onConnectGoogle={connectGoogleCalendar}
                     onClearGoogleToken={clearCalendarToken}
@@ -669,6 +859,15 @@ export const AppShell: React.FC = () => {
                   <StudyLabView
                     studyLab={studyLab}
                     events={events}
+                    extraTimePercent={accessibility.settings.extraTimePercent}
+                    ttsRate={accessibility.settings.ttsRate}
+                    audioFlashcardsAutoPlay={accessibility.settings.audioFlashcardsAutoPlay}
+                    readingRuler={accessibility.settings.readingRuler}
+                    onToggleReadingRuler={() =>
+                      void accessibility.saveAccessibility({
+                        readingRuler: !accessibility.settings.readingRuler,
+                      })
+                    }
                     onAddTask={addTask}
                     onAskSidekick={handleAskSidekickFromStudy}
                   />
@@ -676,6 +875,19 @@ export const AppShell: React.FC = () => {
                   <SidekickView
                     sidekick={sidekick}
                     onToggleMemoryEnabled={setMemoryEnabled}
+                    onOpenHelpNow={() => setHelpNowOpen(true)}
+                    ttsRate={accessibility.settings.ttsRate}
+                    readingRuler={accessibility.settings.readingRuler}
+                    onToggleReadingRuler={() =>
+                      void accessibility.saveAccessibility({
+                        readingRuler: !accessibility.settings.readingRuler,
+                      })
+                    }
+                    campusCounselling={{
+                      name: wellbeing.preferences.campusCounsellingName,
+                      contact: wellbeing.preferences.campusCounsellingContact,
+                      hours: wellbeing.preferences.campusCounsellingHours,
+                    }}
                   />
                 ) : desktopSection === 'manifest' ? (
                   <ManifestView
@@ -693,6 +905,20 @@ export const AppShell: React.FC = () => {
                     notificationPermission={notificationPermission}
                     onRequestNotifications={requestNotificationPermission}
                     onPinToVisionBoard={manifest.addVisionItem}
+                  />
+                ) : desktopSection === 'wellbeing' ? (
+                  <WellbeingView
+                    supportProfile={wellbeing.supportProfile}
+                    preferences={wellbeing.preferences}
+                    sleepSupport={sleepSupport}
+                    accessibility={accessibility}
+                    onToggleSupport={wellbeing.toggleSupportKey}
+                    onSaveCampusCounselling={wellbeing.saveCampusCounselling}
+                    onOpenHelpNow={() => setHelpNowOpen(true)}
+                    onOpenWindDown={() => {
+                      sleepSupport.setWindDownActive(true);
+                      setWindDownModalOpen(true);
+                    }}
                   />
                 ) : (
                   <LoreDropView
@@ -725,6 +951,7 @@ export const AppShell: React.FC = () => {
         {/* Mobile Main View (extra bottom padding clears fixed bottom tab bar & FAB) */}
         <main className="flex-1 px-4 pt-2 pb-28">
           {renderSmartBanner()}
+          {renderWellbeingBanners(true)}
           {(workspaceSync.importNotice || workspaceSync.needsReconnect) && (
             <div className="mb-4 rounded-[20px] border-2 border-[#3F292B] bg-[#CDBDFF] shadow-[4px_4px_0_#3F292B] p-3.5 flex flex-wrap items-center justify-between gap-2">
               <span className="text-[0.875rem] font-bold text-[#3F292B] inline-flex items-center gap-1.5">
@@ -844,6 +1071,8 @@ export const AppShell: React.FC = () => {
               onReplanWithSidekick={handleReplanWithSidekick}
               hypeWall={hypeWall}
               manifest={manifest}
+              extraTimePercent={accessibility.settings.extraTimePercent}
+              ttsRate={accessibility.settings.ttsRate}
             />
           )}
 
@@ -851,6 +1080,7 @@ export const AppShell: React.FC = () => {
             <MobileTodoView
               tasks={tasks}
               loading={loading}
+              ttsRate={accessibility.settings.ttsRate}
               onAdd={addTask}
               onToggle={toggleTask}
               onEdit={openEditTaskModal}
@@ -890,6 +1120,8 @@ export const AppShell: React.FC = () => {
                 examPlans={examPlans}
                 examPlansLoading={examPlansLoading}
                 timezone={userTimezone}
+                sleepQuietWindow={sleepSupport.sleepQuietWindow}
+                ttsRate={accessibility.settings.ttsRate}
                 calendarAccessToken={calendarAccessToken}
                 onConnectGoogle={connectGoogleCalendar}
                 onClearGoogleToken={clearCalendarToken}
@@ -913,6 +1145,15 @@ export const AppShell: React.FC = () => {
               <StudyLabView
                 studyLab={studyLab}
                 events={events}
+                extraTimePercent={accessibility.settings.extraTimePercent}
+                ttsRate={accessibility.settings.ttsRate}
+                audioFlashcardsAutoPlay={accessibility.settings.audioFlashcardsAutoPlay}
+                readingRuler={accessibility.settings.readingRuler}
+                onToggleReadingRuler={() =>
+                  void accessibility.saveAccessibility({
+                    readingRuler: !accessibility.settings.readingRuler,
+                  })
+                }
                 onAddTask={addTask}
                 onAskSidekick={handleAskSidekickFromStudy}
               />
@@ -922,6 +1163,19 @@ export const AppShell: React.FC = () => {
               <SidekickView
                 sidekick={sidekick}
                 onToggleMemoryEnabled={setMemoryEnabled}
+                onOpenHelpNow={() => setHelpNowOpen(true)}
+                ttsRate={accessibility.settings.ttsRate}
+                readingRuler={accessibility.settings.readingRuler}
+                onToggleReadingRuler={() =>
+                  void accessibility.saveAccessibility({
+                    readingRuler: !accessibility.settings.readingRuler,
+                  })
+                }
+                campusCounselling={{
+                  name: wellbeing.preferences.campusCounsellingName,
+                  contact: wellbeing.preferences.campusCounsellingContact,
+                  hours: wellbeing.preferences.campusCounsellingHours,
+                }}
               />
             )}
 
@@ -943,6 +1197,22 @@ export const AppShell: React.FC = () => {
                 notificationPermission={notificationPermission}
                 onRequestNotifications={requestNotificationPermission}
                 onPinToVisionBoard={manifest.addVisionItem}
+              />
+            )}
+
+            {activeSection === 'wellbeing' && (
+              <WellbeingView
+                supportProfile={wellbeing.supportProfile}
+                preferences={wellbeing.preferences}
+                sleepSupport={sleepSupport}
+                accessibility={accessibility}
+                onToggleSupport={wellbeing.toggleSupportKey}
+                onSaveCampusCounselling={wellbeing.saveCampusCounselling}
+                onOpenHelpNow={() => setHelpNowOpen(true)}
+                onOpenWindDown={() => {
+                  sleepSupport.setWindDownActive(true);
+                  setWindDownModalOpen(true);
+                }}
               />
             )}
 
@@ -1075,6 +1345,18 @@ export const AppShell: React.FC = () => {
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  setHelpNowOpen(true);
+                }}
+                className="w-full min-h-[44px] px-3 rounded-[14px] border-2 border-[#3F292B] bg-[#FFBDC5] hover:bg-[#FEFFAF] text-[#670626] flex items-center gap-2.5 text-[0.875rem] font-extrabold cursor-pointer transition-colors"
+              >
+                <Emoji name="sos" size={20} />
+                <span>Help Now</span>
+              </button>
             </div>
 
             <button
@@ -1120,6 +1402,12 @@ export const AppShell: React.FC = () => {
       <ProfileModal
         isOpen={profileOpen}
         onClose={() => setProfileOpen(false)}
+        supportProfile={wellbeing.supportProfile}
+        wellbeingPreferences={wellbeing.preferences}
+        accessibilitySettings={accessibility.settings}
+        onToggleSupport={wellbeing.toggleSupportKey}
+        onSaveCampusCounselling={wellbeing.saveCampusCounselling}
+        onSaveAccessibility={accessibility.saveAccessibility}
         extraSection={
           <NotificationSettingsPanel
             settings={smartNotifications.settings}
@@ -1207,6 +1495,41 @@ export const AppShell: React.FC = () => {
         onAcceptAsTask={workspaceSync.acceptGmailItemAsTask}
         onAcceptAsEvent={workspaceSync.acceptGmailItemAsEvent}
         onDismissGmail={workspaceSync.dismissGmailItem}
+      />
+
+      {/* ================= HELP NOW & SUPPORT ONBOARDING ================= */}
+      <HelpNowSheet
+        open={helpNowOpen}
+        onClose={() => setHelpNowOpen(false)}
+        preferences={wellbeing.preferences}
+        onSaveCampusCounselling={wellbeing.saveCampusCounselling}
+      />
+
+      <SupportOnboardingModal
+        open={wellbeing.shouldShowOnboarding}
+        initialProfile={wellbeing.supportProfile}
+        onSave={wellbeing.saveSupportProfile}
+        onSkip={wellbeing.markOnboardingSeen}
+      />
+
+      {/* ================= READING RULER & SLEEP WIND-DOWN ================= */}
+      <ReadingRuler
+        enabled={accessibility.settings.readingRuler}
+        onClose={() => void accessibility.saveAccessibility({ readingRuler: false })}
+      />
+
+      <WindDownOverlay
+        isOpen={windDownModalOpen}
+        bedtime={sleepSupport.derived.bedtime}
+        tasks={tasks}
+        events={events}
+        worries={sleepSupport.worries}
+        onParkWorry={sleepSupport.parkWorry}
+        onDeleteWorry={sleepSupport.deleteWorry}
+        onClose={(keepDim = true) => {
+          setWindDownModalOpen(false);
+          sleepSupport.setWindDownActive(Boolean(keepDim));
+        }}
       />
     </div>
   );

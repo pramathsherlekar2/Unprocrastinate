@@ -58,9 +58,19 @@
         "memoryEnabled": {
           "type": "boolean",
           "description": "Whether Sidekick long-term memory saving is enabled."
+        },
+        "ageBand": {
+          "type": "string",
+          "enum": ["18+"],
+          "description": "Derived age confirmation band only (exact birth date is never stored)."
+        },
+        "ageConfirmedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when 18+ eligibility was confirmed."
         }
       },
-      "required": ["name", "email", "timezone", "xp", "level", "currentStreak", "createdAt"]
+      "required": ["name", "email", "timezone", "xp", "level", "currentStreak", "createdAt", "ageBand", "ageConfirmedAt"]
     },
     "TaskItem": {
       "title": "TaskItem",
@@ -97,6 +107,14 @@
           "type": "string",
           "maxLength": 280,
           "description": "Optional future-you accountability message."
+        },
+        "subtasks": {
+          "type": "array",
+          "description": "Optional AI or manual editable task subtasks (max 20)."
+        },
+        "groupRoles": {
+          "type": "array",
+          "description": "Optional group project role assignments (max 15)."
         },
         "completed": {
           "type": "boolean",
@@ -974,6 +992,243 @@
     "/users/{uid}/hypeWall/main/settings/config": {
       "schema": { "$ref": "#/entities/HypeWallSettings" },
       "description": "Hype Wall notification schedule configuration."
+    },
+    "/users/{uid}/wellbeing/profile": {
+      "schema": {
+        "title": "WellbeingSupportProfile",
+        "description": "Private owner-only support preferences (no clinical labels).",
+        "type": "object",
+        "properties": {
+          "sleep": { "type": "boolean" },
+          "learning": { "type": "boolean" },
+          "focus": { "type": "boolean" },
+          "social": { "type": "boolean" },
+          "toughTime": { "type": "boolean" },
+          "lowMood": { "type": "boolean" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["sleep", "learning", "focus", "social", "toughTime", "lowMood", "updatedAt"]
+      },
+      "description": "Owner-only wellbeing support preferences (never shared or sent to analytics)."
+    },
+    "/users/{uid}/wellbeing/preferences": {
+      "schema": {
+        "title": "WellbeingPreferences",
+        "description": "Private owner-only wellbeing preferences including campus counselling contact.",
+        "type": "object",
+        "properties": {
+          "campusCounsellingName": { "type": "string", "maxLength": 120 },
+          "campusCounsellingContact": { "type": "string", "maxLength": 160 },
+          "campusCounsellingHours": { "type": "string", "maxLength": 120 },
+          "onboardingCompletedAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["updatedAt"]
+      },
+      "description": "Owner-only wellbeing settings such as campus counselling info."
+    },
+    "/users/{uid}/wellbeing/sleepSettings": {
+      "schema": {
+        "title": "SleepSettings",
+        "description": "Private owner-only sleep schedule, wind-down, and curfew settings.",
+        "type": "object",
+        "properties": {
+          "manualEnabled": { "type": "boolean" },
+          "wakeTime": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+          "targetHours": { "type": "number" },
+          "windDownEnabled": { "type": "boolean" },
+          "windDownNotify": { "type": "boolean" },
+          "caffeineCurfewEnabled": { "type": "boolean" },
+          "caffeineHoursBefore": { "type": "integer" },
+          "screenCurfewEnabled": { "type": "boolean" },
+          "screenMinsBefore": { "type": "integer" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["manualEnabled", "wakeTime", "targetHours", "windDownEnabled", "windDownNotify", "caffeineCurfewEnabled", "caffeineHoursBefore", "screenCurfewEnabled", "screenMinsBefore", "updatedAt"]
+      },
+      "description": "Owner-only sleep schedule and curfew settings."
+    },
+    "/users/{uid}/wellbeing/accessibility": {
+      "schema": {
+        "title": "AccessibilitySettings",
+        "description": "Private owner-only reading & writing preferences (font, text scale, spacing, tint, ruler, extra time, audio settings).",
+        "type": "object",
+        "properties": {
+          "manualEnabled": { "type": "boolean" },
+          "font": { "type": "string", "enum": ["default", "lexend", "opendyslexic"] },
+          "textScale": { "type": "integer" },
+          "letterSpacing": { "type": "string", "enum": ["normal", "relaxed", "wide"] },
+          "lineSpacing": { "type": "string", "enum": ["normal", "relaxed", "loose"] },
+          "tint": { "type": "string", "enum": ["default", "cream", "peach", "blue", "green"] },
+          "readingRuler": { "type": "boolean" },
+          "extraTimePercent": { "type": "integer", "enum": [0, 25, 50] },
+          "ttsRate": { "type": "number" },
+          "audioFlashcardsAutoPlay": { "type": "boolean" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["manualEnabled", "font", "textScale", "letterSpacing", "lineSpacing", "tint", "readingRuler", "extraTimePercent", "ttsRate", "audioFlashcardsAutoPlay", "updatedAt"]
+      },
+      "description": "Owner-only reading-friendly and accessibility preferences."
+    },
+    "/users/{uid}/wellbeing/sleep/logs/{dateKey}": {
+      "schema": {
+        "title": "SleepLogEntry",
+        "description": "Private 10-second morning sleep check-in keyed by YYYY-MM-DD.",
+        "type": "object",
+        "properties": {
+          "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+          "quality": { "type": "integer" },
+          "hoursSlept": { "type": "number" },
+          "note": { "type": "string", "maxLength": 400 },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["dateKey", "quality", "hoursSlept", "note", "createdAt", "updatedAt"]
+      },
+      "description": "Private morning sleep check-in log."
+    },
+    "/users/{uid}/wellbeing/sleep/worries/{worryId}": {
+      "schema": {
+        "title": "WorryNote",
+        "description": "Parked tomorrow worries saved during evening wind-down and surfaced in the morning.",
+        "type": "object",
+        "properties": {
+          "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "targetDateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+          "resolved": { "type": "boolean" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["text", "targetDateKey", "resolved", "createdAt", "updatedAt"]
+      },
+      "description": "Private wind-down worry parking notes."
+    },
+    "/users/{uid}/wellbeing/focusConfig": {
+      "schema": {
+        "title": "FocusSupportConfig",
+        "type": "object",
+        "properties": {
+          "manualEnabled": { "type": "boolean" },
+          "nowNextOnly": { "type": "boolean" },
+          "hyperfocusAlertEnabled": { "type": "boolean" },
+          "transitionWarnEnabled": { "type": "boolean" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["manualEnabled", "nowNextOnly", "hyperfocusAlertEnabled", "transitionWarnEnabled", "updatedAt"]
+      },
+      "description": "Owner-only Focus Support configuration."
+    },
+    "/users/{uid}/wellbeing/focus/rewards/{rewardId}": {
+      "schema": {
+        "title": "FocusReward",
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "maxLength": 120 },
+          "emoji": { "type": "string", "maxLength": 16 },
+          "usedCount": { "type": "integer", "minimum": 0 },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["title", "emoji", "usedCount", "createdAt", "updatedAt"]
+      },
+      "description": "User-created reward menu items offered after hard tasks or focus blocks."
+    },
+    "/users/{uid}/wellbeing/focus/captures/{captureId}": {
+      "schema": {
+        "title": "QuickCaptureItem",
+        "type": "object",
+        "properties": {
+          "text": { "type": "string", "maxLength": 400 },
+          "createdAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["text", "createdAt"]
+      },
+      "description": "Private quick-capture thoughts inbox sorted later by the user."
+    },
+    "/users/{uid}/wellbeing/socialConfig": {
+      "schema": {
+        "title": "SocialSupportConfig",
+        "type": "object",
+        "properties": {
+          "manualEnabled": { "type": "boolean" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["manualEnabled", "updatedAt"]
+      },
+      "description": "Owner-only Social Support configuration."
+    },
+    "/users/{uid}/wellbeing/social/steps/{weekKey}": {
+      "schema": {
+        "title": "SocialStepRecord",
+        "type": "object",
+        "properties": {
+          "weekKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+          "text": { "type": "string", "maxLength": 180 },
+          "status": { "type": "string", "enum": ["active", "done", "skipped"] },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["weekKey", "text", "status", "createdAt", "updatedAt"]
+      },
+      "description": "Optional non-streak weekly social step challenge."
+    },
+    "/users/{uid}/wellbeing/toughTimeConfig": {
+      "schema": {
+        "title": "ToughTimeSupportConfig",
+        "type": "object",
+        "properties": {
+          "manualEnabled": { "type": "boolean" },
+          "calmInterface": { "type": "boolean" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["manualEnabled", "calmInterface", "updatedAt"]
+      },
+      "description": "Owner-only Tough-Time Support and Calm Interface configuration."
+    },
+    "/users/{uid}/wellbeing/toughTime/journal/{entryId}": {
+      "schema": {
+        "title": "WellbeingJournalEntry",
+        "type": "object",
+        "properties": {
+          "prompt": { "type": "string", "maxLength": 240 },
+          "body": { "type": "string", "maxLength": 8000 },
+          "moodEmoji": { "type": "string", "maxLength": 16 },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["prompt", "body", "moodEmoji", "createdAt", "updatedAt"]
+      },
+      "description": "Private owner-only journal entries (never sent to AI unless user explicitly clicks Ask Sidekick)."
+    },
+    "/users/{uid}/wellbeing/toughTime/contacts/{contactId}": {
+      "schema": {
+        "title": "TrustedContact",
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "maxLength": 80 },
+          "channel": { "type": "string", "enum": ["sms", "whatsapp", "email"] },
+          "value": { "type": "string", "maxLength": 160 },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["name", "channel", "value", "createdAt", "updatedAt"]
+      },
+      "description": "Up to 3 trusted personal contacts for one-tap check-in messages."
+    },
+    "/quietRooms/{roomId}": {
+      "schema": {
+        "title": "QuietRoom",
+        "type": "object",
+        "properties": {
+          "isPublic": { "type": "boolean" },
+          "label": { "type": "string", "maxLength": 60 },
+          "cycleMinutes": { "type": "integer", "enum": [25, 50] },
+          "activeCount": { "type": "integer", "minimum": 0 },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["isPublic", "label", "cycleMinutes", "activeCount", "updatedAt"]
+      },
+      "description": "Anonymous shared quiet study rooms exposing only active count and cycle timer (zero user names, profiles, or chat)."
     },
     "/analyticsDaily/{dateKey}": {
       "schema": { "$ref": "#/entities/DailyAnalyticsCounter" },

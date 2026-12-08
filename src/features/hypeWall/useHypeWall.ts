@@ -20,10 +20,12 @@ import type {
   HypeQuote,
   HypeWallSettings,
   ManifestGoal,
+  SleepQuietWindow,
   TaskFont,
 } from '../../types';
 import { useAuth } from '../auth/AuthContext';
 import { getNowInTimezone } from '../habits/habitUtils';
+import { isInQuietHours } from '../notifications/useSmartNotifications';
 import { selectContextAwareQuote, type BuiltInHypePack } from './hypePacks';
 
 export function useHypeWall(params: {
@@ -32,8 +34,9 @@ export function useHypeWall(params: {
   streak: number;
   firstName: string;
   goals: ManifestGoal[];
+  sleepQuietWindow?: SleepQuietWindow | null;
 }) {
-  const { timezone, events, streak, firstName, goals } = params;
+  const { timezone, events, streak, firstName, goals, sleepQuietWindow } = params;
   const { user } = useAuth();
   const uid = user?.uid ?? null;
 
@@ -164,6 +167,12 @@ export function useHypeWall(params: {
     if (!settings?.notificationsEnabled) return;
     if (!settings.reminderTimes?.length) return;
     if (quotes.length === 0) return;
+    if (
+      sleepQuietWindow &&
+      isInQuietHours(nowInTz.hhmm, sleepQuietWindow.bedtime, sleepQuietWindow.wakeTime)
+    ) {
+      return;
+    }
 
     if (!settings.reminderTimes.includes(nowInTz.hhmm)) return;
     const slotKey = `${nowInTz.dateKey}_${nowInTz.hhmm}`;
@@ -195,7 +204,7 @@ export function useHypeWall(params: {
         // Ignore browser notification errors
       }
     }
-  }, [settings, quotes, events, streak, nowInTz.dateKey, nowInTz.hhmm]);
+  }, [settings, quotes, events, streak, nowInTz.dateKey, nowInTz.hhmm, sleepQuietWindow]);
 
   const addQuote = useCallback(
     async (input: {

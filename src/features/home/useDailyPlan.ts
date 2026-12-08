@@ -9,6 +9,7 @@ import type {
   DailyPlanBlock,
   Habit,
   HabitLog,
+  SleepQuietWindow,
   TaskItem,
   TimetableSlot,
 } from '../../types';
@@ -26,6 +27,7 @@ interface UseDailyPlanParams {
   eventsLoading: boolean;
   timetableSlots: TimetableSlot[];
   timetableLoading: boolean;
+  sleepQuietWindow?: SleepQuietWindow | null;
 }
 
 export function useDailyPlan(params: UseDailyPlanParams) {
@@ -40,6 +42,7 @@ export function useDailyPlan(params: UseDailyPlanParams) {
     eventsLoading,
     timetableSlots,
     timetableLoading,
+    sleepQuietWindow,
   } = params;
 
   const uid = auth.currentUser?.uid ?? null;
@@ -141,7 +144,11 @@ export function useDailyPlan(params: UseDailyPlanParams) {
 
     try {
       const idToken = await currentUser.getIdToken();
-      const todayAvail = computeDayAvailability(timetableSlots, zoned.weekday);
+      const todayAvail = computeDayAvailability(
+        timetableSlots,
+        zoned.weekday,
+        sleepQuietWindow
+      );
       const weekdayName = new Date().toLocaleDateString('en-US', {
         weekday: 'long',
       });
@@ -165,6 +172,7 @@ export function useDailyPlan(params: UseDailyPlanParams) {
           })),
           todayHabits: todayHabits.filter((h) => !h.done),
           todayEvents,
+          ...(sleepQuietWindow ? { sleepQuietWindow } : {}),
         }),
       });
 
@@ -201,6 +209,7 @@ export function useDailyPlan(params: UseDailyPlanParams) {
     openTasks,
     todayHabits,
     todayEvents,
+    sleepQuietWindow,
   ]);
 
   // Auto-generate each morning / first open of the day if real items exist and no plan doc exists yet

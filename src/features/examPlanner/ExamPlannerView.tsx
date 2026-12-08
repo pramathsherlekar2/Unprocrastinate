@@ -4,12 +4,14 @@ import { Check, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
 import { SkeletonCard } from '../../components/Skeleton';
+import { VoiceMicButton } from '../../components/VoiceMicButton';
 import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
 import type {
   CalendarEvent,
   ExamPlan,
   ExamPlanSession,
   ExamSubjectInput,
+  SleepQuietWindow,
   TimetableSlot,
 } from '../../types';
 import { useAuth } from '../auth/AuthContext';
@@ -33,6 +35,7 @@ interface ExamPlannerViewProps {
   onDeletePlan: (planId: string) => Promise<void>;
   onCreateTasks: (tasks: TaskInput[]) => Promise<void>;
   onOpenTimetable?: () => void;
+  sleepQuietWindow?: SleepQuietWindow | null;
 }
 
 interface DraftSubjectRow {
@@ -68,6 +71,7 @@ export const ExamPlannerView: React.FC<ExamPlannerViewProps> = ({
   onDeletePlan,
   onCreateTasks,
   onOpenTimetable,
+  sleepQuietWindow,
 }) => {
   const { user } = useAuth();
   const todayStr = toLocalDateKey(new Date());
@@ -110,8 +114,14 @@ export const ExamPlannerView: React.FC<ExamPlannerViewProps> = ({
   }, [rows]);
 
   const upcomingFreeWindows = useMemo(
-    () => getUpcomingFreeWindowsByDate(timetableSlots, planningHorizonDays, new Date()),
-    [timetableSlots, planningHorizonDays]
+    () =>
+      getUpcomingFreeWindowsByDate(
+        timetableSlots,
+        planningHorizonDays,
+        new Date(),
+        sleepQuietWindow
+      ),
+    [timetableSlots, planningHorizonDays, sleepQuietWindow]
   );
 
   const handlePullFromCalendar = () => {
@@ -176,6 +186,7 @@ export const ExamPlannerView: React.FC<ExamPlannerViewProps> = ({
           freeSlotsByDay: upcomingFreeWindows,
           timezone,
           todayDate: todayStr,
+          sleepQuietWindow: sleepQuietWindow ?? undefined,
         }),
       });
 
@@ -407,19 +418,39 @@ export const ExamPlannerView: React.FC<ExamPlannerViewProps> = ({
                   </div>
                 </div>
 
-                <textarea
-                  rows={2}
-                  value={row.topicsText}
-                  onChange={(e) =>
-                    setRows((prev) =>
-                      prev.map((r) =>
-                        r.id === row.id ? { ...r, topicsText: e.target.value } : r
+                <div className="flex items-start gap-2">
+                  <textarea
+                    rows={2}
+                    value={row.topicsText}
+                    onChange={(e) =>
+                      setRows((prev) =>
+                        prev.map((r) =>
+                          r.id === row.id ? { ...r, topicsText: e.target.value } : r
+                        )
                       )
-                    )
-                  }
-                  placeholder="syllabus topics separated by commas or new lines (e.g. ER Diagrams, Normalization 1NF-BCNF, B+ Trees, Transactions & ACID)"
-                  className="neo-input w-full p-3 bg-white text-[0.875rem] font-medium"
-                />
+                    }
+                    placeholder="syllabus topics separated by commas or new lines (e.g. ER Diagrams, Normalization 1NF-BCNF, B+ Trees, Transactions & ACID)"
+                    className="neo-input flex-1 p-3 bg-white text-[0.875rem] font-medium"
+                  />
+                  <VoiceMicButton
+                    compact
+                    ariaLabel={`speak syllabus topics for subject #${idx + 1}`}
+                    onTranscript={(spoken) =>
+                      setRows((prev) =>
+                        prev.map((r) =>
+                          r.id === row.id
+                            ? {
+                                ...r,
+                                topicsText: r.topicsText.trim()
+                                  ? `${r.topicsText.trim()}, ${spoken}`
+                                  : spoken,
+                              }
+                            : r
+                        )
+                      )
+                    }
+                  />
+                </div>
               </div>
             ))}
           </div>
@@ -465,6 +496,14 @@ export const ExamPlannerView: React.FC<ExamPlannerViewProps> = ({
               ? 'no classes saved yet — showing 8am–10pm open windows. add classes in Timetable mode for exact gaps.'
               : `calculated from your ${timetableSlots.length} saved class slots:`}
           </p>
+          {sleepQuietWindow && (
+            <div className="rounded-[12px] border-2 border-[#3F292B] bg-[#E8E2F4] px-3 py-2 font-mono-label text-[0.75rem] font-bold text-[#3F292B] inline-flex items-center gap-1.5">
+              <Emoji name="sleep" size={14} />
+              <span>
+                sleep-safe: quiet {sleepQuietWindow.bedtime}–{sleepQuietWindow.wakeTime}
+              </span>
+            </div>
+          )}
           <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
             {upcomingFreeWindows.slice(0, 7).map((d) => (
               <div

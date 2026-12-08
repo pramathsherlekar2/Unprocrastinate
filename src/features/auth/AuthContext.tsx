@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   deleteUser,
@@ -31,9 +31,14 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { compressImageToDataUrl, saveUserFile } from '../../lib/fileStore';
-import { validatePasswordPolicy } from '../../lib/passwordPolicy';
+import {
+  clearPendingSignupMeta,
+  readPendingSignupMeta,
+  savePendingSignupMeta,
+} from '../../lib/ageGate';
 import { trackEvent } from '../../lib/analytics';
+import { getDeviceTimezone } from '../../lib/date';
+import { compressImageToDataUrl, saveUserFile } from '../../lib/fileStore';
 import {
   auth,
   db,
@@ -41,9 +46,10 @@ import {
   handleFirestoreError,
   OperationType,
 } from '../../lib/firebase';
-import { getDeviceTimezone } from '../../lib/date';
+import { validatePasswordPolicy } from '../../lib/passwordPolicy';
 import {
   XP_PER_LEVEL,
+  type AgeBand,
   type ProfileDetailsInput,
   type ThemeId,
   type UserProfile,
@@ -101,12 +107,24 @@ async function notifyServerAuthAudit(
 interface AuthContextValue {
   user: User | null;
   profile: UserProfile | null;
+  profileLoaded: boolean;
   authReady: boolean;
   isEmailVerified: boolean;
+  needsAgeGate: boolean;
+  isBlockedUnder18Account: boolean;
+  under18Notice: boolean;
+  dismissUnder18Notice: () => void;
   firstName: string;
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
-  signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
+  signUpWithEmail: (
+    name: string,
+    email: string,
+    password: string,
+    ageBand: AgeBand
+  ) => Promise<void>;
+  completeGoogleAgeGate: () => Promise<void>;
+  rejectUnder18AuthUser: () => Promise<void>;
   sendResetEmail: (email: string) => Promise<void>;
   signOutUser: () => Promise<void>;
   reloadVerificationStatus: () => Promise<boolean>;
@@ -124,6 +142,7 @@ interface AuthContextValue {
   removeAvatar: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   sendVerificationEmail: () => Promise<void>;
+  deleteWellbeingData: () => Promise<void>;
   deleteAccount: (currentPassword?: string) => Promise<void>;
 }
 
@@ -148,6 +167,14 @@ const USER_SUBCOLLECTIONS = [
   'memory',
   'dailyPlans',
   'files',
+  'wellbeing',
+  'wellbeing/sleep/logs',
+  'wellbeing/sleep/worries',
+  'wellbeing/focus/rewards',
+  'wellbeing/focus/captures',
+  'wellbeing/social/steps',
+  'wellbeing/toughTime/journal',
+  'wellbeing/toughTime/contacts',
   'studyLab/main/subjects',
   'studyLab/main/flashcards',
   'studyLab/main/quizzes',
@@ -166,7 +193,6 @@ const USER_SUBCOLLECTIONS = [
 ];
 
 async function deleteCollectionBestEffort(path: string): Promise<void> {
-  // Delete in pages so large collections don't time out
   for (let page = 0; page < 50; page += 1) {
     let snap;
     try {
@@ -195,7 +221,6 @@ function cleanText(value: string, max: number): string | null {
 function checkUserEmailVerified(firebaseUser: User | null): boolean {
   if (!firebaseUser) return false;
   if (firebaseUser.emailVerified) return true;
-  // Non-password providers (e.g. Google sign-in) are inherently email-verified
   const usesPassword = firebaseUser.providerData.some((p) => p.providerId === 'password');
   return !usesPassword;
 }
@@ -208,43 +233,61 @@ function deriveFirstName(user: User | null, profile: UserProfile | null): string
   return cleaned.toLowerCase();
 }
 
-async function bootstrapUserDoc(firebaseUser: User, explicitName?: string) {
-  if (!checkUserEmailVerified(firebaseUser)) return;
+async function createUserDocFromMeta(
+  firebaseUser: User,
+  opts: {
+    explicitName?: string;
+  }
+): Promise<boolean> {
+  if (!checkUserEmailVerified(firebaseUser)) return false;
   const userRef = doc(db, 'users', firebaseUser.uid);
   const path = `users/${firebaseUser.uid}`;
   try {
     const snap = await getDoc(userRef);
-    if (!snap.exists()) {
-      const displayName =
-        explicitName?.trim() ||
-        firebaseUser.displayName?.trim() ||
-        firebaseUser.email?.split('@')[0] ||
-        'Student';
-      await setDoc(userRef, {
-        name: displayName.slice(0, 120),
-        email: (firebaseUser.email || '').slice(0, 254),
-        photoURL: firebaseUser.photoURL || null,
-        timezone: getDeviceTimezone().slice(0, 100),
-        xp: 0,
-        level: 0,
-        currentStreak: 0,
-        createdAt: serverTimestamp(),
-      });
-      void trackEvent('sign_up');
-    }
+    if (snap.exists()) return true;
+
+    const displayName =
+      opts.explicitName?.trim() ||
+      firebaseUser.displayName?.trim() ||
+      firebaseUser.email?.split('@')[0] ||
+      'Student';
+
+    await setDoc(userRef, {
+      name: displayName.slice(0, 120),
+      email: (firebaseUser.email || '').slice(0, 254),
+      photoURL: firebaseUser.photoURL || null,
+      timezone: getDeviceTimezone().slice(0, 100),
+      xp: 0,
+      level: 0,
+      currentStreak: 0,
+      createdAt: serverTimestamp(),
+      ageBand: '18+',
+      ageConfirmedAt: serverTimestamp(),
+    });
+    void trackEvent('sign_up');
+    return true;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+    return false;
   }
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [needsAgeGate, setNeedsAgeGate] = useState(false);
+  const [isBlockedUnder18Account, setIsBlockedUnder18Account] = useState(false);
+  const [under18Notice, setUnder18Notice] = useState(false);
   const [customAvatar, setCustomAvatar] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [verificationVersion, setVerificationVersion] = useState(0);
   // In-memory only (never persisted to localStorage/sessionStorage)
   const [calendarAccessToken, setCalendarAccessToken] = useState<string | null>(null);
+
+  const dismissUnder18Notice = useCallback(() => {
+    setUnder18Notice(false);
+  }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
@@ -254,6 +297,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           clearLastActiveMs();
           setCalendarAccessToken(null);
           setProfile(null);
+          setProfileLoaded(false);
+          setNeedsAgeGate(false);
+          setIsBlockedUnder18Account(false);
           setUser(null);
           setAuthReady(true);
           void signOut(auth);
@@ -262,6 +308,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         writeLastActiveMs();
       } else {
         setProfile(null);
+        setProfileLoaded(false);
+        setNeedsAgeGate(false);
+        setIsBlockedUnder18Account(false);
         setCalendarAccessToken(null);
       }
       setUser(firebaseUser);
@@ -312,28 +361,104 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return checkUserEmailVerified(auth.currentUser ?? user);
   }, [user, verificationVersion]);
 
+  const ensureProfileFromSignupOrCheckGate = useCallback(async (firebaseUser: User) => {
+    if (!checkUserEmailVerified(firebaseUser)) return;
+    const userRef = doc(db, 'users', firebaseUser.uid);
+    try {
+      const snap = await getDoc(userRef);
+      if (snap.exists()) {
+        clearPendingSignupMeta();
+        const data = snap.data();
+        const rawAgeBand = data.ageBand;
+        const legacyConsent = data.consentStatus;
+        if (
+          rawAgeBand === '13-17' ||
+          legacyConsent === 'pending' ||
+          legacyConsent === 'withdrawn'
+        ) {
+          setIsBlockedUnder18Account(true);
+          setNeedsAgeGate(false);
+          return;
+        }
+        if (rawAgeBand === '18+') {
+          setIsBlockedUnder18Account(false);
+          setNeedsAgeGate(false);
+          return;
+        }
+        // Existing pre-age-gate account without ageBand: prompt once to confirm 18+
+        setIsBlockedUnder18Account(false);
+        setNeedsAgeGate(true);
+        return;
+      }
+
+      const pendingMeta = readPendingSignupMeta(firebaseUser.uid);
+      if (!pendingMeta) {
+        // New Google sign-in without an 18+ confirmation yet: ask month+year before creating profile
+        setProfileLoaded(true);
+        setIsBlockedUnder18Account(false);
+        setNeedsAgeGate(true);
+        return;
+      }
+
+      const created = await createUserDocFromMeta(firebaseUser, {
+        explicitName: firebaseUser.displayName ?? undefined,
+      });
+      if (created) {
+        clearPendingSignupMeta();
+        setIsBlockedUnder18Account(false);
+        setNeedsAgeGate(false);
+      }
+    } catch (err) {
+      console.error('[auth] profile bootstrap check failed:', err);
+    }
+  }, []);
+
   useEffect(() => {
     if (!authReady || !user || !isEmailVerified) {
       if (!isEmailVerified) {
         setProfile(null);
+        setProfileLoaded(false);
         setCustomAvatar(null);
+        setNeedsAgeGate(false);
+        setIsBlockedUnder18Account(false);
       }
       return;
     }
+
     const uid = user.uid;
     const path = `users/${uid}`;
     const userRef = doc(db, 'users', uid);
 
     let cancelled = false;
-    void bootstrapUserDoc(user).catch((err) => {
+    void ensureProfileFromSignupOrCheckGate(user).catch((err) => {
       if (!cancelled) console.error(err);
     });
 
     const unsubscribe = onSnapshot(
       userRef,
       (snapshot) => {
+        setProfileLoaded(true);
         if (snapshot.exists()) {
           const data = snapshot.data();
+          const rawAgeBand = data.ageBand;
+          const legacyConsent = data.consentStatus;
+          const isLegacyMinorOrConsentBlocked =
+            rawAgeBand === '13-17' ||
+            legacyConsent === 'pending' ||
+            legacyConsent === 'withdrawn';
+          const ageBand: AgeBand | undefined = rawAgeBand === '18+' ? '18+' : undefined;
+
+          if (isLegacyMinorOrConsentBlocked) {
+            setIsBlockedUnder18Account(true);
+            setNeedsAgeGate(false);
+          } else if (ageBand === '18+') {
+            setIsBlockedUnder18Account(false);
+            setNeedsAgeGate(false);
+          } else {
+            // Existing pre-age-gate account without ageBand: ask once on next sign-in
+            setNeedsAgeGate(true);
+          }
+
           setProfile({
             name: typeof data.name === 'string' ? data.name : user.displayName || 'Student',
             email: typeof data.email === 'string' ? data.email : user.email || '',
@@ -352,10 +477,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             year: typeof data.year === 'string' ? data.year : null,
             bio: typeof data.bio === 'string' ? data.bio : null,
             goals: typeof data.goals === 'string' ? data.goals : null,
+            ageBand,
+            ageConfirmedAt: data.ageConfirmedAt ?? null,
           });
+        } else {
+          setProfile(null);
         }
       },
       (error) => {
+        setProfileLoaded(true);
         handleFirestoreError(error, OperationType.GET, path);
       }
     );
@@ -364,11 +494,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       doc(db, 'users', uid, 'files', AVATAR_FILE_ID),
       (snap) => {
         const dataUrl = snap.exists() ? snap.data().dataUrl : null;
-        setCustomAvatar(typeof dataUrl === 'string' && dataUrl.startsWith('data:image/') ? dataUrl : null);
+        setCustomAvatar(
+          typeof dataUrl === 'string' && dataUrl.startsWith('data:image/') ? dataUrl : null
+        );
       },
-      (error) => {
-        // Not fatal: fall back to the Google / stored photo URL
-        console.warn('[profile] could not load custom photo:', error);
+      () => {
         setCustomAvatar(null);
       }
     );
@@ -379,33 +509,48 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubscribeAvatar();
       setCustomAvatar(null);
     };
-  }, [authReady, user, isEmailVerified]);
+  }, [authReady, user, isEmailVerified, ensureProfileFromSignupOrCheckGate]);
 
-  // A custom uploaded photo wins over the Google / auth photo everywhere in the app
   const effectiveProfile = useMemo<UserProfile | null>(
     () => (profile ? { ...profile, photoURL: customAvatar ?? profile.photoURL } : null),
     [profile, customAvatar]
   );
 
   const signInWithGoogle = async () => {
+    setUnder18Notice(false);
     const cred = await signInWithPopup(auth, googleProvider);
     writeLastActiveMs();
-    await bootstrapUserDoc(cred.user);
+    await ensureProfileFromSignupOrCheckGate(cred.user);
   };
 
   const signInWithEmail = async (email: string, password: string) => {
+    setUnder18Notice(false);
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
     writeLastActiveMs();
-    await bootstrapUserDoc(cred.user);
+    if (checkUserEmailVerified(cred.user)) {
+      await ensureProfileFromSignupOrCheckGate(cred.user);
+    }
   };
 
-  const signUpWithEmail = async (name: string, email: string, password: string) => {
+  const signUpWithEmail = async (
+    name: string,
+    email: string,
+    password: string,
+    ageBand: AgeBand
+  ) => {
+    if (ageBand !== '18+') {
+      throw new Error('Unprocrastinate is only available for students aged 18+.');
+    }
     const pwErr = validatePasswordPolicy(password);
     if (pwErr) throw new Error(pwErr);
 
     const trimmedName = name.trim();
     const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
     writeLastActiveMs();
+    savePendingSignupMeta({
+      uid: cred.user.uid,
+      ageBand: '18+',
+    });
     if (trimmedName) {
       await updateProfile(cred.user, { displayName: trimmedName });
     }
@@ -418,6 +563,58 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void notifyServerAuthAudit('/api/auth/event', token, { event: 'signup' });
   };
 
+  const completeGoogleAgeGate = async () => {
+    const current = auth.currentUser;
+    if (!current) throw new Error('Please sign in again.');
+
+    const userRef = doc(db, 'users', current.uid);
+    const snap = await getDoc(userRef);
+    if (snap.exists()) {
+      await updateDoc(userRef, {
+        ageBand: '18+',
+        ageConfirmedAt: serverTimestamp(),
+      });
+      setNeedsAgeGate(false);
+      setIsBlockedUnder18Account(false);
+      return;
+    }
+
+    const created = await createUserDocFromMeta(current, {
+      explicitName: current.displayName ?? undefined,
+    });
+    if (!created) throw new Error('Could not finish creating your profile.');
+    clearPendingSignupMeta();
+    setNeedsAgeGate(false);
+    setIsBlockedUnder18Account(false);
+  };
+
+  const rejectUnder18AuthUser = async () => {
+    const current = auth.currentUser;
+    clearPendingSignupMeta();
+    setNeedsAgeGate(false);
+
+    if (current) {
+      try {
+        const snap = await getDoc(doc(db, 'users', current.uid));
+        if (snap.exists()) {
+          // Existing legacy pre-gate account: block access cleanly and let them delete account or sign out
+          setIsBlockedUnder18Account(true);
+          return;
+        }
+      } catch {
+        // Proceed to sign out / delete unprofiled user
+      }
+      setUnder18Notice(true);
+      try {
+        await deleteUser(current);
+      } catch {
+        await signOut(auth).catch(() => undefined);
+      }
+    } else {
+      setUnder18Notice(true);
+    }
+  };
+
   const reloadVerificationStatus = async (): Promise<boolean> => {
     const current = auth.currentUser;
     if (!current) return false;
@@ -426,7 +623,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setVerificationVersion((v) => v + 1);
     const verified = checkUserEmailVerified(current);
     if (verified) {
-      await bootstrapUserDoc(current);
+      await ensureProfileFromSignupOrCheckGate(current);
     }
     return verified;
   };
@@ -437,7 +634,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOutUser = async () => {
     clearLastActiveMs();
+    clearPendingSignupMeta();
     setCalendarAccessToken(null);
+    setNeedsAgeGate(false);
+    setIsBlockedUnder18Account(false);
     await signOut(auth);
   };
 
@@ -663,7 +863,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const uploadAvatar = async (image: Blob) => {
     if (!user) throw new Error('Please sign in again.');
     if (image.size > 5 * 1024 * 1024) throw new Error('Photo must be under 5 MB.');
-    // 384px JPEG ≈ 20–60 KB — small enough to keep in Firestore
     const dataUrl = await compressImageToDataUrl(image, 384);
     try {
       await saveUserFile(user.uid, AVATAR_FILE_ID, dataUrl, 'avatar.jpg');
@@ -729,12 +928,65 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await sendEmailVerification(current);
   };
 
+  const leaveQuietRoomsBestEffort = async (uid: string) => {
+    for (const roomId of ['library', 'rainy_desk', 'night_owl'] as const) {
+      const roomRef = doc(db, 'quietRooms', roomId);
+      const sessionRef = doc(db, 'quietRooms', roomId, 'sessions', uid);
+      try {
+        await runTransaction(db, async (tx) => {
+          const [roomSnap, sessSnap] = await Promise.all([tx.get(roomRef), tx.get(sessionRef)]);
+          if (!sessSnap.exists()) return;
+          tx.delete(sessionRef);
+          if (roomSnap.exists()) {
+            const cur = Number(roomSnap.data()?.activeCount ?? 1);
+            tx.update(roomRef, {
+              activeCount: Math.max(0, cur - 1),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        });
+      } catch {
+        await deleteDoc(sessionRef).catch(() => undefined);
+      }
+    }
+  };
+
+  const deleteWellbeingData = async () => {
+    const current = auth.currentUser;
+    if (!current) throw new Error('Please sign in again.');
+    const uid = current.uid;
+    try {
+      await Promise.all([
+        deleteDoc(doc(db, 'users', uid, 'wellbeing', 'profile')),
+        deleteDoc(doc(db, 'users', uid, 'wellbeing', 'preferences')),
+        deleteDoc(doc(db, 'users', uid, 'wellbeing', 'sleepSettings')),
+        deleteDoc(doc(db, 'users', uid, 'wellbeing', 'accessibility')),
+        deleteDoc(doc(db, 'users', uid, 'wellbeing', 'focusConfig')),
+        deleteDoc(doc(db, 'users', uid, 'wellbeing', 'socialConfig')),
+        deleteDoc(doc(db, 'users', uid, 'wellbeing', 'toughTimeConfig')),
+        deleteCollectionBestEffort(`users/${uid}/wellbeing/sleep/logs`),
+        deleteCollectionBestEffort(`users/${uid}/wellbeing/sleep/worries`),
+        deleteCollectionBestEffort(`users/${uid}/wellbeing/focus/rewards`),
+        deleteCollectionBestEffort(`users/${uid}/wellbeing/focus/captures`),
+        deleteCollectionBestEffort(`users/${uid}/wellbeing/social/steps`),
+        deleteCollectionBestEffort(`users/${uid}/wellbeing/toughTime/journal`),
+        deleteCollectionBestEffort(`users/${uid}/wellbeing/toughTime/contacts`),
+      ]);
+      try {
+        window.localStorage.removeItem(`unp_journal_lock_${uid}`);
+      } catch {
+        // ignore storage errors
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `users/${uid}/wellbeing`);
+    }
+  };
+
   const deleteAccount = async (currentPassword?: string) => {
     const current = auth.currentUser;
     if (!current) throw new Error('Please sign in again.');
     const uid = current.uid;
 
-    // Firebase requires a recent sign-in before deleting an account
     await reauthenticate(currentPassword);
     const idToken = await current.getIdToken();
 
@@ -750,10 +1002,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       reason: 'account_deleted',
     });
 
+    await leaveQuietRoomsBestEffort(uid);
+
     for (const sub of USER_SUBCOLLECTIONS) {
       await deleteCollectionBestEffort(`users/${uid}/${sub}`);
     }
-    // Chat messages live one level deeper under each chat
     try {
       const chats = await getDocs(query(collection(db, 'users', uid, 'chats'), limit(500)));
       for (const chat of chats.docs) {
@@ -774,7 +1027,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.warn('[delete account] could not delete profile doc:', err)
     );
 
+    try {
+      window.localStorage.removeItem(`unp_journal_lock_${uid}`);
+    } catch {
+      // ignore
+    }
     clearLastActiveMs();
+    clearPendingSignupMeta();
     setCalendarAccessToken(null);
     await deleteUser(current);
   };
@@ -786,12 +1045,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         profile: effectiveProfile,
+        profileLoaded,
         authReady,
         isEmailVerified,
+        needsAgeGate,
+        isBlockedUnder18Account,
+        under18Notice,
+        dismissUnder18Notice,
         firstName,
         signInWithGoogle,
         signInWithEmail,
         signUpWithEmail,
+        completeGoogleAgeGate,
+        rejectUnder18AuthUser,
         sendResetEmail,
         signOutUser,
         reloadVerificationStatus,
@@ -809,6 +1075,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         removeAvatar,
         changePassword,
         sendVerificationEmail,
+        deleteWellbeingData,
         deleteAccount,
       }}
     >

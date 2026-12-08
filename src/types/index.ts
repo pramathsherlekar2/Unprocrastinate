@@ -29,7 +29,8 @@ export type NavSection =
   | 'sidekick'
   | 'manifest'
   | 'hype'
-  | 'lore';
+  | 'lore'
+  | 'wellbeing';
 
 export type ThemeId = 'cream' | 'mint' | 'lavender' | 'peach' | 'mindaro';
 
@@ -38,6 +39,8 @@ export type FocusMode = 'timer' | 'stopwatch';
 export type SnoozeOption = '1h' | 'tonight' | 'tomorrow';
 
 export type StuckReason = 'too_big' | 'unclear' | 'boring' | 'other';
+
+export type AgeBand = '18+';
 
 export interface UserProfile {
   name: string;
@@ -57,6 +60,161 @@ export interface UserProfile {
   year?: string | null;
   bio?: string | null;
   goals?: string | null;
+  ageBand?: AgeBand;
+  ageConfirmedAt?: Timestamp | null;
+}
+
+export type WellbeingSupportKey =
+  | 'sleep'
+  | 'learning'
+  | 'focus'
+  | 'social'
+  | 'toughTime'
+  | 'lowMood';
+
+export interface WellbeingSupportProfile {
+  sleep: boolean;
+  learning: boolean;
+  focus: boolean;
+  social: boolean;
+  toughTime: boolean;
+  lowMood: boolean;
+  updatedAt?: Timestamp | null;
+}
+
+export interface WellbeingPreferences {
+  campusCounsellingName: string | null;
+  campusCounsellingContact: string | null;
+  campusCounsellingHours: string | null;
+  onboardingCompletedAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export const WELLBEING_DISCLAIMER =
+  "Unprocrastinate supports your wellbeing but isn't medical care. If you're struggling, please talk to someone you trust or a professional.";
+
+export interface SupportOptionMeta {
+  key: WellbeingSupportKey;
+  emoji: string;
+  label: string;
+  helper: string;
+}
+
+export const SUPPORT_OPTIONS: SupportOptionMeta[] = [
+  {
+    key: 'sleep',
+    emoji: '😴',
+    label: 'help me sleep better',
+    helper: 'gentler evening wind-down cues & rest-friendly planning',
+  },
+  {
+    key: 'learning',
+    emoji: '📖',
+    label: 'make reading & writing easier',
+    helper: 'clearer formatting, calmer pacing & bite-sized steps',
+  },
+  {
+    key: 'focus',
+    emoji: '🎯',
+    label: 'help me focus & start tasks',
+    helper: 'low-friction starting steps when tasks feel heavy',
+  },
+  {
+    key: 'social',
+    emoji: '🫂',
+    label: 'social situations feel hard',
+    helper: 'pressure-free planning around group work & campus events',
+  },
+  {
+    key: 'toughTime',
+    emoji: '🌧️',
+    label: "I'm going through a tough time",
+    helper: 'softer tone, zero guilt nudges & quick access to real support',
+  },
+  {
+    key: 'lowMood',
+    emoji: '🌤️',
+    label: 'I feel stressed or low a lot',
+    helper: 'calm check-ins, breathing space & grounded support tools',
+  },
+];
+
+export interface SleepSettings {
+  manualEnabled: boolean;
+  wakeTime: string; // HH:MM 24h
+  targetHours: number; // e.g. 8
+  windDownEnabled: boolean;
+  windDownNotify: boolean;
+  caffeineCurfewEnabled: boolean;
+  caffeineHoursBefore: number;
+  screenCurfewEnabled: boolean;
+  screenMinsBefore: number;
+  updatedAt?: Timestamp | null;
+}
+
+export type SleepQualityScore = 1 | 2 | 3 | 4;
+
+export interface SleepLogEntry {
+  dateKey: string; // YYYY-MM-DD
+  quality: SleepQualityScore;
+  hoursSlept: number | null;
+  note: string | null;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface WorryNote {
+  id: string;
+  text: string;
+  targetDateKey: string; // YYYY-MM-DD (morning it was parked for)
+  resolved: boolean;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface SleepQuietWindow {
+  bedtime: string; // HH:MM
+  wakeTime: string; // HH:MM
+}
+
+export type AccessibilityFont = 'default' | 'lexend' | 'opendyslexic';
+export type AccessibilityLetterSpacing = 'normal' | 'relaxed' | 'wide';
+export type AccessibilityLineSpacing = 'normal' | 'relaxed' | 'loose';
+export type AccessibilityTint = 'default' | 'cream' | 'peach' | 'blue' | 'green';
+export type ExtraTimePercent = 0 | 25 | 50;
+
+export interface AccessibilitySettings {
+  manualEnabled: boolean;
+  font: AccessibilityFont;
+  textScale: number; // 100..150
+  letterSpacing: AccessibilityLetterSpacing;
+  lineSpacing: AccessibilityLineSpacing;
+  tint: AccessibilityTint;
+  readingRuler: boolean;
+  extraTimePercent: ExtraTimePercent;
+  ttsRate: number; // 0.75..1.5
+  audioFlashcardsAutoPlay: boolean;
+  updatedAt?: Timestamp | null;
+}
+
+export type SimplifyFormat = 'sentences' | 'bullets' | 'mindmap';
+
+export interface SimplifyMindMapBranch {
+  label: string;
+  items: string[];
+}
+
+export interface SimplifyMindMap {
+  root: string;
+  branches: SimplifyMindMapBranch[];
+}
+
+export interface SimplifyResponse {
+  format: SimplifyFormat;
+  title: string;
+  plainSentences?: string[];
+  bullets?: string[];
+  mindmap?: SimplifyMindMap;
 }
 
 export interface ProfileDetailsInput {
@@ -70,6 +228,19 @@ export interface ProfileDetailsInput {
   timezone: string;
 }
 
+export interface TaskSubtask {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
+export interface TaskGroupRole {
+  id: string;
+  role: string;
+  owner: string;
+  done: boolean;
+}
+
 export interface TaskItem {
   id: string;
   title: string;
@@ -78,12 +249,112 @@ export interface TaskItem {
   color: TaskColor;
   dueAt: Timestamp | null;
   futureNote?: string | null;
+  subtasks?: TaskSubtask[];
+  groupRoles?: TaskGroupRole[];
   completed: boolean;
   completedAt: Timestamp | null;
   snoozeCount: number;
   order: number;
   source: TaskSource;
   externalId: string | null;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface FocusSupportConfig {
+  manualEnabled: boolean;
+  nowNextOnly: boolean;
+  hyperfocusAlertEnabled: boolean;
+  transitionWarnEnabled: boolean;
+  updatedAt?: Timestamp | null;
+}
+
+export interface FocusReward {
+  id: string;
+  title: string;
+  emoji: string;
+  usedCount: number;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface QuickCaptureItem {
+  id: string;
+  text: string;
+  createdAt: Timestamp | null;
+}
+
+export interface TransitionWarning {
+  id: string;
+  kind: 'class' | 'event';
+  title: string;
+  startsAtLabel: string;
+  minutesUntil: number;
+  venueOrLink: string | null;
+}
+
+export interface SocialSupportConfig {
+  manualEnabled: boolean;
+  updatedAt?: Timestamp | null;
+}
+
+export type SocialStepStatus = 'active' | 'done' | 'skipped';
+
+export interface SocialStepRecord {
+  id: string;
+  weekKey: string;
+  text: string;
+  status: SocialStepStatus;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export type SocialPracticeScenario =
+  | 'teacher_doubt'
+  | 'project_group'
+  | 'class_present'
+  | 'ask_notes';
+
+export type QuietRoomId = 'library' | 'rainy_desk' | 'night_owl';
+
+export interface QuietRoom {
+  id: QuietRoomId;
+  isPublic: true;
+  label: string;
+  cycleMinutes: 25 | 50;
+  activeCount: number;
+  updatedAt: Timestamp | null;
+}
+
+export interface SocialMessageTemplate {
+  id: string;
+  label: string;
+  emoji: string;
+  body: string;
+}
+
+export interface ToughTimeSupportConfig {
+  manualEnabled: boolean;
+  calmInterface: boolean;
+  updatedAt?: Timestamp | null;
+}
+
+export type TrustedContactChannel = 'sms' | 'whatsapp' | 'email';
+
+export interface TrustedContact {
+  id: string;
+  name: string;
+  channel: TrustedContactChannel;
+  value: string;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface WellbeingJournalEntry {
+  id: string;
+  prompt: string | null;
+  body: string;
+  moodEmoji: string | null;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
@@ -277,6 +548,7 @@ export const DESKTOP_NAV_ITEMS: NavItem[] = [
   { id: 'manifest', emoji: '✨', label: 'Manifest mode', tagline: 'vision boards & daily intentions' },
   { id: 'hype', emoji: '💬', label: 'Hype wall', tagline: 'pep talks & wins wall' },
   { id: 'lore', emoji: '📜', label: 'Lore Drop', tagline: 'your monthly productivity wrapped' },
+  { id: 'wellbeing', emoji: '🌱', label: 'Wellbeing', tagline: 'support tools, calm & help now' },
 ];
 
 export type CalendarEventType =
