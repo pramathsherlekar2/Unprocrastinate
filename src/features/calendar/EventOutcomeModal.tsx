@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Award, ExternalLink, Upload } from 'lucide-react';
+import { Award, Upload } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import type { CalendarEvent, EventOutcome } from '../../types';
+import { CertificateLink } from './CertificateLink';
 
 interface EventOutcomeModalProps {
   event: CalendarEvent | null;
@@ -50,13 +51,7 @@ export const EventOutcomeModal: React.FC<EventOutcomeModalProps> = ({
       onClose();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'could not save outcome';
-      if (msg.includes('storage/')) {
-        setError(
-          `certificate upload failed (${msg}). check that Firebase Storage is enabled in your Firebase Console, or save without a file.`
-        );
-      } else {
-        setError(msg);
-      }
+      setError(msg.startsWith('{') ? 'certificate upload failed. try a smaller file, or save without one.' : msg);
     } finally {
       setSaving(false);
     }
@@ -136,21 +131,16 @@ export const EventOutcomeModal: React.FC<EventOutcomeModalProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono-label text-[0.875rem] font-medium text-[#3F292B] inline-flex items-center gap-1.5">
                 <Award className="w-4 h-4 text-[#670626]" />
-                <span>certificate upload (Firebase Storage)</span>
+                <span>certificate upload (image, or PDF under 650 KB)</span>
               </span>
             </div>
 
             {event.certificateUrl && (
-              <a
-                href={event.certificateUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+              <CertificateLink
+                url={event.certificateUrl}
+                name={event.certificateName || 'view uploaded certificate'}
                 className="neo-pill bg-[#CAD183] text-[#3F292B] px-3 py-1.5 inline-flex items-center gap-1.5"
-              >
-                <Emoji name="paperclip" size={14} />
-                <span>{event.certificateName || 'view uploaded certificate'}</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+              />
             )}
 
             <label className="flex items-center justify-center gap-2 min-h-[44px] px-3 rounded-[14px] border-2 border-dashed border-[#3F292B]/50 bg-[#FFFDD0]/60 text-[0.875rem] font-bold cursor-pointer hover:bg-[#FEFFAF]">
