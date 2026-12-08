@@ -8,6 +8,7 @@ import {
   type WellbeingSupportKey,
   type WellbeingSupportProfile,
 } from '../../types';
+import { useAuth } from '../auth/AuthContext';
 import { AccessibilitySettingsPanel } from './AccessibilitySettingsPanel';
 import { SleepSupportPanel } from './SleepSupportPanel';
 import { SocialSupportPanel } from './SocialSupportPanel';
@@ -50,6 +51,7 @@ export const WellbeingView: React.FC<WellbeingViewProps> = ({
   onOpenHelpNow,
   onOpenWindDown,
 }) => {
+  const { isEmailVerified, profile } = useAuth();
   const [editingCampus, setEditingCampus] = useState(false);
   const [campusName, setCampusName] = useState(preferences.campusCounsellingName || '');
   const [campusContact, setCampusContact] = useState(preferences.campusCounsellingContact || '');
@@ -83,8 +85,19 @@ export const WellbeingView: React.FC<WellbeingViewProps> = ({
     }
   };
 
+  const blockedReason = !isEmailVerified
+    ? 'verify your email first (check your inbox), then reload — wellbeing tools save only for verified accounts.'
+    : profile && profile.ageBand !== '18+'
+      ? 'confirm you’re 18+ in your profile to use the wellbeing tools.'
+      : null;
+
   return (
     <div className="space-y-6 pb-32 md:pb-10">
+      {blockedReason && (
+        <div role="alert" className="neo-card-sm bg-[#FFBDC5] px-4 py-3 text-[0.9375rem] font-bold text-[#3F292B]">
+          ⚠️ {blockedReason}
+        </div>
+      )}
       {/* Header + Prominent Help Now */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

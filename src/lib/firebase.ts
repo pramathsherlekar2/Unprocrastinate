@@ -47,6 +47,8 @@ function maskEmail(email: string | null | undefined): string | null {
   return `${email.charAt(0)}***${email.slice(at)}`;
 }
 
+export const FIRESTORE_WRITE_ERROR_EVENT = 'unp-firestore-write-error';
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
@@ -70,6 +72,18 @@ export function handleFirestoreError(
     path,
   };
   console.error('Firestore Error:', JSON.stringify(errInfo));
+  // Let the UI tell the user a save failed instead of the button silently doing nothing.
+  if (typeof window !== 'undefined' && operationType !== OperationType.GET && operationType !== OperationType.LIST) {
+    try {
+      window.dispatchEvent(
+        new CustomEvent(FIRESTORE_WRITE_ERROR_EVENT, {
+          detail: { path, operationType, message: errInfo.error },
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }
   throw new Error(JSON.stringify(errInfo));
 }
 
