@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { notifyBlocked } from './blockedNotice';
 import type {
   ToughTimeSupportConfig,
   TrustedContact,
@@ -143,7 +144,10 @@ export function useToughTimeSupport(supportToughTimeEnabled: boolean) {
 
   const saveConfig = useCallback(
     async (patch: Partial<Omit<ToughTimeSupportConfig, 'updatedAt'>>) => {
-      if (!uid || !canAccess) return;
+      if (!uid || !canAccess) {
+        notifyBlocked(isEmailVerified, profile?.ageBand);
+        returnNone;
+      }
       const next = { ...config, ...patch };
       const path = `users/${uid}/wellbeing/toughTimeConfig`;
       try {
@@ -161,7 +165,10 @@ export function useToughTimeSupport(supportToughTimeEnabled: boolean) {
 
   const saveJournalEntry = useCallback(
     async (input: { id?: string; prompt: string | null; body: string; moodEmoji: string | null }) => {
-      if (!uid || !canAccess) return null;
+      if (!uid || !canAccess) {
+        notifyBlocked(isEmailVerified, profile?.ageBand);
+        return null;
+      }
       const body = input.body.trim().slice(0, 8000);
       if (!body) return null;
       const id = input.id || newId();
@@ -204,7 +211,10 @@ export function useToughTimeSupport(supportToughTimeEnabled: boolean) {
 
   const addContact = useCallback(
     async (name: string, channel: TrustedContactChannel, rawValue: string): Promise<string | null> => {
-      if (!uid || !canAccess) return 'please sign in first';
+      if (!uid || !canAccess) {
+        notifyBlocked(isEmailVerified, profile?.ageBand);
+        return 'please sign in first';
+      }
       if (contacts.length >= MAX_TRUSTED_CONTACTS) return `you can keep up to ${MAX_TRUSTED_CONTACTS} people here`;
       const cleanName = name.trim().slice(0, 80);
       if (!cleanName) return 'add a name';

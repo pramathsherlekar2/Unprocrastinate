@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { notifyBlocked } from './blockedNotice';
 import { isDateInSleepQuietHours } from '../../lib/sleepUtils';
 import type {
   CalendarEvent,
@@ -171,6 +172,10 @@ export function useFocusSupport(params: {
   const saveFocusConfig = useCallback(
     async (patch: Partial<Omit<FocusSupportConfig, 'updatedAt'>>) => {
       if (!uid) return;
+      if (!canAccess) {
+        notifyBlocked(isEmailVerified, profile?.ageBand);
+        return;
+      }
       const merged: FocusSupportConfig = {
         ...config,
         ...patch,

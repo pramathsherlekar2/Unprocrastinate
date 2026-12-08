@@ -27,6 +27,7 @@ export const SaveErrorToast: React.FC = () => {
   }, []);
 
   if (!detail) return null;
+  const blocked = detail.message.startsWith('blocked: ') ? detail.message.slice(9) : null;
   const denied = /permission|insufficient/i.test(detail.message);
   const offline = /offline|unavailable|network/i.test(detail.message);
 
@@ -37,11 +38,13 @@ export const SaveErrorToast: React.FC = () => {
     >
       <p className="font-bold text-[0.9375rem] text-[#3F292B]">couldn’t save that 😕</p>
       <p className="text-[0.8125rem] font-medium text-[#3F292B]">
-        {denied
+        {blocked
+          ? blocked
+          : denied
           ? 'the database blocked it. this usually means the latest Firestore rules haven’t been published yet (Firebase console → Firestore → Rules → Publish), or your email isn’t verified.'
           : offline
             ? 'you seem to be offline. it will work once you’re back online.'
-            : 'something went wrong. please try again in a moment.'}
+            : `something went wrong: ${detail.message.slice(0, 160)}`}
       </p>
       {detail.path && <p className="font-mono-label text-[0.6875rem] text-[#3F292B]/60 break-all">{detail.path}</p>}
       <button

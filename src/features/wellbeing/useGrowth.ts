@@ -12,6 +12,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { notifyBlocked } from './blockedNotice';
 import { dateFromKey, dateKeyOf, newDocId, tsToMs } from '../../lib/dateKeys';
 import type {
   CalendarEvent,
@@ -93,7 +94,10 @@ export function useGrowth() {
   /** Records that a skill was used; returns the log id so the user can rate it. */
   const logSkill = useCallback(
     async (skill: CopingSkill): Promise<string | null> => {
-      if (!uid || !canAccess) return null;
+      if (!uid || !canAccess) {
+        notifyBlocked(isEmailVerified, profile?.ageBand);
+        return null;
+      }
       const id = newDocId();
       try {
         await setDoc(doc(db, 'users', uid, 'wellbeing', 'growth', 'toolkitLog', id), {
@@ -228,7 +232,10 @@ export function useResultsDays(events: CalendarEvent[]) {
       event: { id: string; title: string; dateKey: string },
       patch: Partial<Pick<ResultsDayRecord, 'planB' | 'talkTo' | 'futureNote' | 'outcome'>>
     ) => {
-      if (!uid || !canAccess) return;
+      if (!uid || !canAccess) {
+        notifyBlocked(isEmailVerified, profile?.ageBand);
+        returnNone;
+      }
       const existing = records.find((r) => r.id === event.id);
       const clip = (v: string | null | undefined, n: number) => (v && v.trim() ? v.trim().slice(0, n) : null);
       try {

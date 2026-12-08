@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { useAuth } from '../auth/AuthContext';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { notifyBlocked } from './blockedNotice';
 import { toDateKey } from '../../lib/date';
 import {
   DEFAULT_SLEEP_SETTINGS,
@@ -204,6 +205,10 @@ export function useSleepSupport(
   const saveSleepSettings = useCallback(
     async (partial: Partial<Omit<SleepSettings, 'updatedAt'>>) => {
       if (!user) return;
+      if (!canAccess) {
+        notifyBlocked(isEmailVerified, profile?.ageBand);
+        return;
+      }
       const merged: SleepSettings = { ...settings, ...partial };
       const ref = doc(db, 'users', user.uid, 'wellbeing', 'sleepSettings');
       try {

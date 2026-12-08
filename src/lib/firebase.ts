@@ -49,6 +49,16 @@ function maskEmail(email: string | null | undefined): string | null {
 
 export const FIRESTORE_WRITE_ERROR_EVENT = 'unp-firestore-write-error';
 
+/** Tells the UI a save was skipped because the account can't use this feature yet. */
+export function notifySaveBlocked(path: string, reason: string): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent(FIRESTORE_WRITE_ERROR_EVENT, {
+      detail: { path, operationType: OperationType.WRITE, message: `blocked: ${reason}` },
+    })
+  );
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
@@ -73,7 +83,8 @@ export function handleFirestoreError(
   };
   console.error('Firestore Error:', JSON.stringify(errInfo));
   // Let the UI tell the user a save failed instead of the button silently doing nothing.
-  if (typeof window !== 'undefined' && operationType !== OperationType.GET && operationType !== OperationType.LIST) {
+  const isDenied = /permission|insufficient/i.test(errInfo.error);
+  if (typeof window !== 'undefined' && (isDenied || (operationType !== OperationType.GET && operationType !== OperationType.LIST))) {
     try {
       window.dispatchEvent(
         new CustomEvent(FIRESTORE_WRITE_ERROR_EVENT, {
