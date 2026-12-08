@@ -30,7 +30,8 @@ export type NavSection =
   | 'manifest'
   | 'hype'
   | 'lore'
-  | 'wellbeing';
+  | 'wellbeing'
+  | 'map';
 
 export type ThemeId = 'cream' | 'mint' | 'lavender' | 'peach' | 'mindaro';
 
@@ -251,6 +252,7 @@ export interface TaskItem {
   futureNote?: string | null;
   subtasks?: TaskSubtask[];
   groupRoles?: TaskGroupRole[];
+  placeId?: string | null;
   completed: boolean;
   completedAt: Timestamp | null;
   snoozeCount: number;
@@ -548,6 +550,7 @@ export const DESKTOP_NAV_ITEMS: NavItem[] = [
   { id: 'habits', emoji: '🔥', label: 'Habit tracker', tagline: 'daily loops & streak reports' },
   { id: 'calendar', emoji: '📅', label: 'Event calendar', tagline: 'exams, hackathons & clashes' },
   { id: 'study', emoji: '🧪', label: 'Study Lab', tagline: 'flashcards & active recall' },
+  { id: 'map', emoji: '🗺️', label: 'Semester Map', tagline: 'your syllabus as a game map' },
   { id: 'sidekick', emoji: '🤖', label: 'Sidekick', tagline: 'your AI study & rescue buddy' },
   { id: 'manifest', emoji: '✨', label: 'Manifest mode', tagline: 'vision boards & daily intentions' },
   { id: 'hype', emoji: '💬', label: 'Hype wall', tagline: 'pep talks & wins wall' },
@@ -1125,4 +1128,106 @@ export interface HypeWallSettings {
   notificationsEnabled: boolean;
   reminderTimes: string[]; // HH:MM
   updatedAt: Timestamp | null;
+}
+
+/* ===================== Part 4: low mood, growth, results day ===================== */
+
+export type MoodValue = 1 | 2 | 3 | 4 | 5;
+export const MOOD_FACES: Record<MoodValue, string> = { 1: '😣', 2: '😔', 3: '😐', 4: '🙂', 5: '😄' };
+export const MOOD_TAGS = ['exams', 'sleep', 'friends', 'family', 'health', 'money', 'work'] as const;
+export type MoodTag = (typeof MOOD_TAGS)[number];
+
+export interface MoodCheckIn {
+  id: string; // YYYY-MM-DD
+  dateKey: string;
+  mood: MoodValue;
+  note: string | null;
+  tags: MoodTag[];
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface LowMoodConfig {
+  manualEnabled: boolean;
+  gentleMode: boolean;
+  includeWellbeingInLore: boolean;
+  resultsGentleOffKey: string | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface GoodThing {
+  id: string;
+  title: string;
+  emoji: string;
+  timesDone: number;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface Who5Result {
+  id: string;
+  answers: number[];
+  score: number; // raw 0-25
+  createdAt: Timestamp | null;
+}
+
+export type CopingSkill =
+  | 'breathing'
+  | 'grounding'
+  | 'body_scan'
+  | 'task_breakdown'
+  | 'asking_help'
+  | 'wind_down'
+  | 'good_thing'
+  | 'journal';
+
+export interface ToolkitLogEntry {
+  id: string;
+  skill: CopingSkill;
+  helped: boolean | null;
+  createdAt: Timestamp | null;
+}
+
+export interface StrengthNote {
+  id: string;
+  kind: 'went_well' | 'learned';
+  text: string;
+  createdAt: Timestamp | null;
+}
+
+export type ResultsOutcome = 'good' | 'mixed' | 'hard';
+
+export interface ResultsDayRecord {
+  id: string; // eventId
+  eventId: string;
+  eventTitle: string;
+  dateKey: string;
+  planB: string | null;
+  talkTo: string | null;
+  futureNote: string | null;
+  outcome: ResultsOutcome | null;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+/* ===================== Part 5: places & semester map ===================== */
+
+export interface Place {
+  id: string;
+  name: string;
+  emoji: string;
+  lat: number | null;
+  lng: number | null;
+  radiusM: number;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export type MapTheme = 'sticker' | 'pixel' | 'ocean' | 'space';
+
+export interface MapBossRecord {
+  id: string; // eventId
+  defeated: boolean;
+  marks: string | null;
+  defeatedAt: Timestamp | null;
 }

@@ -29,7 +29,9 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-export const CalmCorner: React.FC = () => {
+export const CalmCorner: React.FC<{ onUsedSkill?: (skill: 'breathing' | 'grounding' | 'body_scan') => void }> = ({
+  onUsedSkill,
+}) => {
   const [tool, setTool] = useState<Tool | null>(null);
   const [tick, setTick] = useState(0);
   const [running, setRunning] = useState(false);
@@ -54,6 +56,7 @@ export const CalmCorner: React.FC = () => {
   }, [tool, running, scanIdx]);
 
   const open = (t: Tool) => {
+    onUsedSkill?.(t === 'breathe' ? 'breathing' : t === 'ground' ? 'grounding' : 'body_scan');
     setTool(t);
     setTick(0);
     setGroundIdx(0);

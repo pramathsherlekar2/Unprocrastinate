@@ -494,3 +494,8 @@
 .calm-ui [data-calm-hide] {
   display: none !important;
 }
+
+/* Gentle mode (low mood / results day): hide streak & XP counters */
+.gentle-ui [data-calm-hide] {
+  display: none !important;
+}

@@ -3,7 +3,8 @@ import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
 import { trackEvent } from '../../lib/analytics';
-import type { CalendarEvent, Habit, HabitLog, TaskItem } from '../../types';
+import type { CalendarEvent, Habit, HabitLog, MapBossRecord, TaskItem } from '../../types';
+import { computeRestStats, monthQueryRange, type LoreRestInput, type LoreRestStats } from './loreUtils';
 import {
   computeLoreStats,
   formatHours,
@@ -25,6 +26,10 @@ interface LoreDropViewProps {
   timezone: string;
   displayName: string;
   loading: boolean;
+  bedtimeHhmm?: string | null;
+  /** Only passed when the user turned on "include wellbeing in Lore Drop". */
+  wellbeingLore?: LoreRestInput['wellbeing'];
+  mapBosses?: MapBossRecord[];
 }
 
 interface SlideDef {
@@ -78,7 +83,13 @@ const Pill: React.FC<{ children: React.ReactNode; fg: string }> = ({ children, f
 
 /* ---------------- Slides ---------------- */
 
-function buildSlides(stats: LoreStats, displayName: string, onShare: () => void, sharing: boolean): SlideDef[] {
+function buildSlides(
+  stats: LoreStats,
+  displayName: string,
+  onShare: () => void,
+  sharing: boolean,
+  rest: LoreRestStats | null = null
+): SlideDef[] {
   const slides: SlideDef[] = [];
   const cubeFaces = [
     { t: 'translateZ(65px)', bg: '#CDBDFF', emoji: '📜', label: 'lore drop' },
@@ -324,6 +335,43 @@ function buildSlides(stats: LoreStats, displayName: string, onShare: () => void,
     });
   }
 
+  if (rest && rest.hasData) {
+    const lines: Array<{ e: string; t: string }> = [];
+    if (rest.restDays) lines.push({ e: '🛌', t: `${rest.restDays} rest day${rest.restDays === 1 ? '' : 's'} after busy weeks` });
+    if (rest.earlyNights) lines.push({ e: '🌙', t: `${rest.earlyNights} night${rest.earlyNights === 1 ? '' : 's'} you stopped before bedtime` });
+    if (rest.windDowns) lines.push({ e: '🕯️', t: `${rest.windDowns} wind-down${rest.windDowns === 1 ? '' : 's'}` });
+    if (rest.calmUses) lines.push({ e: '🌬️', t: `${rest.calmUses} calm-corner break${rest.calmUses === 1 ? '' : 's'}` });
+    if (rest.goodThings) lines.push({ e: '🌼', t: `${rest.goodThings} small good thing${rest.goodThings === 1 ? '' : 's'} done` });
+    if (rest.avgMood !== null) lines.push({ e: rest.avgMood >= 3.5 ? '🙂' : rest.avgMood >= 2.5 ? '😐' : '🌧️', t: `average mood ${rest.avgMood.toFixed(1)}/5 — every day counted` });
+    if (rest.bossesBeaten) lines.push({ e: '👾', t: `${rest.bossesBeaten} exam boss${rest.bossesBeaten === 1 ? '' : 'es'} beaten on your Semester Map` });
+    slides.push({
+      id: 'rest',
+      bg: '#9ABCD7',
+      fg: '#3F292B',
+      grid: 'rgba(63,41,43,0.14)',
+      render: () => (
+        <div className="flex-1 flex flex-col justify-center gap-4">
+          <Pill fg="#3F292B">
+            <Emoji emoji="🛌" size={16} /> rest &amp; care
+          </Pill>
+          <p className="font-display text-[2rem] font-bold leading-tight">
+            {rest.restDays
+              ? `you took ${rest.restDays} rest day${rest.restDays === 1 ? '' : 's'}. recovery is part of the grind 🛌`
+              : 'you looked after yourself too 💛'}
+          </p>
+          <ul className="space-y-2">
+            {lines.map((l) => (
+              <li key={l.t} className="flex items-center gap-2.5 p-2.5 rounded-[14px] border-[3px] border-[#3F292B] bg-[#FFFDD0] shadow-[3px_3px_0_#3F292B] font-bold text-[1rem]">
+                <Emoji emoji={l.e} size={22} />
+                <span>{l.t}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ),
+    });
+  }
+
   slides.push({
     id: 'summary',
     bg: '#CDBDFF',
@@ -511,6 +559,9 @@ export const LoreDropView: React.FC<LoreDropViewProps> = ({
   timezone,
   displayName,
   loading,
+  bedtimeHhmm = null,
+  wellbeingLore = null,
+  mapBosses = [],
 }) => {
   const currentKey = useMemo(() => monthKeyOf(new Date(), timezone), [timezone]);
   const monthOptions = useMemo(
@@ -557,9 +608,25 @@ export const LoreDropView: React.FC<LoreDropViewProps> = ({
     }
   }, [stats, name]);
 
+  const rest = useMemo(() => {
+    const { start, end } = monthQueryRange(monthKey);
+    const bossesBeaten = mapBosses.filter((b) => {
+      const ms = (b.defeatedAt as { toMillis?: () => number } | null)?.toMillis?.();
+      return b.defeated && ms != null && ms >= start.getTime() && ms < end.getTime();
+    }).length;
+    return computeRestStats({
+      monthKey,
+      tasks,
+      focusSessions: monthData.focusSessions,
+      bedtimeHhmm,
+      wellbeing: wellbeingLore,
+      bossesBeaten,
+    });
+  }, [monthKey, tasks, monthData.focusSessions, bedtimeHhmm, wellbeingLore, mapBosses]);
+
   const slides = useMemo(
-    () => buildSlides(stats, name, () => void handleShare(), sharing),
-    [stats, name, handleShare, sharing]
+    () => buildSlides(stats, name, () => void handleShare(), sharing, rest),
+    [stats, name, handleShare, sharing, rest]
   );
 
   const busy = loading || monthData.loading;

@@ -117,6 +117,8 @@ export function useSmartNotifications(params: {
   permission: NotificationPermission | 'unsupported';
   ready: boolean;
   sleepQuietWindow?: SleepQuietWindow | null;
+  /** Gentle mode: chill tone, only urgent tasks + events, no streak/study/lore nudges. */
+  gentle?: boolean;
 }) {
   const {
     tasks,
@@ -128,6 +130,7 @@ export function useSmartNotifications(params: {
     permission,
     ready,
     sleepQuietWindow,
+    gentle = false,
   } = params;
   const [settings, setSettings] = useState<NotificationSettings>(() =>
     readJson(SETTINGS_KEY, DEFAULT_NOTIFICATION_SETTINGS)
@@ -151,13 +154,14 @@ export function useSmartNotifications(params: {
 
   const candidates = useMemo<Candidate[]>(() => {
     if (!ready) return [];
-    const tone = settings.tone;
+    const tone = gentle ? 'chill' : settings.tone;
     const list: Candidate[] = [];
     const zoned = getNowInTimezone(timezone, new Date(nowMs));
 
     if (settings.tasks) {
       for (const t of tasks) {
         if (t.completed) continue;
+        if (gentle && t.quadrant !== 'q1') continue;
         const due = toMs(t.dueAt);
         if (due == null) continue;
         const offsets = t.quadrant === 'q1' ? [HOUR, 15 * MIN, 0] : [15 * MIN];
@@ -236,7 +240,7 @@ export function useSmartNotifications(params: {
     }
 
     // Streak saver: 9 pm local, streak alive, nothing done today
-    if (settings.streak && streak > 0 && zoned.hhmm >= '21:00') {
+    if (!gentle && settings.streak && streak > 0 && zoned.hhmm >= '21:00') {
       const doneToday =
         tasks.some((t) => {
           const c = toMs(t.completedAt);
@@ -261,7 +265,7 @@ export function useSmartNotifications(params: {
     }
 
     // Study Lab: once a day after 6 pm if cards are due
-    if (settings.study && dueFlashcards > 0 && zoned.hhmm >= '18:00') {
+    if (!gentle && settings.study && dueFlashcards > 0 && zoned.hhmm >= '18:00') {
       list.push({
         id: `study:${zoned.dateKey}`,
         kind: 'study',
@@ -278,7 +282,7 @@ export function useSmartNotifications(params: {
     }
 
     // Lore Drop ready on the 1st of each month (after 10 am)
-    if (settings.loreDrop && zoned.day === 1 && zoned.hhmm >= '10:00') {
+    if (!gentle && settings.loreDrop && zoned.day === 1 && zoned.hhmm >= '10:00') {
       list.push({
         id: `lore:${zoned.dateKey}`,
         kind: 'lore',
@@ -290,7 +294,7 @@ export function useSmartNotifications(params: {
     }
 
     return list;
-  }, [ready, settings, tasks, events, habitLogs, dueFlashcards, streak, timezone, nowMs]);
+  }, [ready, settings, tasks, events, habitLogs, dueFlashcards, streak, timezone, nowMs, gentle]);
 
   // Fire what's due
   useEffect(() => {
