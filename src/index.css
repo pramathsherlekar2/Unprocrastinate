@@ -472,3 +472,25 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Calm interface (tough-time support): softer, stiller, no counters */
+.calm-ui *,
+.calm-ui *::before,
+.calm-ui *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+.calm-ui .neo-card,
+.calm-ui .neo-card-sm,
+.calm-ui .neo-btn,
+.calm-ui .neo-pill {
+  box-shadow: 0 1px 0 rgba(63, 41, 43, 0.25) !important;
+}
+.calm-ui .neo-btn:hover:not(:disabled),
+.calm-ui .neo-btn:active:not(:disabled) {
+  transform: none !important;
+}
+.calm-ui [data-calm-hide] {
+  display: none !important;
+}

@@ -320,6 +320,7 @@ export function useFocusSupport(params: {
           timesUsed: 0,
           lastUsedAt: null,
           createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
         });
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, path);
@@ -349,6 +350,7 @@ export function useFocusSupport(params: {
         await updateDoc(doc(db, path), {
           timesUsed: (reward.timesUsed || 0) + 1,
           lastUsedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
         });
       } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, path);

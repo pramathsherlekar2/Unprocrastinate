@@ -21,7 +21,7 @@ import {
   type UserProfile,
 } from '../../types';
 import { findEventClashes } from '../calendar/eventUtils';
-import { FocusCard } from '../focus/FocusCard';
+import { FocusCard, type FocusCardProps } from '../focus/FocusCard';
 import type { useFocus } from '../focus/useFocus';
 import { HomeHypeCard } from '../hypeWall/HomeHypeCard';
 import type { useHypeWall } from '../hypeWall/useHypeWall';
@@ -60,6 +60,20 @@ interface HomeViewProps {
   manifest: ReturnType<typeof useManifest>;
   extraTimePercent?: ExtraTimePercent;
   ttsRate?: number;
+  nowNextOnly?: boolean;
+  onOpenTinyStarter?: (task: TaskItem) => void;
+  focusCardExtras?: Partial<
+    Pick<
+      FocusCardProps,
+      | 'focusSupportEnabled'
+      | 'bedtimeHhmm'
+      | 'bodyDoublingEnabled'
+      | 'ambientSound'
+      | 'onToggleBodyDoubling'
+      | 'onChangeAmbientSound'
+      | 'onOpenQuietRooms'
+    >
+  >;
 }
 
 const QUADRANT_KEYS: Quadrant[] = ['q1', 'q2', 'q3', 'q4'];
@@ -91,6 +105,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   manifest,
   extraTimePercent = 0,
   ttsRate = 1,
+  focusCardExtras,
+  nowNextOnly = false,
+  onOpenTinyStarter,
 }) => {
   const [taskSearch, setTaskSearch] = useState('');
   const now = new Date();
@@ -103,6 +120,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const activeSticker = profile?.activeSticker || '⭐';
 
   const openTasks = useMemo(() => tasks.filter((t) => !t.completed), [tasks]);
+  const [showAllTasks, setShowAllTasks] = useState(false);
+  const nowNextTasks = useMemo(() => {
+    const rank: Record<Quadrant, number> = { q1: 0, q2: 1, q3: 2, q4: 3 };
+    return [...openTasks]
+      .sort((a, b) => {
+        const ad = a.dueAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+        const bd = b.dueAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+        if (rank[a.quadrant] !== rank[b.quadrant]) return rank[a.quadrant] - rank[b.quadrant];
+        if (ad !== bd) return ad - bd;
+        return (a.order ?? 0) - (b.order ?? 0);
+      })
+      .slice(0, 2);
+  }, [openTasks]);
 
   const filteredOpenTasks = useMemo(
     () =>
@@ -160,7 +190,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         {/* Real Streak & Clickable Level/XP Pills from Firestore */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5" data-calm-hide>
           <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-2 min-h-[44px] inline-flex items-center gap-1.5 tabular-nums">
             <Emoji name="fire" size={18} />
             <span>{streak}-day streak</span>
@@ -261,6 +291,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           onStartBreak={focus.startBreak}
           onSkipBreak={focus.skipBreak}
           onOpenFullscreen={() => focus.setFullscreenOpen(true)}
+          {...focusCardExtras}
         />
       </div>
 
@@ -277,6 +308,76 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onAddFirstTask={() => onAddTaskInQuadrant('q1')}
           />
 
+          {nowNextOnly && !showAllTasks && (
+            <section aria-label="now and next" className="neo-card p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-[1.25rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+                  <Emoji name="target" size={22} />
+                  <span>now / next</span>
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowAllTasks(true)}
+                  className="neo-pill bg-white px-3 py-1.5 text-[0.8125rem] font-bold cursor-pointer"
+                >
+                  show all {openTasks.length} tasks
+                </button>
+              </div>
+              {nowNextTasks.length === 0 ? (
+                <p className="text-[0.9375rem] font-medium text-[#3F292B]/75">nothing open right now. enjoy the breather 🌿</p>
+              ) : (
+                <div className="space-y-3">
+                  <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FEFFAF] p-4 space-y-3">
+                    <p className="font-mono-label text-[0.75rem] font-semibold text-[#3F292B]/70">NOW</p>
+                    <p className="font-display text-[1.25rem] font-bold text-[#3F292B] leading-snug">{nowNextTasks[0].title}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void onToggleTask(nowNextTasks[0])}
+                        className="neo-btn bg-[#3F292B] text-[#FFFDD0] px-4 py-2 text-[0.875rem] font-bold cursor-pointer"
+                      >
+                        done ✓
+                      </button>
+                      {onOpenTinyStarter && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenTinyStarter(nowNextTasks[0])}
+                          className="neo-btn bg-[#CDBDFF] text-[#3F292B] px-4 py-2 text-[0.875rem] font-bold cursor-pointer"
+                        >
+                          start with 2 minutes
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onSnoozeTask(nowNextTasks[0])}
+                        className="neo-btn bg-white text-[#3F292B] px-4 py-2 text-[0.875rem] font-bold cursor-pointer"
+                      >
+                        not now
+                      </button>
+                    </div>
+                  </div>
+                  {nowNextTasks[1] && (
+                    <div className="rounded-[14px] border-2 border-dashed border-[#3F292B] bg-white px-4 py-3">
+                      <p className="font-mono-label text-[0.75rem] font-semibold text-[#3F292B]/60">NEXT</p>
+                      <p className="font-bold text-[1rem] text-[#3F292B]">{nowNextTasks[1].title}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
+          {(!nowNextOnly || showAllTasks) && (
+            <>
+              {nowNextOnly && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllTasks(false)}
+                  className="neo-pill bg-[#FEFFAF] px-3 py-1.5 text-[0.8125rem] font-bold cursor-pointer"
+                >
+                  ← back to now / next
+                </button>
+              )}
           {/* 2x2 Priority Matrix */}
           <section
             aria-label="priority matrix"
@@ -476,6 +577,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             )}
           </section>
+            </>
+          )}
 
           <GmailReviewPanel
             items={workspaceSync.pendingGmailItems}
@@ -517,6 +620,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               onStartBreak={focus.startBreak}
               onSkipBreak={focus.skipBreak}
               onOpenFullscreen={() => focus.setFullscreenOpen(true)}
+          {...focusCardExtras}
             />
           </div>
 
