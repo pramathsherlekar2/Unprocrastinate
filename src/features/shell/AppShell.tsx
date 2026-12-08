@@ -43,7 +43,15 @@ import { TaskModal } from '../todos/TaskModal';
 import { TodoComposer } from '../todos/TodoComposer';
 import { TodoSidebarPanel } from '../todos/TodoSidebarPanel';
 import { useTasks, type TaskInput } from '../todos/useTasks';
+import { ambientAudio } from '../focus/AmbientAudioEngine';
+import { FocusSupportPanel } from '../wellbeing/FocusSupportPanel';
 import { HelpNowSheet } from '../wellbeing/HelpNowSheet';
+import { QuickCaptureDrawer } from '../wellbeing/QuickCaptureDrawer';
+import { RewardOfferModal } from '../wellbeing/RewardOfferModal';
+import { TinyStepStarterModal } from '../wellbeing/TinyStepStarterModal';
+import { isHardTask, useFocusSupport } from '../wellbeing/useFocusSupport';
+import { useSocialSupport } from '../wellbeing/useSocialSupport';
+import { useToughTimeSupport } from '../wellbeing/useToughTimeSupport';
 import { SupportOnboardingModal } from '../wellbeing/SupportOnboardingModal';
 import { WindDownOverlay } from '../wellbeing/WindDownOverlay';
 import { useAccessibility } from '../wellbeing/useAccessibility';
@@ -251,6 +259,72 @@ export const AppShell: React.FC = () => {
     timetableLoading,
     sleepQuietWindow: sleepSupport.sleepQuietWindow,
   });
+
+  const focusSupport = useFocusSupport({
+    supportFocusEnabled: wellbeing.supportProfile.focus,
+    timetableSlots,
+    events,
+    sleepQuietWindow: sleepSupport.sleepQuietWindow,
+    focusElapsedSeconds: focus.elapsedFocusSeconds,
+    isFocusRunning: focus.phase === 'running',
+  });
+  const socialSupport = useSocialSupport(wellbeing.supportProfile.social);
+  const toughTimeSupport = useToughTimeSupport(wellbeing.supportProfile.toughTime);
+  const calmInterface = toughTimeSupport.toughTimeEnabled && toughTimeSupport.config.calmInterface;
+  const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [tinyStarterTask, setTinyStarterTask] = useState<TaskItem | null>(null);
+  const [rewardOfferTitle, setRewardOfferTitle] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('calm-ui', calmInterface);
+    return () => document.documentElement.classList.remove('calm-ui');
+  }, [calmInterface]);
+
+  // Study-with-me ambient sound only plays while a focus block is running.
+  const ambientPreset =
+    focusSupport.focusEnabled && focusSupport.config.bodyDoublingEnabled && focus.phase === 'running'
+      ? focusSupport.config.ambientSound
+      : 'off';
+  useEffect(() => {
+    if (ambientPreset === 'off') ambientAudio.stop();
+    else ambientAudio.start(ambientPreset);
+  }, [ambientPreset]);
+  useEffect(() => () => ambientAudio.stop(), []);
+
+  const handleToggleTask = async (task: TaskItem) => {
+    await toggleTask(task);
+    if (
+      !task.completed &&
+      focusSupport.focusEnabled &&
+      focusSupport.rewards.length > 0 &&
+      isHardTask(task)
+    ) {
+      setRewardOfferTitle(task.title);
+    }
+  };
+
+  const openQuietRooms = () => {
+    setActiveSection('wellbeing');
+    window.setTimeout(() => {
+      document.getElementById('quiet-rooms')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 350);
+  };
+
+  const focusCardExtras = focusSupport.focusEnabled
+    ? {
+        focusSupportEnabled: true,
+        bedtimeHhmm: sleepSupport.sleepEnabled ? sleepSupport.derived.bedtime : null,
+        bodyDoublingEnabled: focusSupport.config.bodyDoublingEnabled,
+        ambientSound: focusSupport.config.ambientSound,
+        onToggleBodyDoubling: () =>
+          void focusSupport.saveFocusConfig({
+            bodyDoublingEnabled: !focusSupport.config.bodyDoublingEnabled,
+          }),
+        onChangeAmbientSound: (sound: 'off' | 'rain' | 'brown' | 'hum') =>
+          void focusSupport.saveFocusConfig({ ambientSound: sound }),
+        onOpenQuietRooms: socialSupport.socialEnabled ? openQuietRooms : undefined,
+      }
+    : undefined;
 
   const studyLab = useStudyLab();
 
@@ -573,6 +647,41 @@ export const AppShell: React.FC = () => {
     </button>
   );
 
+  const openTasksForFocus = tasks.filter((t) => !t.completed);
+  const moveCaptureToTask = async (capture: { id: string; text: string }) => {
+    await addTask({
+      title: capture.text.slice(0, 200),
+      quadrant: 'q2',
+      font: 'Bricolage Grotesque',
+      color: '#3F292B',
+      dueAt: null,
+    });
+    await focusSupport.deleteCapture(capture.id);
+  };
+  const moveCaptureToNote = async (capture: { id: string; text: string }) => {
+    await addFutureNote(capture.text.slice(0, 280));
+    await focusSupport.deleteCapture(capture.id);
+  };
+  const focusPanel = (
+    <FocusSupportPanel
+      focusEnabled={focusSupport.focusEnabled}
+      supportToggleActive={wellbeing.supportProfile.focus}
+      config={focusSupport.config}
+      rewards={focusSupport.rewards}
+      captures={focusSupport.captures}
+      onSaveConfig={focusSupport.saveFocusConfig}
+      onAddReward={focusSupport.addReward}
+      onDeleteReward={focusSupport.deleteReward}
+      onOpenQuickCapture={() => setQuickCaptureOpen(true)}
+      onMoveCaptureToTask={moveCaptureToTask}
+      onMoveCaptureToNote={moveCaptureToNote}
+      onDeleteCapture={focusSupport.deleteCapture}
+      onOpenNowHome={() => setActiveSection('home')}
+      openTasks={openTasksForFocus}
+      onOpenTinyStarter={setTinyStarterTask}
+    />
+  );
+
   return (
     <div
       className="min-h-screen overflow-x-clip bg-cream-dots text-[#3F292B] transition-colors duration-300"
@@ -630,7 +739,7 @@ export const AppShell: React.FC = () => {
               hideComposer
               ttsRate={accessibility.settings.ttsRate}
               onAdd={addTask}
-              onToggle={toggleTask}
+              onToggle={handleToggleTask}
               onEdit={openEditTaskModal}
               onOpenNewModal={openNewTaskModal}
               onDelete={deleteTask}
@@ -785,13 +894,16 @@ export const AppShell: React.FC = () => {
                 profile={profile}
                 tasks={tasks}
                 loading={loading}
-                onToggleTask={toggleTask}
+                onToggleTask={handleToggleTask}
                 onEditTask={openEditTaskModal}
                 onSnoozeTask={setSnoozingTask}
                 onAddTaskInQuadrant={openNewTaskModal}
                 onNavigate={setActiveSection}
                 onOpenRewards={() => setRewardsOpen(true)}
                 focus={focus}
+                focusCardExtras={focusCardExtras}
+                nowNextOnly={focusSupport.focusEnabled && focusSupport.config.nowNextOnly}
+                onOpenTinyStarter={focusSupport.focusEnabled ? setTinyStarterTask : undefined}
                 futureNotes={futureNotes}
                 notesLoading={notesLoading}
                 onAddFutureNote={(msg) => addFutureNote(msg)}
@@ -912,6 +1024,9 @@ export const AppShell: React.FC = () => {
                     preferences={wellbeing.preferences}
                     sleepSupport={sleepSupport}
                     accessibility={accessibility}
+                    social={socialSupport}
+                    toughTime={toughTimeSupport}
+                    focusPanel={focusPanel}
                     onToggleSupport={wellbeing.toggleSupportKey}
                     onSaveCampusCounselling={wellbeing.saveCampusCounselling}
                     onOpenHelpNow={() => setHelpNowOpen(true)}
@@ -1051,13 +1166,16 @@ export const AppShell: React.FC = () => {
               profile={profile}
               tasks={tasks}
               loading={loading}
-              onToggleTask={toggleTask}
+              onToggleTask={handleToggleTask}
               onEditTask={openEditTaskModal}
               onSnoozeTask={setSnoozingTask}
               onAddTaskInQuadrant={openNewTaskModal}
               onNavigate={setActiveSection}
               onOpenRewards={() => setRewardsOpen(true)}
               focus={focus}
+              focusCardExtras={focusCardExtras}
+                nowNextOnly={focusSupport.focusEnabled && focusSupport.config.nowNextOnly}
+                onOpenTinyStarter={focusSupport.focusEnabled ? setTinyStarterTask : undefined}
               futureNotes={futureNotes}
               notesLoading={notesLoading}
               onAddFutureNote={(msg) => addFutureNote(msg)}
@@ -1082,7 +1200,7 @@ export const AppShell: React.FC = () => {
               loading={loading}
               ttsRate={accessibility.settings.ttsRate}
               onAdd={addTask}
-              onToggle={toggleTask}
+              onToggle={handleToggleTask}
               onEdit={openEditTaskModal}
               onOpenNewModal={openNewTaskModal}
               onDelete={deleteTask}
@@ -1206,6 +1324,9 @@ export const AppShell: React.FC = () => {
                 preferences={wellbeing.preferences}
                 sleepSupport={sleepSupport}
                 accessibility={accessibility}
+                social={socialSupport}
+                toughTime={toughTimeSupport}
+                focusPanel={focusPanel}
                 onToggleSupport={wellbeing.toggleSupportKey}
                 onSaveCampusCounselling={wellbeing.saveCampusCounselling}
                 onOpenHelpNow={() => setHelpNowOpen(true)}
@@ -1504,6 +1625,79 @@ export const AppShell: React.FC = () => {
         preferences={wellbeing.preferences}
         onSaveCampusCounselling={wellbeing.saveCampusCounselling}
       />
+
+      {/* ================= FOCUS SUPPORT OVERLAYS ================= */}
+      {focusSupport.focusEnabled && (
+        <button
+          type="button"
+          onClick={() => setQuickCaptureOpen(true)}
+          aria-label="quick capture a stray thought"
+          className="fixed z-40 right-4 bottom-24 md:bottom-6 neo-btn bg-[#FEFFAF] text-[#3F292B] w-12 h-12 flex items-center justify-center cursor-pointer"
+        >
+          <Emoji name="thought" size={22} />
+        </button>
+      )}
+      <QuickCaptureDrawer
+        open={quickCaptureOpen}
+        captures={focusSupport.captures}
+        onClose={() => setQuickCaptureOpen(false)}
+        onAddCapture={focusSupport.addCapture}
+        onDeleteCapture={focusSupport.deleteCapture}
+        onMoveToTask={moveCaptureToTask}
+        onMoveToNote={moveCaptureToNote}
+      />
+      <TinyStepStarterModal
+        task={tinyStarterTask}
+        onClose={() => setTinyStarterTask(null)}
+        onSuggestTinyStep={focusSupport.suggestTinyFirstStep}
+        onSwitchToFullFocus={(task) => {
+          setTinyStarterTask(null);
+          focus.setLinkedTaskId(task.id);
+          focus.startFocus(true);
+        }}
+      />
+      <RewardOfferModal
+        open={rewardOfferTitle !== null}
+        reasonTitle={rewardOfferTitle ?? ''}
+        rewards={focusSupport.rewards}
+        onClose={() => setRewardOfferTitle(null)}
+        onClaimReward={focusSupport.claimReward}
+      />
+      {focusSupport.hyperfocusAlertVisible && (
+        <div role="status" className="fixed z-50 left-1/2 -translate-x-1/2 top-4 w-[min(92vw,460px)] neo-card bg-[#FEFFAF] p-4 space-y-2">
+          <p className="font-bold text-[0.9375rem] text-[#3F292B] inline-flex items-center gap-2">
+            <Emoji name="droplet" size={20} />
+            90 minutes deep — amazing focus. water, stretch, or a short walk?
+          </p>
+          <button
+            type="button"
+            onClick={focusSupport.dismissHyperfocusAlert}
+            className="neo-pill bg-white px-3 py-1.5 text-[0.8125rem] font-bold cursor-pointer"
+          >
+            got it
+          </button>
+        </div>
+      )}
+      {focusSupport.transitionWarnings.length > 0 && !focusSupport.hyperfocusAlertVisible && (
+        <div role="status" className="fixed z-50 left-1/2 -translate-x-1/2 top-4 w-[min(92vw,460px)] space-y-2">
+          {focusSupport.transitionWarnings.slice(0, 2).map((w) => (
+            <div key={w.id} className="neo-card bg-[#9ABCD7] p-3.5 flex items-start justify-between gap-3">
+              <p className="text-[0.875rem] font-bold text-[#3F292B]">
+                {w.kind === 'class' ? '🏫' : '📅'} {w.title} starts in {w.minutesUntil} min ({w.startsAtLabel})
+                {w.venueOrLink ? ` · ${w.venueOrLink}` : ''} — time to start wrapping up.
+              </p>
+              <button
+                type="button"
+                onClick={() => focusSupport.dismissTransitionWarning(w.id)}
+                aria-label="dismiss"
+                className="neo-pill bg-white px-2.5 py-1 text-[0.75rem] font-bold cursor-pointer shrink-0"
+              >
+                ok
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       <SupportOnboardingModal
         open={wellbeing.shouldShowOnboarding}

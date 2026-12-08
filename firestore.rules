@@ -1227,12 +1227,14 @@ service cloud.firestore {
       }
 
       function isValidFocusConfig(data) {
-        return data.keys().hasAll(['manualEnabled', 'nowNextOnly', 'hyperfocusAlertEnabled', 'transitionWarnEnabled', 'updatedAt'])
-          && data.keys().hasOnly(['manualEnabled', 'nowNextOnly', 'hyperfocusAlertEnabled', 'transitionWarnEnabled', 'updatedAt'])
+        return data.keys().hasAll(['manualEnabled', 'nowNextOnly', 'bodyDoublingEnabled', 'ambientSound', 'hyperfocusAlertEnabled', 'transitionWarningEnabled', 'updatedAt'])
+          && data.keys().hasOnly(['manualEnabled', 'nowNextOnly', 'bodyDoublingEnabled', 'ambientSound', 'hyperfocusAlertEnabled', 'transitionWarningEnabled', 'updatedAt'])
           && data.manualEnabled is bool
           && data.nowNextOnly is bool
+          && data.bodyDoublingEnabled is bool
+          && data.ambientSound in ['off', 'rain', 'brown', 'hum']
           && data.hyperfocusAlertEnabled is bool
-          && data.transitionWarnEnabled is bool
+          && data.transitionWarningEnabled is bool
           && data.updatedAt is timestamp;
       }
 
@@ -1252,11 +1254,12 @@ service cloud.firestore {
       }
 
       function isValidFocusReward(data) {
-        return data.keys().hasAll(['title', 'emoji', 'usedCount', 'createdAt', 'updatedAt'])
-          && data.keys().hasOnly(['title', 'emoji', 'usedCount', 'createdAt', 'updatedAt'])
+        return data.keys().hasAll(['title', 'emoji', 'timesUsed', 'createdAt', 'updatedAt'])
+          && data.keys().hasOnly(['title', 'emoji', 'timesUsed', 'lastUsedAt', 'createdAt', 'updatedAt'])
           && isNonEmptyText(data, 'title', 120)
           && isNonEmptyText(data, 'emoji', 16)
-          && data.usedCount is int && data.usedCount >= 0 && data.usedCount <= 100000
+          && data.timesUsed is int && data.timesUsed >= 0 && data.timesUsed <= 100000
+          && (!('lastUsedAt' in data) || data.lastUsedAt == null || data.lastUsedAt is timestamp)
           && data.createdAt is timestamp
           && data.updatedAt is timestamp;
       }

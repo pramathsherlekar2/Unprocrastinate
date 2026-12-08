@@ -10,7 +10,9 @@ import {
   type Quadrant,
   type TaskColor,
   type TaskFont,
+  type TaskGroupRole,
   type TaskItem,
+  type TaskSubtask,
 } from '../../types';
 import type { TaskInput } from './useTasks';
 
@@ -40,6 +42,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const [dueDate, setDueDate] = useState('');
   const [dueTime, setDueTime] = useState('');
   const [futureNote, setFutureNote] = useState('');
+  const [subtasks, setSubtasks] = useState<TaskSubtask[]>([]);
+  const [groupRoles, setGroupRoles] = useState<TaskGroupRole[]>([]);
+  const [showRoles, setShowRoles] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,6 +60,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setDueDate(date);
       setDueTime(time);
       setFutureNote(initialTask.futureNote ?? '');
+      setSubtasks(initialTask.subtasks ?? []);
+      setGroupRoles(initialTask.groupRoles ?? []);
+      setShowRoles((initialTask.groupRoles?.length ?? 0) > 0);
     } else {
       setTitle('');
       setQuadrant(defaultQuadrant);
@@ -63,6 +71,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setDueDate('');
       setDueTime('');
       setFutureNote('');
+      setSubtasks([]);
+      setGroupRoles([]);
+      setShowRoles(false);
     }
     setError(null);
   }, [isOpen, initialTask, defaultQuadrant]);
@@ -88,6 +99,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
         color,
         dueAt: fromDateTimeInputs(dueDate, dueTime),
         futureNote: futureNote.trim() || null,
+        subtasks,
+        groupRoles: groupRoles.filter((r) => r.role.trim()),
       });
       onClose();
     } catch (err) {
@@ -338,6 +351,87 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                 }
               />
             </div>
+          </div>
+
+          {/* Group project roles */}
+          <div>
+            {!showRoles ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowRoles(true);
+                  if (groupRoles.length === 0) {
+                    setGroupRoles([{ id: crypto.randomUUID().slice(0, 12), role: '', owner: '', done: false }]);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 font-mono-label text-[0.875rem] font-medium text-[#3F292B] underline cursor-pointer"
+              >
+                <Emoji name="hug" size={18} />
+                <span>group project? add who does what</span>
+              </button>
+            ) : (
+              <div className="space-y-2">
+                <p className="flex items-center gap-1.5 font-mono-label text-[0.875rem] font-medium text-[#3F292B]">
+                  <Emoji name="hug" size={18} />
+                  <span>group roles</span>
+                </p>
+                {groupRoles.map((r, idx) => (
+                  <div key={r.id} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={r.done}
+                      aria-label="role done"
+                      onChange={(e) =>
+                        setGroupRoles((prev) => prev.map((x, i) => (i === idx ? { ...x, done: e.target.checked } : x)))
+                      }
+                      className="w-5 h-5 accent-[#3F292B] shrink-0"
+                    />
+                    <input
+                      type="text"
+                      value={r.role}
+                      maxLength={80}
+                      placeholder="part (e.g. slides)"
+                      onChange={(e) =>
+                        setGroupRoles((prev) => prev.map((x, i) => (i === idx ? { ...x, role: e.target.value } : x)))
+                      }
+                      className="neo-input flex-1 min-w-0 min-h-[40px] px-3 bg-white text-[0.875rem]"
+                    />
+                    <input
+                      type="text"
+                      value={r.owner}
+                      maxLength={60}
+                      placeholder="who"
+                      onChange={(e) =>
+                        setGroupRoles((prev) => prev.map((x, i) => (i === idx ? { ...x, owner: e.target.value } : x)))
+                      }
+                      className="neo-input w-[34%] min-h-[40px] px-3 bg-white text-[0.875rem]"
+                    />
+                    <button
+                      type="button"
+                      aria-label="remove role"
+                      onClick={() => setGroupRoles((prev) => prev.filter((_, i) => i !== idx))}
+                      className="w-9 h-9 rounded-[10px] border-2 border-[#3F292B] bg-white font-bold cursor-pointer shrink-0"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+                {groupRoles.length < 15 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGroupRoles((prev) => [
+                        ...prev,
+                        { id: crypto.randomUUID().slice(0, 12), role: '', owner: '', done: false },
+                      ])
+                    }
+                    className="neo-pill bg-white px-3 py-1 text-[0.8125rem] font-bold cursor-pointer"
+                  >
+                    + add role
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {error && (

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Emoji, type EmojiName } from '../../components/Emoji';
+import { Emoji } from '../../components/Emoji';
 import {
   SUPPORT_OPTIONS,
   WELLBEING_DISCLAIMER,
@@ -9,6 +9,10 @@ import {
 } from '../../types';
 import { AccessibilitySettingsPanel } from './AccessibilitySettingsPanel';
 import { SleepSupportPanel } from './SleepSupportPanel';
+import { SocialSupportPanel } from './SocialSupportPanel';
+import { ToughTimeSupportPanel } from './ToughTimeSupportPanel';
+import type { useSocialSupport } from './useSocialSupport';
+import type { useToughTimeSupport } from './useToughTimeSupport';
 import type { useAccessibility } from './useAccessibility';
 import type { useSleepSupport } from './useSleepSupport';
 
@@ -17,32 +21,24 @@ interface WellbeingViewProps {
   preferences: WellbeingPreferences;
   sleepSupport: ReturnType<typeof useSleepSupport>;
   accessibility: ReturnType<typeof useAccessibility>;
+  social: ReturnType<typeof useSocialSupport>;
+  toughTime: ReturnType<typeof useToughTimeSupport>;
+  focusPanel?: React.ReactNode;
   onToggleSupport: (key: WellbeingSupportKey) => Promise<void>;
   onSaveCampusCounselling: (input: { name: string; contact: string; hours: string }) => Promise<void>;
   onOpenHelpNow: () => void;
   onOpenWindDown: () => void;
 }
 
-const UPCOMING_TOOLS: Array<{ emoji: EmojiName; title: string; subtitle: string; phase: string }> = [
-  {
-    emoji: 'target',
-    title: 'low-friction task starter',
-    subtitle: 'break overwhelming tasks into tiny 2-minute first steps',
-    phase: 'coming next',
-  },
-  {
-    emoji: 'dove',
-    title: 'calm corner & mood check-ins',
-    subtitle: 'breathing tools, grounding prompts, and private reflection (zero XP or streaks)',
-    phase: 'coming next',
-  },
-];
 
 export const WellbeingView: React.FC<WellbeingViewProps> = ({
   supportProfile,
   preferences,
   sleepSupport,
   accessibility,
+  social,
+  toughTime,
+  focusPanel,
   onToggleSupport,
   onSaveCampusCounselling,
   onOpenHelpNow,
@@ -358,37 +354,18 @@ export const WellbeingView: React.FC<WellbeingViewProps> = ({
         </section>
       )}
 
-      {/* Upcoming Tools (No fake stats or demo data) */}
-      <section className="neo-card bg-[#FFFDD0]/70 p-5 sm:p-6 space-y-4">
-        <div>
-          <h2 className="font-display text-[1.25rem] font-bold text-[#3F292B]">
-            upcoming wellbeing tools
-          </h2>
-          <p className="text-[0.9375rem] text-[#3F292B]/75 font-medium mt-0.5">
-            we’re building these next — always optional, never streak-gated or diagnostic.
-          </p>
-        </div>
+      {/* Live Tool 3: Focus Support (🎯) */}
+      {focusPanel}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {UPCOMING_TOOLS.map((tool) => (
-            <div
-              key={tool.title}
-              className="rounded-[16px] border-2 border-dashed border-[#3F292B] bg-white p-4 flex items-start gap-3"
-            >
-              <Emoji name={tool.emoji} size={24} className="mt-0.5" />
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-extrabold text-[0.9375rem] text-[#3F292B]">{tool.title}</p>
-                  <span className="neo-pill bg-[#EDE7FF] text-[#3F292B] px-2.5 py-0.5 text-[0.75rem]">
-                    {tool.phase}
-                  </span>
-                </div>
-                <p className="text-[0.875rem] text-[#3F292B]/75 font-medium">{tool.subtitle}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+      {/* Live Tool 4: Social Support (🫂) */}
+      <SocialSupportPanel social={social} supportToggleActive={supportProfile.social} />
+
+      {/* Live Tool 5: Tough-Time Support (🌧️) */}
+      <ToughTimeSupportPanel
+        toughTime={toughTime}
+        supportToggleActive={supportProfile.toughTime}
+        onOpenHelpNow={onOpenHelpNow}
+      />
     </div>
   );
 };

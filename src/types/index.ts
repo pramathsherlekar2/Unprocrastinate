@@ -261,11 +261,15 @@ export interface TaskItem {
   updatedAt: Timestamp | null;
 }
 
+export type AmbientSound = 'off' | 'rain' | 'brown' | 'hum';
+
 export interface FocusSupportConfig {
   manualEnabled: boolean;
   nowNextOnly: boolean;
+  bodyDoublingEnabled: boolean;
+  ambientSound: AmbientSound;
   hyperfocusAlertEnabled: boolean;
-  transitionWarnEnabled: boolean;
+  transitionWarningEnabled: boolean;
   updatedAt?: Timestamp | null;
 }
 
@@ -273,9 +277,9 @@ export interface FocusReward {
   id: string;
   title: string;
   emoji: string;
-  usedCount: number;
+  timesUsed: number;
+  lastUsedAt: Timestamp | null;
   createdAt: Timestamp | null;
-  updatedAt: Timestamp | null;
 }
 
 export interface QuickCaptureItem {

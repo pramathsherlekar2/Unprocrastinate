@@ -4,7 +4,7 @@ import { Emoji } from '../../components/Emoji';
 import type { DistractionItem, FocusMode, FocusSession, TaskItem } from '../../types';
 import type { FocusPhase } from './useFocus';
 
-interface FocusCardProps {
+export interface FocusCardProps {
   mode: FocusMode;
   onModeChange: (mode: FocusMode) => void;
   focusMinutes: number;

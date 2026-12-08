@@ -3,6 +3,7 @@ const CONFETTI_COLORS = ['#670626', '#CDBDFF', '#FFBDC5', '#FEFFAF', '#004F49', 
 export function triggerTaskConfetti(originEl?: HTMLElement | null): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (document.documentElement.classList.contains('calm-ui')) return;
 
   let originX = window.innerWidth / 2;
   let originY = window.innerHeight / 2;

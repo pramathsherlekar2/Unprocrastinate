@@ -149,6 +149,18 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               {dueText}
             </span>
 
+            {(task.groupRoles?.length ?? 0) > 0 && (
+              <span
+                title={task.groupRoles!.map((r) => `${r.done ? '✓' : '•'} ${r.role}${r.owner ? ` — ${r.owner}` : ''}`).join('\n')}
+                className="inline-flex items-center gap-1 font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/80"
+              >
+                <Emoji name="hug" size={16} />
+                <span>
+                  {task.groupRoles!.filter((r) => r.done).length}/{task.groupRoles!.length} roles
+                </span>
+              </span>
+            )}
+
             {task.source === 'classroom' && (
               <span className="inline-flex items-center gap-1 font-mono-label text-[0.8125rem] font-medium text-[#004F49]">
                 <Emoji name="school" size={16} />
