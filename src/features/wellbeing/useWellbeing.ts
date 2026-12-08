@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import { useAuth } from '../auth/AuthContext';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { notifyBlocked } from './blockedNotice';
 import type {
   WellbeingPreferences,
   WellbeingSupportKey,
@@ -139,6 +140,10 @@ export function useWellbeing() {
   const saveSupportProfile = useCallback(
     async (next: Pick<WellbeingSupportProfile, WellbeingSupportKey>) => {
       if (!user) return;
+      if (!canAccess) {
+        notifyBlocked(isEmailVerified, profile?.ageBand);
+        return;
+      }
       const profileRef = doc(db, 'users', user.uid, 'wellbeing', 'profile');
       try {
         await setDoc(profileRef, {

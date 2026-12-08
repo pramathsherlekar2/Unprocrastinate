@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import { useAuth } from '../auth/AuthContext';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { notifyBlocked } from './blockedNotice';
 import { DEFAULT_ACCESSIBILITY_SETTINGS, applyAccessibilityToDom } from '../../lib/accessibility';
 import type { AccessibilitySettings } from '../../types';
 
@@ -86,6 +87,10 @@ export function useAccessibility(
   const saveAccessibility = useCallback(
     async (partial: Partial<Omit<AccessibilitySettings, 'updatedAt'>>) => {
       if (!user) return;
+      if (!canAccess) {
+        notifyBlocked(isEmailVerified, profile?.ageBand);
+        return;
+      }
       const merged: AccessibilitySettings = { ...settings, ...partial };
       setSettings(merged);
       const ref = doc(db, 'users', user.uid, 'wellbeing', 'accessibility');

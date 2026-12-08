@@ -11,6 +11,7 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { notifyBlocked } from './blockedNotice';
 import { addDays, dateKeyOf, newDocId, todayKey, tsToMs } from '../../lib/dateKeys';
 import {
   MOOD_TAGS,
@@ -153,7 +154,10 @@ export function useLowMood(supportLowMoodEnabled: boolean) {
 
   const saveConfig = useCallback(
     async (patch: Partial<Omit<LowMoodConfig, 'updatedAt'>>) => {
-      if (!uid || !canAccess) return;
+      if (!uid || !canAccess) {
+        notifyBlocked(isEmailVerified, profile?.ageBand);
+        returnNone;
+      }
       const next = { ...config, ...patch };
       try {
         await setDoc(doc(db, 'users', uid, 'wellbeing', 'lowMoodConfig'), {
@@ -175,7 +179,10 @@ export function useLowMood(supportLowMoodEnabled: boolean) {
 
   const saveCheckIn = useCallback(
     async (mood: MoodValue, note: string, tags: MoodTag[]) => {
-      if (!uid || !canAccess) return;
+      if (!uid || !canAccess) {
+        notifyBlocked(isEmailVerified, profile?.ageBand);
+        returnNone;
+      }
       const key = todayKey();
       const existing = checkIns.find((c) => c.dateKey === key);
       const path = `users/${uid}/wellbeing/mood/checkins/${key}`;

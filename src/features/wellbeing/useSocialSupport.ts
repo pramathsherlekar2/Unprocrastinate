@@ -8,6 +8,7 @@ import {
 } from 'firebase/firestore';
 import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { notifyBlocked } from './blockedNotice';
 import type {
   QuietRoom,
   QuietRoomId,
@@ -140,7 +141,10 @@ export function useSocialSupport(supportSocialEnabled: boolean) {
 
   const saveConfig = useCallback(
     async (manualEnabled: boolean) => {
-      if (!uid || !canAccess) return;
+      if (!uid || !canAccess) {
+        notifyBlocked(isEmailVerified, profile?.ageBand);
+        returnNone;
+      }
       const path = `users/${uid}/wellbeing/socialConfig`;
       try {
         await setDoc(doc(db, 'users', uid, 'wellbeing', 'socialConfig'), {
@@ -156,7 +160,10 @@ export function useSocialSupport(supportSocialEnabled: boolean) {
 
   const saveWeekStep = useCallback(
     async (text: string, status: SocialStepRecord['status'] = 'active') => {
-      if (!uid || !canAccess) return;
+      if (!uid || !canAccess) {
+        notifyBlocked(isEmailVerified, profile?.ageBand);
+        returnNone;
+      }
       const clean = text.trim().slice(0, 180);
       if (!clean) return;
       const ref = doc(db, 'users', uid, 'wellbeing', 'social', 'steps', weekKey);
@@ -210,7 +217,10 @@ export function useSocialSupport(supportSocialEnabled: boolean) {
 
   // Clean up a session left behind by a closed tab on this device.
   useEffect(() => {
-    if (!uid || !canAccess) return;
+    if (!uid || !canAccess) {
+      notifyBlocked(isEmailVerified, profile?.ageBand);
+      returnNone;
+    }
     let stale: QuietRoomId | null = null;
     try {
       const raw = window.localStorage.getItem(SESSION_KEY);
@@ -238,7 +248,10 @@ export function useSocialSupport(supportSocialEnabled: boolean) {
 
   const joinRoom = useCallback(
     async (roomId: QuietRoomId) => {
-      if (!uid || !canAccess) return;
+      if (!uid || !canAccess) {
+        notifyBlocked(isEmailVerified, profile?.ageBand);
+        returnNone;
+      }
       const preset = QUIET_ROOM_PRESETS.find((p) => p.id === roomId);
       if (!preset) return;
       setRoomBusy(true);
