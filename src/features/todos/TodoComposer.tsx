@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Calendar, Plus } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { fromDateTimeInputs } from '../../lib/date';
+import { ensureAllOptionalTaskFonts, ensureFontsLoaded } from '../../lib/fontLoader';
 import {
   QUADRANTS,
   TASK_COLORS,
@@ -30,6 +31,15 @@ export const TodoComposer: React.FC<TodoComposerProps> = ({ compact = false, onA
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showQuadrantMenu, setShowQuadrantMenu] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    ensureFontsLoaded([font]);
+  }, [font]);
+
+  useEffect(() => {
+    if (showFontMenu) ensureAllOptionalTaskFonts();
+  }, [showFontMenu]);
 
   const selectedFontCss =
     TASK_FONTS.find((f) => f.id === font)?.cssFamily || "'Plus Jakarta Sans', sans-serif";
@@ -37,7 +47,12 @@ export const TodoComposer: React.FC<TodoComposerProps> = ({ compact = false, onA
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || submitting) return;
+    if (submitting) return;
+    if (!title.trim()) {
+      setError('type a task title first');
+      return;
+    }
+    setError(null);
     setSubmitting(true);
     try {
       await onAdd({
@@ -53,6 +68,8 @@ export const TodoComposer: React.FC<TodoComposerProps> = ({ compact = false, onA
       setShowDatePicker(false);
       setShowFontMenu(false);
       setShowQuadrantMenu(false);
+    } catch {
+      setError('could not add task right now');
     } finally {
       setSubmitting(false);
     }
@@ -61,6 +78,7 @@ export const TodoComposer: React.FC<TodoComposerProps> = ({ compact = false, onA
   return (
     <form
       onSubmit={handleSubmit}
+      noValidate
       className={`relative ${compact ? '' : 'neo-card-sm bg-white p-4'}`}
     >
       {compact && (
@@ -162,25 +180,29 @@ export const TodoComposer: React.FC<TodoComposerProps> = ({ compact = false, onA
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
           {!compact && (
-            <Plus className="w-4 h-4 text-[#3F292B]/55 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Plus className="w-4 h-4 text-[#3F292B]/75 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           )}
           <input
             type="text"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              if (error) setError(null);
+            }}
             placeholder={compact ? 'e.g. OS lab thu 10am' : 'add a task... e.g. OS lab thu 10am'}
             maxLength={200}
+            aria-label="task title"
             style={{ fontFamily: selectedFontCss, color }}
             className={`neo-input w-full min-h-[44px] ${
               compact ? 'px-3 text-[0.875rem]' : 'pl-9 pr-3.5 text-[1rem]'
-            } bg-white font-semibold placeholder:text-[#3F292B]/45`}
+            } bg-white font-semibold placeholder:text-[#3F292B]/65`}
           />
         </div>
 
         {!compact && (
           <button
             type="submit"
-            disabled={!title.trim() || submitting}
+            disabled={submitting}
             aria-label="add task"
             className="neo-btn min-w-[44px] min-h-[44px] bg-[#670626] text-[#FFFDD0] font-extrabold text-[1rem] flex items-center justify-center cursor-pointer disabled:opacity-50 shrink-0"
           >
@@ -188,6 +210,12 @@ export const TodoComposer: React.FC<TodoComposerProps> = ({ compact = false, onA
           </button>
         )}
       </div>
+
+      {error && (
+        <p role="alert" className="mt-1.5 font-mono-label text-[0.8125rem] font-bold text-[#670626]">
+          {error}
+        </p>
+      )}
 
       {/* Style & Quadrant controls row */}
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -247,6 +275,7 @@ export const TodoComposer: React.FC<TodoComposerProps> = ({ compact = false, onA
               setShowFontMenu(false);
             }}
             title="choose quadrant"
+            aria-label="choose quadrant"
             className="h-8 px-2.5 rounded-full border-2 border-[#3F292B] font-mono-label text-[0.8125rem] font-medium cursor-pointer inline-flex items-center gap-1 max-w-[132px]"
             style={{
               backgroundColor: currentQuadrant.bgHex,
@@ -262,7 +291,7 @@ export const TodoComposer: React.FC<TodoComposerProps> = ({ compact = false, onA
           {compact && (
             <button
               type="submit"
-              disabled={!title.trim() || submitting}
+              disabled={submitting}
               className="h-8 px-3 rounded-[10px] border-2 border-[#3F292B] bg-[#670626] text-[#FFFDD0] font-bold text-[0.875rem] cursor-pointer disabled:opacity-50"
             >
               add

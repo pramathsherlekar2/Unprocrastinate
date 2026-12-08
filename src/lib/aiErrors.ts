@@ -1,6 +1,8 @@
 export const OFFLINE_AI_KEY_MESSAGE = '🤖 sidekick is offline: AI key not configured';
 export const SETUP_ISSUE_MESSAGE = '🤖 sidekick setup issue';
 export const BUSY_AI_MESSAGE = '🤖 sidekick is a bit busy right now, try again in a minute';
+export const RATE_LIMIT_MESSAGE =
+  '🐢 slow down a bit — take a breather and try again in a few minutes';
 export const VOICE_UNAVAILABLE_MESSAGE =
   '🤖 sidekick voice is unavailable right now — voice turned off';
 export const GENERIC_AI_SNAG_MESSAGE = '🤖 sidekick hit a small snag right now — please retry';
@@ -32,6 +34,10 @@ export function sanitizeAiErrorMessage(
       : '';
 
   if (!raw) return fallback;
+
+  if (raw === RATE_LIMIT_MESSAGE || /slow down/i.test(raw)) {
+    return RATE_LIMIT_MESSAGE;
+  }
 
   if (raw === OFFLINE_AI_KEY_MESSAGE || /GOOGLE_API_KEY|AI key not configured/i.test(raw)) {
     return OFFLINE_AI_KEY_MESSAGE;

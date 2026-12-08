@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Download, Shuffle } from 'lucide-react';
+import { ensureFontsLoaded } from '../../lib/fontLoader';
 import { TASK_FONTS } from '../../types';
 import { Emoji } from '../../components/Emoji';
 import { SkeletonCard } from '../../components/Skeleton';
@@ -19,6 +20,9 @@ export const HomeHypeCard: React.FC<HomeHypeCardProps> = ({
   onOpenHypeWall,
 }) => {
   const quote = pick.quote;
+  useEffect(() => {
+    if (quote?.font) ensureFontsLoaded([quote.font]);
+  }, [quote?.font]);
   const fontCss =
     quote && quote.font !== 'Bricolage Grotesque'
       ? TASK_FONTS.find((f) => f.id === quote.font)?.cssFamily || "'Caveat', cursive"

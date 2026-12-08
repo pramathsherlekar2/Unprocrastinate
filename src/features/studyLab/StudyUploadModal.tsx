@@ -114,7 +114,7 @@ export const StudyUploadModal: React.FC<StudyUploadModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
           <div className="space-y-1.5">
             <label className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]">
               subject name (optional — Gemini can detect it)
@@ -180,7 +180,7 @@ export const StudyUploadModal: React.FC<StudyUploadModalProps> = ({
                   'click to choose PDF, PPTX, DOCX, or image'
                 )}
               </span>
-              <span className="font-mono-label text-[0.8125rem] text-[#3F292B]/65">
+              <span className="font-mono-label text-[0.8125rem] text-[#3F292B]/80">
                 max 9 MB · parsed directly by server-side Gemini
               </span>
             </button>

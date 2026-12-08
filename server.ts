@@ -801,10 +801,274 @@ function extractGmailBodyText(payload?: GmailPayloadPart): string {
   return '';
 }
 
+const PUBLIC_SITE_URL =
+  'https://ais-pre-krhqf3ie4pd2fbx3kcx2vj-854485484463.asia-northeast1.run.app';
+const RATE_LIMIT_MESSAGE =
+  '🐢 slow down a bit — take a breather and try again in a few minutes';
+
+const SIDEKICK_WINDOW_MS = 10 * 60 * 1000;
+const SIDEKICK_MAX_PER_WINDOW = 30;
+const OTHER_AI_WINDOW_MS = 10 * 60 * 1000;
+const OTHER_AI_MAX_PER_WINDOW = 20;
+const TTS_WINDOW_MS = 10 * 60 * 1000;
+const TTS_MAX_PER_WINDOW = 45;
+const DAILY_AI_CAP = 200;
+
+const slidingRateBuckets = new Map<string, number[]>();
+const dailyAiCounts = new Map<string, { day: string; count: number }>();
+
+function consumeSlidingBucket(key: string, maxRequests: number, windowMs: number): boolean {
+  const now = Date.now();
+  const existing = slidingRateBuckets.get(key) ?? [];
+  const active = existing.filter((ts) => now - ts < windowMs);
+  if (active.length >= maxRequests) {
+    slidingRateBuckets.set(key, active);
+    return false;
+  }
+  active.push(now);
+  slidingRateBuckets.set(key, active);
+
+  if (slidingRateBuckets.size > 5000) {
+    for (const [k, list] of slidingRateBuckets.entries()) {
+      const kept = list.filter((ts) => now - ts < windowMs);
+      if (kept.length === 0) slidingRateBuckets.delete(k);
+      else slidingRateBuckets.set(k, kept);
+    }
+  }
+  return true;
+}
+
+function consumeDailyAiQuota(uid: string): boolean {
+  const today = new Date().toISOString().slice(0, 10);
+  const entry = dailyAiCounts.get(uid);
+  if (!entry || entry.day !== today) {
+    dailyAiCounts.set(uid, { day: today, count: 1 });
+    if (dailyAiCounts.size > 5000) {
+      for (const [k, v] of dailyAiCounts.entries()) {
+        if (v.day !== today) dailyAiCounts.delete(k);
+      }
+    }
+    return true;
+  }
+  if (entry.count >= DAILY_AI_CAP) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
+function rateLimitBucket(
+  bucketName: string,
+  maxRequests: number,
+  windowMs: number,
+  countsTowardDailyAi = true
+) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const uid = (req as Request & { uid?: string }).uid || req.ip || 'anon';
+    const windowOk = consumeSlidingBucket(`${bucketName}:${uid}`, maxRequests, windowMs);
+    if (!windowOk) {
+      res.setHeader('Retry-After', String(Math.ceil(windowMs / 1000)));
+      res.status(429).json({ error: RATE_LIMIT_MESSAGE, rateLimited: true });
+      return;
+    }
+    if (countsTowardDailyAi && !consumeDailyAiQuota(uid)) {
+      res.setHeader('Retry-After', '3600');
+      res.status(429).json({
+        error: '🐢 slow down a bit — you reached today’s AI limit. take a breather and come back tomorrow!',
+        rateLimited: true,
+      });
+      return;
+    }
+    next();
+  };
+}
+
+const rateLimitSidekick = rateLimitBucket('sidekick', SIDEKICK_MAX_PER_WINDOW, SIDEKICK_WINDOW_MS, true);
+const rateLimitTts = rateLimitBucket('tts', TTS_MAX_PER_WINDOW, TTS_WINDOW_MS, false);
+const rateLimitOtherAi = rateLimitBucket('ai_other', OTHER_AI_MAX_PER_WINDOW, OTHER_AI_WINDOW_MS, true);
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function resolveServerRouteMeta(rawPath: string): {
+  status: number;
+  title: string;
+  description: string;
+  canonicalPath: string;
+} {
+  const clean = rawPath.split('?')[0].split('#')[0] || '/';
+  const normalized = clean.length > 1 && clean.endsWith('/') ? clean.slice(0, -1) : clean;
+  if (normalized === '/' || normalized === '') {
+    return {
+      status: 200,
+      canonicalPath: '/',
+      title: 'Unprocrastinate — stop scrolling. start doing.',
+      description:
+        'stop scrolling. start doing. a neo-brutalist to-do list, habit tracker, exam planner, focus timer, and AI sidekick for college students.',
+    };
+  }
+  if (normalized === '/privacy') {
+    return {
+      status: 200,
+      canonicalPath: '/privacy',
+      title: 'Privacy Policy — Unprocrastinate',
+      description:
+        'Read how Unprocrastinate collects, stores, and protects your tasks, habits, events, AI requests, and Google Workspace connections.',
+    };
+  }
+  if (normalized === '/terms') {
+    return {
+      status: 200,
+      canonicalPath: '/terms',
+      title: 'Terms & Conditions — Unprocrastinate',
+      description:
+        'Read the terms and conditions for using Unprocrastinate, including content ownership, acceptable use, and AI disclaimers.',
+    };
+  }
+  return {
+    status: 404,
+    canonicalPath: normalized,
+    title: 'Page Not Found — Unprocrastinate',
+    description: 'That page could not be found on Unprocrastinate.',
+  };
+}
+
+function injectRouteMetaIntoHtml(html: string, rawPath: string): { html: string; status: number } {
+  const meta = resolveServerRouteMeta(rawPath);
+  const t = escapeHtmlAttr(meta.title);
+  const d = escapeHtmlAttr(meta.description);
+  const url = escapeHtmlAttr(`${PUBLIC_SITE_URL}${meta.canonicalPath}`);
+
+  let updated = html;
+  updated = updated.replace(/<title>[\s\S]*?<\/title>/i, `<title>${t}</title>`);
+  updated = updated.replace(
+    /<meta\s+name="description"[\s\S]*?content="[^"]*"[\s\S]*?\/?>/i,
+    `<meta name="description" content="${d}" />`
+  );
+  updated = updated.replace(
+    /<link\s+rel="canonical"[\s\S]*?href="[^"]*"[\s\S]*?\/?>/i,
+    `<link rel="canonical" href="${url}" />`
+  );
+  updated = updated.replace(
+    /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:title" content="${t}" />`
+  );
+  updated = updated.replace(
+    /<meta\s+property="og:description"[\s\S]*?content="[^"]*"[\s\S]*?\/?>/i,
+    `<meta property="og:description" content="${d}" />`
+  );
+  updated = updated.replace(
+    /<meta\s+property="og:url"[\s\S]*?content="[^"]*"[\s\S]*?\/?>/i,
+    `<meta property="og:url" content="${url}" />`
+  );
+  updated = updated.replace(
+    /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="twitter:title" content="${t}" />`
+  );
+  updated = updated.replace(
+    /<meta\s+name="twitter:description"[\s\S]*?content="[^"]*"[\s\S]*?\/?>/i,
+    `<meta name="twitter:description" content="${d}" />`
+  );
+
+  return { html: updated, status: meta.status };
+}
+
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
 
-  app.use(express.json({ limit: '15mb' }));
+  // Force HTTPS redirect on proxied external HTTP traffic
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const proto = String(req.headers['x-forwarded-proto'] || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+      .split(',')[0]
+      .trim();
+    const hostname = host.split(':')[0].toLowerCase();
+    const isLocal =
+      !host || hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0';
+
+    if (proto === 'http' && !isLocal) {
+      res.redirect(301, `https://${host}${req.originalUrl}`);
+      return;
+    }
+    next();
+  });
+
+  // Security headers across all routes
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const proto = String(req.headers['x-forwarded-proto'] || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+      .split(',')[0]
+      .trim();
+    const hostname = host.split(':')[0].toLowerCase();
+    const isLocal =
+      !host || hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0';
+
+    if (proto === 'https' || req.secure || !isLocal) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+    const isDev = process.env.NODE_ENV !== 'production';
+    const frameAncestors = isDev
+      ? "frame-ancestors 'self' https://aistudio.google.com https://*.googleusercontent.com"
+      : "frame-ancestors 'none'";
+    const csp = [
+      "default-src 'self'",
+      `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://apis.google.com https://accounts.google.com https://www.gstatic.com`,
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' data: https://fonts.gstatic.com",
+      "img-src 'self' data: blob: https://cdn.jsdelivr.net https://*.googleusercontent.com https://lh3.googleusercontent.com https://www.gstatic.com https://apis.google.com",
+      "media-src 'self' data: blob:",
+      `connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://oauth2.googleapis.com https://accounts.google.com https://cdn.jsdelivr.net${isDev ? ' ws: wss:' : ''}`,
+      "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://*.google.com",
+      "object-src 'none'",
+      "base-uri 'self'",
+      frameAncestors,
+    ].join('; ');
+    res.setHeader('Content-Security-Policy', csp);
+    next();
+  });
+
+  // Route-scoped JSON body size limits: 15mb only for media/file upload endpoints, 256kb everywhere else
+  const largeJsonParser = express.json({ limit: '15mb' });
+  const defaultJsonParser = express.json({ limit: '256kb' });
+  const LARGE_BODY_ROUTES = new Set([
+    '/api/poster-scan',
+    '/api/study-lab/parse-syllabus',
+    '/api/study-lab/analyze-pyq',
+    '/api/sidekick/chat',
+    '/api/sidekick/transcribe',
+  ]);
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    const parser = LARGE_BODY_ROUTES.has(req.path) ? largeJsonParser : defaultJsonParser;
+    parser(req, res, (err) => {
+      if (err) {
+        const status = (err as { status?: number }).status === 413 ? 413 : 400;
+        res.status(status).json({
+          error:
+            status === 413
+              ? 'Request payload is too large. Please upload a smaller file.'
+              : 'Malformed JSON request body.',
+        });
+        return;
+      }
+      next();
+    });
+  });
 
   app.post('/api/integrations/google/connect', verifyFirebaseUser, async (req: Request, res: Response) => {
     try {
@@ -884,7 +1148,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/integrations/google/sync', verifyFirebaseUser, async (req: Request, res: Response) => {
+  app.post('/api/integrations/google/sync', verifyFirebaseUser, rateLimitOtherAi, async (req: Request, res: Response) => {
     const uid = (req as Request & { uid?: string }).uid!;
     const tokenEntry = readServerWorkspaceToken(uid);
     if (!tokenEntry) {
@@ -1265,7 +1529,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/poster-scan', verifyFirebaseUser, async (req: Request, res: Response) => {
+  app.post('/api/poster-scan', verifyFirebaseUser, rateLimitOtherAi, async (req: Request, res: Response) => {
     try {
       const { imageBase64, mimeType, timezone, referenceDate } = req.body as {
         imageBase64?: unknown;
@@ -1379,7 +1643,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/exam-plan', verifyFirebaseUser, async (req: Request, res: Response) => {
+  app.post('/api/exam-plan', verifyFirebaseUser, rateLimitOtherAi, async (req: Request, res: Response) => {
     try {
       const { subjects, freeSlotsByDay, timezone, todayDate } = req.body as {
         subjects?: unknown;
@@ -1573,7 +1837,7 @@ async function startServer() {
     );
   }
 
-  app.post('/api/sidekick/chat', verifyFirebaseUser, async (req: Request, res: Response) => {
+  app.post('/api/sidekick/chat', verifyFirebaseUser, rateLimitSidekick, async (req: Request, res: Response) => {
     const requestStartMs = performance.now();
     const ctxBuildStartMs = requestStartMs;
 
@@ -2014,7 +2278,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/sidekick/transcribe', verifyFirebaseUser, async (req: Request, res: Response) => {
+  app.post('/api/sidekick/transcribe', verifyFirebaseUser, rateLimitSidekick, async (req: Request, res: Response) => {
     try {
       const { audioBase64, mimeType } = req.body as {
         audioBase64?: unknown;
@@ -2095,7 +2359,7 @@ async function startServer() {
     return Buffer.concat([header, pcm]).toString('base64');
   }
 
-  app.post('/api/sidekick/tts', verifyFirebaseUser, async (req: Request, res: Response) => {
+  app.post('/api/sidekick/tts', verifyFirebaseUser, rateLimitTts, async (req: Request, res: Response) => {
     try {
       const { text } = req.body as { text?: unknown };
       if (typeof text !== 'string' || !text.trim()) {
@@ -2185,7 +2449,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/sidekick/daily-plan', verifyFirebaseUser, async (req: Request, res: Response) => {
+  app.post('/api/sidekick/daily-plan', verifyFirebaseUser, rateLimitOtherAi, async (req: Request, res: Response) => {
     try {
       const {
         todayDate,
@@ -2473,7 +2737,7 @@ async function startServer() {
     );
   }
 
-  app.post('/api/study-lab/parse-syllabus', verifyFirebaseUser, async (req: Request, res: Response) => {
+  app.post('/api/study-lab/parse-syllabus', verifyFirebaseUser, rateLimitOtherAi, async (req: Request, res: Response) => {
     try {
       const { subjectHint, pastedText, file } = req.body as {
         subjectHint?: unknown;
@@ -2596,7 +2860,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/study-lab/generate', verifyFirebaseUser, async (req: Request, res: Response) => {
+  app.post('/api/study-lab/generate', verifyFirebaseUser, rateLimitOtherAi, async (req: Request, res: Response) => {
     try {
       const {
         kind,
@@ -2972,7 +3236,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/study-lab/analyze-pyq', verifyFirebaseUser, async (req: Request, res: Response) => {
+  app.post('/api/study-lab/analyze-pyq', verifyFirebaseUser, rateLimitOtherAi, async (req: Request, res: Response) => {
     try {
       const { subjectName, unitsSummary, difficulty, paperTitle, pastedText, file } = req.body as {
         subjectName?: unknown;
@@ -3118,7 +3382,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/hype-wall/generate-quote', verifyFirebaseUser, async (req: Request, res: Response) => {
+  app.post('/api/hype-wall/generate-quote', verifyFirebaseUser, rateLimitOtherAi, async (req: Request, res: Response) => {
     try {
       const { firstName, goals, vibe, upcomingExamTitle, streak } = (req.body ?? {}) as {
         firstName?: string;
@@ -3202,18 +3466,46 @@ async function startServer() {
     }
   });
 
+  app.all('/api/*', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API route not found.' });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer } = await import('vite');
     const vite = await createServer({
       server: { middlewareMode: true },
-      appType: 'spa',
+      appType: 'custom',
     });
     app.use(vite.middlewares);
+
+    app.get('*', async (req: Request, res: Response, next: NextFunction) => {
+      if (path.extname(req.path)) {
+        res.status(404).end('Not found');
+        return;
+      }
+      try {
+        const templatePath = path.join(__dirname, 'index.html');
+        const template = fs.readFileSync(templatePath, 'utf8');
+        const { html: withMeta, status } = injectRouteMetaIntoHtml(template, req.originalUrl);
+        const transformed = await vite.transformIndexHtml(req.originalUrl, withMeta);
+        res.status(status).setHeader('Content-Type', 'text/html; charset=utf-8').end(transformed);
+      } catch (err) {
+        vite.ssrFixStacktrace(err as Error);
+        next(err);
+      }
+    });
   } else {
     const distDir = path.join(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    const distHtmlPath = path.join(distDir, 'index.html');
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', (req: Request, res: Response) => {
+      if (path.extname(req.path)) {
+        res.status(404).end('Not found');
+        return;
+      }
+      const template = fs.readFileSync(distHtmlPath, 'utf8');
+      const { html: withMeta, status } = injectRouteMetaIntoHtml(template, req.originalUrl);
+      res.status(status).setHeader('Content-Type', 'text/html; charset=utf-8').end(withMeta);
     });
   }
 

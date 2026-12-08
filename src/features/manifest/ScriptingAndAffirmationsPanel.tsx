@@ -228,7 +228,7 @@ export const DailyAffirmationsPanel: React.FC<DailyAffirmationsPanelProps> = ({
                   <p className="text-[0.9375rem] font-bold text-[#3F292B] break-words">
                     {aff.text}
                   </p>
-                  <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 mt-1 inline-flex items-center gap-1.5">
+                  <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80 mt-1 inline-flex items-center gap-1.5">
                     <span>{aff.pack}</span>
                     {aff.pinned && (
                       <>

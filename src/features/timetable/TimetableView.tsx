@@ -241,7 +241,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                 </div>
 
                 {avail.slots.length === 0 ? (
-                  <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/65 py-4 text-center">
+                  <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80 py-4 text-center">
                     free all day
                   </p>
                 ) : (
@@ -322,7 +322,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
             </div>
 
             {mobileDayData.avail.slots.length === 0 ? (
-              <p className="text-[0.875rem] font-bold text-[#3F292B]/65 py-3 text-center">
+              <p className="text-[0.875rem] font-bold text-[#3F292B]/80 py-3 text-center">
                 no classes on {mobileDayData.full}
               </p>
             ) : (
@@ -398,13 +398,14 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
+                aria-label="close timetable modal"
                 className="min-h-[44px] min-w-[44px] rounded-[14px] border-2 border-[#3F292B] bg-white font-bold cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
               <div>
                 <label htmlFor="tt-subject" className="block font-mono-label text-[0.875rem] font-medium mb-1">
                   subject / lecture

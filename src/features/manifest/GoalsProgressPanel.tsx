@@ -92,6 +92,7 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
     setTargetDate('');
     setLinkedTaskIds([]);
     setLinkedHabitIds([]);
+    setError(null);
     setFormOpen(true);
   };
 
@@ -103,17 +104,24 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
     setTargetDate(g.targetDate || '');
     setLinkedTaskIds(g.linkedTaskIds);
     setLinkedHabitIds(g.linkedHabitIds);
+    setError(null);
     setFormOpen(true);
   };
 
   const toggleId = (list: string[], id: string, max: number) =>
     list.includes(id) ? list.filter((x) => x !== id) : [...list, id].slice(0, max);
 
+  const [error, setError] = useState<string | null>(null);
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim()) {
+      setError('give your goal a title first.');
+      return;
+    }
     const catMeta = GOAL_CATEGORIES.find((c) => c.id === category) ?? GOAL_CATEGORIES[0];
     setSaving(true);
+    setError(null);
     try {
       if (editingGoalId) {
         await onUpdateGoal(editingGoalId, {
@@ -138,6 +146,8 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
       }
       setFormOpen(false);
       setEditingGoalId(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'could not save goal');
     } finally {
       setSaving(false);
     }
@@ -173,13 +183,14 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
       )}
 
       {formOpen && (
-        <form onSubmit={handleSave} className="neo-card p-5 sm:p-6 space-y-5 bg-white">
+        <form onSubmit={handleSave} noValidate className="neo-card p-5 sm:p-6 space-y-5 bg-white">
           <div className="flex flex-wrap items-center gap-2">
             {GOAL_EMOJIS.map((em) => (
               <button
                 key={em}
                 type="button"
                 onClick={() => setEmoji(em)}
+                aria-label={`choose emoji ${em}`}
                 className={`w-11 h-11 rounded-[14px] border-2 border-[#3F292B] flex items-center justify-center cursor-pointer transition-transform ${
                   emoji === em
                     ? 'bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B] -translate-y-0.5'
@@ -199,12 +210,19 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
               <input
                 type="text"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  if (error) setError(null);
+                }}
                 maxLength={160}
                 placeholder="e.g. land summer SWE internship / 9.2 SGPA"
                 className="neo-input w-full min-h-[44px] px-3.5 bg-[#FFFDD0]/50 text-[0.9375rem] font-bold text-[#3F292B]"
               />
+              {error && (
+                <p role="alert" className="mt-1.5 text-[0.8125rem] font-bold text-[#670626]">
+                  {error}
+                </p>
+              )}
             </div>
 
             <div>
@@ -246,7 +264,7 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
                 <span>link tasks ({linkedTaskIds.length} selected)</span>
               </p>
               {tasks.length === 0 ? (
-                <p className="text-[0.875rem] text-[#3F292B]/70">
+                <p className="text-[0.875rem] text-[#3F292B]/80">
                   no tasks in your to-do list yet — add tasks anytime and link them here.
                 </p>
               ) : (
@@ -286,7 +304,7 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
                 <span>link habits ({linkedHabitIds.length} selected)</span>
               </p>
               {activeHabits.length === 0 ? (
-                <p className="text-[0.875rem] text-[#3F292B]/70">
+                <p className="text-[0.875rem] text-[#3F292B]/80">
                   no habits created yet — add habits in Habit tracker to link them here.
                 </p>
               ) : (
@@ -384,6 +402,7 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
                     <button
                       type="button"
                       title="pin goal to vision board"
+                      aria-label="pin goal to vision board"
                       onClick={async () => {
                         await onPinToVisionBoard({
                           kind: 'goal',

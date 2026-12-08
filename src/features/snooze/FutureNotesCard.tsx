@@ -20,14 +20,22 @@ export const FutureNotesCard: React.FC<FutureNotesCardProps> = ({
 }) => {
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!message.trim() || saving) return;
+    if (saving) return;
+    if (!message.trim()) {
+      setError('write a short promise to future-you first.');
+      return;
+    }
     setSaving(true);
+    setError(null);
     try {
-      await onAddNote(message);
+      await onAddNote(message.trim());
       setMessage('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'could not save note');
     } finally {
       setSaving(false);
     }
@@ -43,7 +51,7 @@ export const FutureNotesCard: React.FC<FutureNotesCardProps> = ({
           <Emoji name="love-letter" size={22} />
           <span>future-you notes</span>
         </h2>
-        <span className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/75 tabular-nums">
+        <span className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/80 tabular-nums">
           {notes.length} saved
         </span>
       </div>
@@ -53,23 +61,32 @@ export const FutureNotesCard: React.FC<FutureNotesCardProps> = ({
         <Emoji name="eyes" size={18} />
       </p>
 
-      <form onSubmit={handleSubmit} className="flex items-center gap-2">
+      <form onSubmit={handleSubmit} noValidate className="flex items-center gap-2">
         <input
           type="text"
           value={message}
-          onChange={(e) => setMessage(e.target.value)}
+          onChange={(e) => {
+            setMessage(e.target.value);
+            if (error) setError(null);
+          }}
           placeholder="e.g. bro don't skip tonight"
           maxLength={280}
-          className="neo-input flex-1 min-h-[44px] px-3.5 bg-white font-hand text-[1.25rem] font-bold text-[#3F292B] placeholder:text-[#3F292B]/40"
+          aria-label="note to future-you"
+          className="neo-input flex-1 min-h-[44px] px-3.5 bg-white font-hand text-[1.25rem] font-bold text-[#3F292B] placeholder:text-[#3F292B]/65"
         />
         <button
           type="submit"
-          disabled={!message.trim() || saving}
+          disabled={saving}
           className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 text-[0.875rem] font-bold cursor-pointer disabled:opacity-50"
         >
-          save
+          {saving ? 'saving...' : 'save'}
         </button>
       </form>
+      {error && (
+        <p role="alert" className="text-[0.8125rem] font-bold text-[#670626]">
+          {error}
+        </p>
+      )}
 
       {loading ? (
         <SkeletonCard heightClass="h-14" className="bg-white/75" />

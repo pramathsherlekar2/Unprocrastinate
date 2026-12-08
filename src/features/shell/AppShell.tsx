@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { LogOut, Plus, RefreshCw, Settings, X } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { Logo } from '../../components/Logo';
+import { SkeletonCard } from '../../components/Skeleton';
 import { getDeviceTimezone } from '../../lib/date';
 import {
   DESKTOP_NAV_ITEMS,
@@ -11,35 +12,28 @@ import {
   type TaskItem,
 } from '../../types';
 import { useAuth } from '../auth/AuthContext';
-import { EventCalendarView } from '../calendar/EventCalendarView';
 import { useEvents } from '../calendar/useEvents';
 import { useExamPlans } from '../examPlanner/useExamPlans';
 import { FocusFullscreenModal } from '../focus/FocusFullscreenModal';
 import { useFocus } from '../focus/useFocus';
-import { HabitTrackerView } from '../habits/HabitTrackerView';
 import { formatReminderTime } from '../habits/habitUtils';
 import { useHabitReminders } from '../habits/useHabitReminders';
 import { useHabits } from '../habits/useHabits';
 import { HomeView } from '../home/HomeView';
 import { computeDeadlineRisk } from '../home/deadlineRisk';
 import { useDailyPlan } from '../home/useDailyPlan';
-import { HypeWallView } from '../hypeWall/HypeWallView';
 import { useHypeWall } from '../hypeWall/useHypeWall';
 import { SettingsModal } from '../integrations/SettingsModal';
 import { useWorkspaceSync } from '../integrations/useWorkspaceSync';
-import { LoreDropView } from '../loreDrop/LoreDropView';
-import { ManifestView } from '../manifest/ManifestView';
+import { useManifest } from '../manifest/useManifest';
 import { NotificationBanner, NotificationSettingsPanel } from '../notifications/NotificationUI';
 import { useSmartNotifications } from '../notifications/useSmartNotifications';
 import { ProfileModal } from '../profile/ProfileModal';
-import { useManifest } from '../manifest/useManifest';
 import { computeDailyStreak } from '../rewards/progression';
 import { RewardsModal } from '../rewards/RewardsModal';
-import { SidekickView } from '../sidekick/SidekickView';
 import { useSidekick } from '../sidekick/useSidekick';
 import { SnoozeModal } from '../snooze/SnoozeModal';
 import { useFutureNotes } from '../snooze/useFutureNotes';
-import { StudyLabView } from '../studyLab/StudyLabView';
 import { useStudyLab } from '../studyLab/useStudyLab';
 import { useTimetable } from '../timetable/useTimetable';
 import { MobileTodoView } from '../todos/MobileTodoView';
@@ -47,7 +41,35 @@ import { TaskModal } from '../todos/TaskModal';
 import { TodoComposer } from '../todos/TodoComposer';
 import { TodoSidebarPanel } from '../todos/TodoSidebarPanel';
 import { useTasks, type TaskInput } from '../todos/useTasks';
-import { ComingSoonView } from './ComingSoonView';
+
+const HabitTrackerView = lazy(() =>
+  import('../habits/HabitTrackerView').then((m) => ({ default: m.HabitTrackerView }))
+);
+const EventCalendarView = lazy(() =>
+  import('../calendar/EventCalendarView').then((m) => ({ default: m.EventCalendarView }))
+);
+const StudyLabView = lazy(() =>
+  import('../studyLab/StudyLabView').then((m) => ({ default: m.StudyLabView }))
+);
+const SidekickView = lazy(() =>
+  import('../sidekick/SidekickView').then((m) => ({ default: m.SidekickView }))
+);
+const ManifestView = lazy(() =>
+  import('../manifest/ManifestView').then((m) => ({ default: m.ManifestView }))
+);
+const HypeWallView = lazy(() =>
+  import('../hypeWall/HypeWallView').then((m) => ({ default: m.HypeWallView }))
+);
+const LoreDropView = lazy(() =>
+  import('../loreDrop/LoreDropView').then((m) => ({ default: m.LoreDropView }))
+);
+
+const LazyViewFallback: React.FC = () => (
+  <div className="space-y-4">
+    <SkeletonCard heightClass="h-24" className="bg-white/80" />
+    <SkeletonCard heightClass="h-64" className="bg-white/80" />
+  </div>
+);
 
 const MOBILE_TABS: { id: NavSection; emoji: string; label: string }[] = [
   { id: 'home', emoji: '🏠', label: 'home' },
@@ -382,7 +404,7 @@ export const AppShell: React.FC = () => {
 
   return (
     <div
-      className="min-h-screen bg-cream-dots text-[#3F292B] transition-colors duration-300"
+      className="min-h-screen overflow-x-clip bg-cream-dots text-[#3F292B] transition-colors duration-300"
       style={{ backgroundColor: themeBg }}
     >
       {/* ================= DESKTOP SHELL (>=768px) ================= */}
@@ -598,93 +620,92 @@ export const AppShell: React.FC = () => {
                 hypeWall={hypeWall}
                 manifest={manifest}
               />
-            ) : desktopSection === 'habits' ? (
-              <HabitTrackerView
-                habits={habits}
-                logs={logs}
-                loading={habitsLoading}
-                timezone={userTimezone}
-                zonedNow={zonedNow}
-                activeReminders={activeReminders}
-                notificationPermission={notificationPermission}
-                onRequestNotifications={requestNotificationPermission}
-                onDismissReminder={dismissReminder}
-                onAddHabit={addHabit}
-                onUpdateHabit={updateHabit}
-                onToggleArchiveHabit={toggleArchiveHabit}
-                onDeleteHabit={deleteHabit}
-                onToggleHabitLog={toggleHabitLog}
-              />
-            ) : desktopSection === 'calendar' ? (
-              <EventCalendarView
-                events={events}
-                eventsLoading={eventsLoading}
-                timetableSlots={timetableSlots}
-                timetableLoading={timetableLoading}
-                examPlans={examPlans}
-                examPlansLoading={examPlansLoading}
-                timezone={userTimezone}
-                calendarAccessToken={calendarAccessToken}
-                onConnectGoogle={connectGoogleCalendar}
-                onClearGoogleToken={clearCalendarToken}
-                onAddEvent={addEvent}
-                onUpdateEvent={updateEvent}
-                onDeleteEvent={deleteEvent}
-                onSaveOutcome={saveOutcome}
-                onImportGoogleEvents={importFromGoogleCalendar}
-                onLinkGoogleEventId={linkGoogleEventId}
-                onAddTimetableSlot={addTimetableSlot}
-                onUpdateTimetableSlot={updateTimetableSlot}
-                onDeleteTimetableSlot={deleteTimetableSlot}
-                onSaveExamPlan={saveExamPlan}
-                onMarkPlanSessionsAdded={markSessionsAdded}
-                onDeleteExamPlan={deleteExamPlan}
-                onCreateTasks={createMultipleTasks}
-              />
-            ) : desktopSection === 'study' ? (
-              <StudyLabView
-                studyLab={studyLab}
-                events={events}
-                onAddTask={addTask}
-                onAskSidekick={handleAskSidekickFromStudy}
-              />
-            ) : desktopSection === 'sidekick' ? (
-              <SidekickView
-                sidekick={sidekick}
-                onToggleMemoryEnabled={setMemoryEnabled}
-              />
-            ) : desktopSection === 'manifest' ? (
-              <ManifestView
-                manifest={manifest}
-                tasks={tasks}
-                habits={habits}
-                habitLogs={logs}
-                hypeQuotes={hypeWall.quotes}
-                userName={firstName}
-                themeBgHex={themeBg}
-              />
-            ) : desktopSection === 'hype' ? (
-              <HypeWallView
-                hypeWall={hypeWall}
-                notificationPermission={notificationPermission}
-                onRequestNotifications={requestNotificationPermission}
-                onPinToVisionBoard={manifest.addVisionItem}
-              />
-            ) : desktopSection === 'lore' ? (
-              <LoreDropView
-                tasks={tasks}
-                habits={habits}
-                habitLogs={logs}
-                events={events}
-                timezone={userTimezone}
-                displayName={profile?.name || user?.displayName || firstName}
-                loading={loading || habitsLoading || eventsLoading}
-              />
             ) : (
-              <ComingSoonView
-                section={desktopSection}
-                onBackHome={() => setActiveSection('home')}
-              />
+              <Suspense fallback={<LazyViewFallback />}>
+                {desktopSection === 'habits' ? (
+                  <HabitTrackerView
+                    habits={habits}
+                    logs={logs}
+                    loading={habitsLoading}
+                    timezone={userTimezone}
+                    zonedNow={zonedNow}
+                    activeReminders={activeReminders}
+                    notificationPermission={notificationPermission}
+                    onRequestNotifications={requestNotificationPermission}
+                    onDismissReminder={dismissReminder}
+                    onAddHabit={addHabit}
+                    onUpdateHabit={updateHabit}
+                    onToggleArchiveHabit={toggleArchiveHabit}
+                    onDeleteHabit={deleteHabit}
+                    onToggleHabitLog={toggleHabitLog}
+                  />
+                ) : desktopSection === 'calendar' ? (
+                  <EventCalendarView
+                    events={events}
+                    eventsLoading={eventsLoading}
+                    timetableSlots={timetableSlots}
+                    timetableLoading={timetableLoading}
+                    examPlans={examPlans}
+                    examPlansLoading={examPlansLoading}
+                    timezone={userTimezone}
+                    calendarAccessToken={calendarAccessToken}
+                    onConnectGoogle={connectGoogleCalendar}
+                    onClearGoogleToken={clearCalendarToken}
+                    onAddEvent={addEvent}
+                    onUpdateEvent={updateEvent}
+                    onDeleteEvent={deleteEvent}
+                    onSaveOutcome={saveOutcome}
+                    onImportGoogleEvents={importFromGoogleCalendar}
+                    onLinkGoogleEventId={linkGoogleEventId}
+                    onAddTimetableSlot={addTimetableSlot}
+                    onUpdateTimetableSlot={updateTimetableSlot}
+                    onDeleteTimetableSlot={deleteTimetableSlot}
+                    onSaveExamPlan={saveExamPlan}
+                    onMarkPlanSessionsAdded={markSessionsAdded}
+                    onDeleteExamPlan={deleteExamPlan}
+                    onCreateTasks={createMultipleTasks}
+                  />
+                ) : desktopSection === 'study' ? (
+                  <StudyLabView
+                    studyLab={studyLab}
+                    events={events}
+                    onAddTask={addTask}
+                    onAskSidekick={handleAskSidekickFromStudy}
+                  />
+                ) : desktopSection === 'sidekick' ? (
+                  <SidekickView
+                    sidekick={sidekick}
+                    onToggleMemoryEnabled={setMemoryEnabled}
+                  />
+                ) : desktopSection === 'manifest' ? (
+                  <ManifestView
+                    manifest={manifest}
+                    tasks={tasks}
+                    habits={habits}
+                    habitLogs={logs}
+                    hypeQuotes={hypeWall.quotes}
+                    userName={firstName}
+                    themeBgHex={themeBg}
+                  />
+                ) : desktopSection === 'hype' ? (
+                  <HypeWallView
+                    hypeWall={hypeWall}
+                    notificationPermission={notificationPermission}
+                    onRequestNotifications={requestNotificationPermission}
+                    onPinToVisionBoard={manifest.addVisionItem}
+                  />
+                ) : (
+                  <LoreDropView
+                    tasks={tasks}
+                    habits={habits}
+                    habitLogs={logs}
+                    events={events}
+                    timezone={userTimezone}
+                    displayName={profile?.name || user?.displayName || firstName}
+                    loading={loading || habitsLoading || eventsLoading}
+                  />
+                )}
+              </Suspense>
             )}
           </main>
         </div>
@@ -840,116 +861,103 @@ export const AppShell: React.FC = () => {
             />
           )}
 
-          {activeSection === 'habits' && (
-            <HabitTrackerView
-              habits={habits}
-              logs={logs}
-              loading={habitsLoading}
-              timezone={userTimezone}
-              zonedNow={zonedNow}
-              activeReminders={activeReminders}
-              notificationPermission={notificationPermission}
-              onRequestNotifications={requestNotificationPermission}
-              onDismissReminder={dismissReminder}
-              onAddHabit={addHabit}
-              onUpdateHabit={updateHabit}
-              onToggleArchiveHabit={toggleArchiveHabit}
-              onDeleteHabit={deleteHabit}
-              onToggleHabitLog={toggleHabitLog}
-            />
-          )}
-
-          {activeSection === 'calendar' && (
-            <EventCalendarView
-              events={events}
-              eventsLoading={eventsLoading}
-              timetableSlots={timetableSlots}
-              timetableLoading={timetableLoading}
-              examPlans={examPlans}
-              examPlansLoading={examPlansLoading}
-              timezone={userTimezone}
-              calendarAccessToken={calendarAccessToken}
-              onConnectGoogle={connectGoogleCalendar}
-              onClearGoogleToken={clearCalendarToken}
-              onAddEvent={addEvent}
-              onUpdateEvent={updateEvent}
-              onDeleteEvent={deleteEvent}
-              onSaveOutcome={saveOutcome}
-              onImportGoogleEvents={importFromGoogleCalendar}
-              onLinkGoogleEventId={linkGoogleEventId}
-              onAddTimetableSlot={addTimetableSlot}
-              onUpdateTimetableSlot={updateTimetableSlot}
-              onDeleteTimetableSlot={deleteTimetableSlot}
-              onSaveExamPlan={saveExamPlan}
-              onMarkPlanSessionsAdded={markSessionsAdded}
-              onDeleteExamPlan={deleteExamPlan}
-              onCreateTasks={createMultipleTasks}
-            />
-          )}
-
-          {activeSection === 'study' && (
-            <StudyLabView
-              studyLab={studyLab}
-              events={events}
-              onAddTask={addTask}
-              onAskSidekick={handleAskSidekickFromStudy}
-            />
-          )}
-
-          {activeSection === 'sidekick' && (
-            <SidekickView
-              sidekick={sidekick}
-              onToggleMemoryEnabled={setMemoryEnabled}
-            />
-          )}
-
-          {activeSection === 'manifest' && (
-            <ManifestView
-              manifest={manifest}
-              tasks={tasks}
-              habits={habits}
-              habitLogs={logs}
-              hypeQuotes={hypeWall.quotes}
-              userName={firstName}
-              themeBgHex={themeBg}
-            />
-          )}
-
-          {activeSection === 'hype' && (
-            <HypeWallView
-              hypeWall={hypeWall}
-              notificationPermission={notificationPermission}
-              onRequestNotifications={requestNotificationPermission}
-              onPinToVisionBoard={manifest.addVisionItem}
-            />
-          )}
-
-          {activeSection === 'lore' && (
-            <LoreDropView
-              tasks={tasks}
-              habits={habits}
-              habitLogs={logs}
-              events={events}
-              timezone={userTimezone}
-              displayName={profile?.name || user?.displayName || firstName}
-              loading={loading || habitsLoading || eventsLoading}
-            />
-          )}
-
-          {activeSection !== 'home' &&
-            activeSection !== 'todo' &&
-            activeSection !== 'habits' &&
-            activeSection !== 'calendar' &&
-            activeSection !== 'study' &&
-            activeSection !== 'sidekick' &&
-            activeSection !== 'manifest' &&
-            activeSection !== 'hype' &&
-            activeSection !== 'lore' && (
-              <ComingSoonView
-                section={activeSection}
-                onBackHome={() => setActiveSection('home')}
+          <Suspense fallback={<LazyViewFallback />}>
+            {activeSection === 'habits' && (
+              <HabitTrackerView
+                habits={habits}
+                logs={logs}
+                loading={habitsLoading}
+                timezone={userTimezone}
+                zonedNow={zonedNow}
+                activeReminders={activeReminders}
+                notificationPermission={notificationPermission}
+                onRequestNotifications={requestNotificationPermission}
+                onDismissReminder={dismissReminder}
+                onAddHabit={addHabit}
+                onUpdateHabit={updateHabit}
+                onToggleArchiveHabit={toggleArchiveHabit}
+                onDeleteHabit={deleteHabit}
+                onToggleHabitLog={toggleHabitLog}
               />
             )}
+
+            {activeSection === 'calendar' && (
+              <EventCalendarView
+                events={events}
+                eventsLoading={eventsLoading}
+                timetableSlots={timetableSlots}
+                timetableLoading={timetableLoading}
+                examPlans={examPlans}
+                examPlansLoading={examPlansLoading}
+                timezone={userTimezone}
+                calendarAccessToken={calendarAccessToken}
+                onConnectGoogle={connectGoogleCalendar}
+                onClearGoogleToken={clearCalendarToken}
+                onAddEvent={addEvent}
+                onUpdateEvent={updateEvent}
+                onDeleteEvent={deleteEvent}
+                onSaveOutcome={saveOutcome}
+                onImportGoogleEvents={importFromGoogleCalendar}
+                onLinkGoogleEventId={linkGoogleEventId}
+                onAddTimetableSlot={addTimetableSlot}
+                onUpdateTimetableSlot={updateTimetableSlot}
+                onDeleteTimetableSlot={deleteTimetableSlot}
+                onSaveExamPlan={saveExamPlan}
+                onMarkPlanSessionsAdded={markSessionsAdded}
+                onDeleteExamPlan={deleteExamPlan}
+                onCreateTasks={createMultipleTasks}
+              />
+            )}
+
+            {activeSection === 'study' && (
+              <StudyLabView
+                studyLab={studyLab}
+                events={events}
+                onAddTask={addTask}
+                onAskSidekick={handleAskSidekickFromStudy}
+              />
+            )}
+
+            {activeSection === 'sidekick' && (
+              <SidekickView
+                sidekick={sidekick}
+                onToggleMemoryEnabled={setMemoryEnabled}
+              />
+            )}
+
+            {activeSection === 'manifest' && (
+              <ManifestView
+                manifest={manifest}
+                tasks={tasks}
+                habits={habits}
+                habitLogs={logs}
+                hypeQuotes={hypeWall.quotes}
+                userName={firstName}
+                themeBgHex={themeBg}
+              />
+            )}
+
+            {activeSection === 'hype' && (
+              <HypeWallView
+                hypeWall={hypeWall}
+                notificationPermission={notificationPermission}
+                onRequestNotifications={requestNotificationPermission}
+                onPinToVisionBoard={manifest.addVisionItem}
+              />
+            )}
+
+            {activeSection === 'lore' && (
+              <LoreDropView
+                tasks={tasks}
+                habits={habits}
+                habitLogs={logs}
+                events={events}
+                timezone={userTimezone}
+                displayName={profile?.name || user?.displayName || firstName}
+                loading={loading || habitsLoading || eventsLoading}
+              />
+            )}
+          </Suspense>
         </main>
 
         {/* Floating Pink "+" Add Button (hidden on To-do and Sidekick tabs) */}
@@ -1015,7 +1023,7 @@ export const AppShell: React.FC = () => {
                 <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/75 truncate">
                   {profile?.email || user?.email}
                 </p>
-                <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 mt-1 inline-flex items-center gap-1.5">
+                <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80 mt-1 inline-flex items-center gap-1.5">
                   <Emoji name="globe" size={16} />
                   <span>{profile?.timezone || 'local timezone'}</span>
                 </p>
@@ -1043,7 +1051,7 @@ export const AppShell: React.FC = () => {
             </button>
 
             <div className="border-t-2 border-dashed border-[#3F292B]/25 pt-3 space-y-2">
-              <p className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/70">
+              <p className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/80">
                 more spaces
               </p>
               {MORE_MENU_ITEMS.map((item) => {

@@ -11,6 +11,7 @@ import {
   serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
+import { trackEvent } from '../../lib/analytics';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { useAuth } from '../auth/AuthContext';
 import type { DistractionItem, FocusMode, FocusSession } from '../../types';
@@ -227,6 +228,7 @@ export function useFocus() {
     setNowMs(now);
     setPhase('running');
     if (openFullscreen) setFullscreenOpen(true);
+    void trackEvent('focus_started');
   }, []);
 
   const pauseFocus = useCallback(() => {

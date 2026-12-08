@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Emoji } from '../../components/Emoji';
 import { fromDateTimeInputs, toDateTimeInputValue } from '../../lib/date';
+import { ensureAllOptionalTaskFonts } from '../../lib/fontLoader';
 import {
   QUADRANTS,
   TASK_COLORS,
@@ -43,6 +44,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    ensureAllOptionalTaskFonts();
     if (initialTask) {
       setTitle(initialTask.title);
       setQuadrant(initialTask.quadrant);
@@ -134,7 +136,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {/* Task Title + Live Preview */}
           <div>
             <label
@@ -152,7 +154,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
               maxLength={200}
               autoFocus
               style={{ fontFamily: selectedFontCss, color }}
-              className="neo-input w-full min-h-[48px] px-4 bg-white text-[1rem] font-bold placeholder:text-[#3F292B]/40"
+              className="neo-input w-full min-h-[48px] px-4 bg-white text-[1rem] font-bold placeholder:text-[#3F292B]/65"
             />
           </div>
 
@@ -316,7 +318,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
               onChange={(e) => setFutureNote(e.target.value)}
               placeholder="e.g. you promised not to push this to midnight"
               maxLength={280}
-              className="neo-input w-full min-h-[44px] px-3.5 bg-[#FEFFAF]/60 font-hand text-[1.25rem] font-bold text-[#3F292B] placeholder:text-[#3F292B]/45"
+              className="neo-input w-full min-h-[44px] px-3.5 bg-[#FEFFAF]/60 font-hand text-[1.25rem] font-bold text-[#3F292B] placeholder:text-[#3F292B]/65"
             />
           </div>
 

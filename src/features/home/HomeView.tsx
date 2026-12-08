@@ -1,10 +1,11 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Moon } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
 import { SkeletonCard } from '../../components/Skeleton';
 import { triggerTaskConfetti } from '../../lib/confetti';
 import { formatDueTimestamp, formatHeaderDate, getTimeGreeting } from '../../lib/date';
+import { ensureFontsLoaded } from '../../lib/fontLoader';
 import {
   EVENT_TYPES,
   QUADRANTS,
@@ -118,12 +119,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const clashes = useMemo(() => findEventClashes(events), [events]);
 
+  useEffect(() => {
+    if (tasks.length > 0) {
+      ensureFontsLoaded(tasks.map((t) => t.font));
+    }
+  }, [tasks]);
+
+  const isEmptyDashboard = !loading && !eventsLoading && tasks.length === 0 && events.length === 0;
+
   return (
     <div className="space-y-6 pb-32 md:pb-10">
       {/* Top Greeting Header */}
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <p className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]/75">
+          <p className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]/80">
             {dateLabel}
           </p>
           <h1 className="font-display text-[1.75rem] md:text-[2.25rem] font-bold text-[#3F292B] leading-[1.15] mt-1 inline-flex flex-wrap items-center gap-2.5">
@@ -261,17 +270,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <Emoji name="puzzle" size={24} />
                   <span>priority matrix</span>
                 </h2>
-                <p className="font-mono-label text-[0.875rem] text-[#3F292B]/75 mt-0.5 tabular-nums">
+                <p className="font-mono-label text-[0.875rem] text-[#3F292B]/80 mt-0.5 tabular-nums">
                   {totalOpen} open · {totalCompleted} completed
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onAddTaskInQuadrant('q1')}
-                className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-[0.875rem] sm:text-[1rem] font-bold cursor-pointer"
-              >
-                + new task
-              </button>
+              {!isEmptyDashboard && (
+                <button
+                  type="button"
+                  onClick={() => onAddTaskInQuadrant('q1')}
+                  className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2.5 text-[0.875rem] sm:text-[1rem] font-bold cursor-pointer"
+                >
+                  + new task
+                </button>
+              )}
             </div>
 
             {loading ? (
@@ -311,7 +322,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         {qTasks.length === 0 ? (
                           <div className="py-4 text-center flex flex-col items-center gap-2.5">
                             <Emoji name="sparkles" size={44} />
-                            <p className="text-[0.875rem] font-bold text-[#3F292B]/75">
+                            <p className="text-[0.875rem] font-bold text-[#3F292B]/80">
                               no open tasks here yet
                             </p>
                             <button
@@ -492,8 +503,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 emojiSize={52}
                 title="no upcoming events yet"
                 description="track exams, hackathons, scan event posters, or sync with Google Calendar."
-                ctaLabel="+ add event"
-                onCta={() => onNavigate('calendar')}
+                secondaryLabel="+ add event"
+                onSecondary={() => onNavigate('calendar')}
               />
             ) : (
               <ul className="space-y-2.5">

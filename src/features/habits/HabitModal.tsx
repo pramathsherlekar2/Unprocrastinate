@@ -128,7 +128,7 @@ export const HabitModal: React.FC<HabitModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {/* Emoji + Name */}
           <div className="grid grid-cols-12 gap-3">
             <div className="col-span-3">
@@ -164,7 +164,7 @@ export const HabitModal: React.FC<HabitModalProps> = ({
                 placeholder="e.g. drink 3L water"
                 maxLength={100}
                 autoFocus
-                className="neo-input w-full min-h-[48px] px-4 bg-white text-[1rem] font-bold text-[#3F292B] placeholder:text-[#3F292B]/40"
+                className="neo-input w-full min-h-[48px] px-4 bg-white text-[1rem] font-bold text-[#3F292B] placeholder:text-[#3F292B]/65"
               />
             </div>
           </div>
@@ -176,6 +176,7 @@ export const HabitModal: React.FC<HabitModalProps> = ({
                 key={em}
                 type="button"
                 onClick={() => setEmoji(em)}
+                aria-label={`choose emoji ${em}`}
                 className={`w-10 h-10 rounded-[14px] border-2 border-[#3F292B] flex items-center justify-center cursor-pointer transition-transform ${
                   emoji === em
                     ? 'bg-[#CDBDFF] shadow-[3px_3px_0_#3F292B] -translate-y-0.5'

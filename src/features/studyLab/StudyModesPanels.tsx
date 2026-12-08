@@ -379,7 +379,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                       } else if (isSelected && !isCorrect) {
                         cls = 'bg-[#670626] text-[#FFFDD0] border-[#3F292B]';
                       } else {
-                        cls = 'bg-white text-[#3F292B]/60 border-[#3F292B]/30';
+                        cls = 'bg-white text-[#3F292B]/75 border-[#3F292B]/40';
                       }
                     }
 
@@ -1020,7 +1020,7 @@ export const PyqPanel: React.FC<PyqPanelProps> = ({
         </p>
       </div>
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="neo-card bg-white p-5 space-y-3.5">
+      <form onSubmit={(e) => void handleSubmit(e)} noValidate className="neo-card bg-white p-5 space-y-3.5">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input
             type="text"

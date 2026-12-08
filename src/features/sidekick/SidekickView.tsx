@@ -256,7 +256,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
     if (items.length === 0) return null;
     return (
       <div className="space-y-1.5">
-        <p className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/70 px-1">
+        <p className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/80 px-1">
           {label}
         </p>
         <ul className="space-y-2">
@@ -329,7 +329,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
               <p className="text-[0.875rem] font-extrabold text-[#3F292B]">
                 no conversations yet
               </p>
-              <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70">
+              <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80">
                 ask a doubt, upload notes, or plan your day!
               </p>
             </div>
@@ -350,7 +350,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
             <Emoji name="brain" size={16} />
             <span>sidekick remembers</span>
           </p>
-          <span className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/70 tabular-nums">
+          <span className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/80 tabular-nums">
             {sidekick.memoryEnabled ? `${sidekick.memories.length}` : 'off'}
           </span>
         </div>
@@ -499,7 +499,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                 </div>
 
                 <div className="w-full space-y-2.5">
-                  <p className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/70">
+                  <p className="font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/80">
                     try in {modeMeta.label} mode
                   </p>
                   <div className="flex flex-col gap-2">
@@ -549,7 +549,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                             onClick={() => void sidekick.speakText(msg.content)}
                             aria-label="read reply aloud"
                             title="listen to reply"
-                            className="inline-flex items-center gap-1 font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/70 hover:text-[#3F292B] cursor-pointer"
+                            className="inline-flex items-center gap-1 font-mono-label text-[0.8125rem] font-medium text-[#3F292B]/80 hover:text-[#3F292B] cursor-pointer"
                           >
                             <Volume2 className="w-3.5 h-3.5" />
                             <span>listen</span>
@@ -592,7 +592,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                           key={action.id}
                           className={`w-full rounded-[18px] border-2 border-[#3F292B] px-4 py-2.5 flex items-center justify-between gap-3 ${
                             action.undone
-                              ? 'bg-white/75 text-[#3F292B]/70'
+                              ? 'bg-white/75 text-[#3F292B]/80'
                               : 'bg-[#004F49] text-[#FFFDD0]'
                           }`}
                         >
@@ -612,7 +612,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                             onClick={() => void sidekick.undoAction(msg.id, action.id)}
                             className={`rounded-full border px-3 py-1 font-mono-label text-[0.8125rem] font-medium shrink-0 ${
                               action.undone
-                                ? 'border-[#3F292B]/30 text-[#3F292B]/50 cursor-default'
+                                ? 'border-[#3F292B]/40 text-[#3F292B]/75 cursor-default'
                                 : 'border-[#FFFDD0] text-[#FFFDD0] hover:bg-[#FFFDD0] hover:text-[#004F49] cursor-pointer'
                             }`}
                           >
@@ -755,7 +755,7 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
                 onChange={(e) => setInputText(e.target.value)}
                 placeholder="ask sidekick anything..."
                 disabled={sidekick.sending}
-                className="neo-input flex-1 min-w-0 h-11 px-3.5 text-[0.9375rem] font-medium text-[#3F292B] placeholder:text-[#3F292B]/50"
+                className="neo-input flex-1 min-w-0 h-11 px-3.5 text-[0.9375rem] font-medium text-[#3F292B] placeholder:text-[#3F292B]/65"
               />
 
               <button

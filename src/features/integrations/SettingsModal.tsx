@@ -218,7 +218,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </div>
 
-          <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 inline-flex items-center gap-1.5">
+          <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80 inline-flex items-center gap-1.5">
             <Emoji name="lock" size={16} />
             <span>
               read-only permissions · tokens are encrypted &amp; stored on the server · disconnect

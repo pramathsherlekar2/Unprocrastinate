@@ -1071,5 +1071,54 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if isSignedIn() && existing().uid == request.auth.uid;
     }
+
+    // Write-only anonymous daily analytics counters: analyticsDaily/{YYYY-MM-DD}
+    function isValidAnalyticsKey(dateKey) {
+      return dateKey is string && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidCounterCreate(d, k) {
+      return !(k in d) || d[k] == 1;
+    }
+
+    function isValidCounterUpdate(d, prev, k) {
+      return (k in prev)
+        ? (k in d && d[k] is int && d[k] >= prev[k] && d[k] <= prev[k] + 1)
+        : (!(k in d) || d[k] == 1);
+    }
+
+    function isValidAnalyticsCounterShape(d, dateKey) {
+      return d.keys().hasAll(['date', 'updatedAt'])
+        && d.keys().hasOnly(['date', 'updatedAt', 'pageViews', 'signUps', 'tasksCreated', 'tasksCompleted', 'focusStarted', 'loreDropPlayed', 'sidekickMessages'])
+        && d.date is string && d.date == dateKey
+        && d.updatedAt == request.time;
+    }
+
+    match /analyticsDaily/{dateKey} {
+      allow read: if false;
+      allow create: if isValidAnalyticsKey(dateKey)
+        && isValidAnalyticsCounterShape(incoming(), dateKey)
+        && isValidCounterCreate(incoming(), 'pageViews')
+        && isValidCounterCreate(incoming(), 'signUps')
+        && isValidCounterCreate(incoming(), 'tasksCreated')
+        && isValidCounterCreate(incoming(), 'tasksCompleted')
+        && isValidCounterCreate(incoming(), 'focusStarted')
+        && isValidCounterCreate(incoming(), 'loreDropPlayed')
+        && isValidCounterCreate(incoming(), 'sidekickMessages')
+        && (isSignedIn() || incoming().keys().hasOnly(['date', 'updatedAt', 'pageViews']));
+      allow update: if isValidAnalyticsKey(dateKey)
+        && isValidAnalyticsCounterShape(incoming(), dateKey)
+        && incoming().date == existing().date
+        && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt', 'pageViews', 'signUps', 'tasksCreated', 'tasksCompleted', 'focusStarted', 'loreDropPlayed', 'sidekickMessages'])
+        && isValidCounterUpdate(incoming(), existing(), 'pageViews')
+        && isValidCounterUpdate(incoming(), existing(), 'signUps')
+        && isValidCounterUpdate(incoming(), existing(), 'tasksCreated')
+        && isValidCounterUpdate(incoming(), existing(), 'tasksCompleted')
+        && isValidCounterUpdate(incoming(), existing(), 'focusStarted')
+        && isValidCounterUpdate(incoming(), existing(), 'loreDropPlayed')
+        && isValidCounterUpdate(incoming(), existing(), 'sidekickMessages')
+        && (isSignedIn() || incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt', 'pageViews']));
+      allow delete: if false;
+    }
   }
 }

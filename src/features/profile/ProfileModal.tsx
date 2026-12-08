@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, LogOut, Trash2, X } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { getDeviceTimezone } from '../../lib/date';
+import { navigate } from '../../lib/router';
 import { XP_PER_LEVEL, type ProfileDetailsInput } from '../../types';
 import { useAuth } from '../auth/AuthContext';
 
@@ -152,6 +153,7 @@ const CropEditor: React.FC<CropEditorProps> = ({ file, busy, onCancel, onSave })
             <img
               src={objectUrl}
               alt="crop preview"
+              loading="lazy"
               draggable={false}
               className="absolute max-w-none pointer-events-none"
               style={{
@@ -299,6 +301,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    if (!form.name.trim()) {
+      setFormError('Your name cannot be empty.');
+      return;
+    }
+    if (form.username.trim() && form.username.trim().length < 3) {
+      setFormError('Username must be at least 3 characters (or leave it empty).');
+      return;
+    }
     setSaving(true);
     try {
       await updateProfileDetails(form);
@@ -355,8 +365,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    setPwBusy(true);
     setPwMessage(null);
+    if (!currentPw) {
+      setPwMessage('Enter your current password first.');
+      return;
+    }
+    if (newPw.length < 8) {
+      setPwMessage('New password must be at least 8 characters.');
+      return;
+    }
+    setPwBusy(true);
     try {
       await changePassword(currentPw, newPw);
       setCurrentPw('');
@@ -393,7 +411,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
   };
 
   const inputCls =
-    'neo-input w-full bg-white px-3.5 min-h-[44px] text-[1rem] text-[#3F292B] placeholder:text-[#3F292B]/45';
+    'neo-input w-full bg-white px-3.5 min-h-[44px] text-[1rem] text-[#3F292B] placeholder:text-[#3F292B]/65';
   const labelCls = 'block text-[0.875rem] font-bold text-[#3F292B] mb-1.5';
 
   return (
@@ -452,6 +470,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
                   <img
                     src={photo}
                     alt="your profile photo"
+                    loading="lazy"
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                   />
@@ -535,7 +554,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
             <div>
               <label htmlFor="pf-username" className={labelCls}>username</label>
               <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-[#3F292B]/60">@</span>
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-[#3F292B]/80">@</span>
                 <input
                   id="pf-username"
                   className={`${inputCls} pl-8`}
@@ -548,7 +567,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
                   aria-describedby="pf-username-hint"
                 />
               </div>
-              <p id="pf-username-hint" className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 mt-1">
+              <p id="pf-username-hint" className="font-mono-label text-[0.8125rem] text-[#3F292B]/80 mt-1">
                 3–24 chars: a–z, 0–9, . and _
               </p>
             </div>
@@ -581,12 +600,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
           <div>
             <label htmlFor="pf-bio" className={labelCls}>bio</label>
             <textarea id="pf-bio" className={`${inputCls} py-2.5 min-h-[80px]`} value={form.bio} onChange={setField('bio')} maxLength={300} placeholder="a line about you ✨" />
-            <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 text-right">{form.bio.length}/300</p>
+            <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80 text-right">{form.bio.length}/300</p>
           </div>
           <div>
             <label htmlFor="pf-goals" className={labelCls}>goals</label>
             <textarea id="pf-goals" className={`${inputCls} py-2.5 min-h-[80px]`} value={form.goals} onChange={setField('goals')} maxLength={500} placeholder="e.g. crack an SDE internship, 8.5+ CGPA" />
-            <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70">
+            <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80">
               sidekick uses these to personalise its help.
             </p>
           </div>
@@ -632,7 +651,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
           )}
 
           {usesPassword && (
-            <form onSubmit={handleChangePassword} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
+            <form onSubmit={handleChangePassword} noValidate className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
               <div>
                 <label htmlFor="pf-cur-pw" className={labelCls}>current password</label>
                 <input id="pf-cur-pw" type="password" autoComplete="current-password" className={inputCls} value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} />
@@ -643,7 +662,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
               </div>
               <button
                 type="submit"
-                disabled={pwBusy || !currentPw || newPw.length < 8}
+                disabled={pwBusy}
                 className="neo-btn bg-[#004F49] text-[#FFFDD0] px-4 font-bold text-[0.9375rem] cursor-pointer disabled:opacity-60"
               >
                 {pwBusy ? 'updating…' : 'change'}
@@ -651,22 +670,49 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ext
             </form>
           )}
           {pwMessage && (
-            <p role="status" className="text-[0.875rem] font-bold text-[#3F292B]">
+            <p role="status" className="text-[0.875rem] font-bold text-[#670626]">
               {pwMessage}
             </p>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              void signOutUser();
-            }}
-            className="neo-btn bg-[#FFBDC5] text-[#3F292B] px-4 font-bold text-[0.9375rem] inline-flex items-center gap-2 cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>sign out</span>
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                void signOutUser();
+              }}
+              className="neo-btn bg-[#FFBDC5] text-[#3F292B] px-4 font-bold text-[0.9375rem] inline-flex items-center gap-2 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>sign out</span>
+            </button>
+
+            <div className="flex flex-wrap items-center gap-3 text-[0.875rem] font-bold">
+              <a
+                href="/privacy"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onClose();
+                  navigate('/privacy');
+                }}
+                className="underline text-[#670626] min-h-[44px] inline-flex items-center px-1"
+              >
+                privacy policy
+              </a>
+              <a
+                href="/terms"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onClose();
+                  navigate('/terms');
+                }}
+                className="underline text-[#670626] min-h-[44px] inline-flex items-center px-1"
+              >
+                terms &amp; conditions
+              </a>
+            </div>
+          </div>
         </div>
 
         {extraSection}

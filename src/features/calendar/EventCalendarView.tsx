@@ -260,7 +260,7 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
             <Emoji emoji={meta.emoji} size={16} />
             <span>{typeLabel}</span>
           </span>
-          <span className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 inline-flex items-center gap-1">
+          <span className="font-mono-label text-[0.8125rem] text-[#3F292B]/80 inline-flex items-center gap-1">
             {ev.source === 'google_calendar' || ev.googleEventId ? (
               <>
                 <Emoji name="refresh" size={14} />
@@ -717,7 +717,7 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
                           </div>
 
                           {dayEvents.length === 0 ? (
-                            <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/60 py-4 text-center">
+                            <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80 py-4 text-center">
                               no events
                             </p>
                           ) : (

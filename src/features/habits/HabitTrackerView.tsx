@@ -359,7 +359,7 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
                               {h.name} {h.archived ? '(archived)' : ''}
                             </span>
                           </p>
-                          <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 inline-flex items-center gap-1 mt-0.5">
+                          <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80 inline-flex items-center gap-1 mt-0.5">
                             <span>{formatRepeatDays(h.days)} · best</span>
                             <Emoji name="fire" size={14} />
                             <span>{streaks.bestStreak}</span>

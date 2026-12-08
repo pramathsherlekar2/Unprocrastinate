@@ -97,7 +97,7 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
               <span>{memoryEnabled ? 'memory is on' : 'memory is paused'}</span>
               <Emoji name={memoryEnabled ? 'sparkles' : 'zzz'} size={18} />
             </p>
-            <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 mt-0.5">
+            <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80 mt-0.5">
               {memoryEnabled
                 ? 'sidekick uses and updates saved facts in chats.'
                 : 'saved facts are hidden from prompts until you turn memory back on.'}
@@ -117,7 +117,7 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
         </div>
 
         {/* Add Memory Manually */}
-        <form onSubmit={(e) => void handleAdd(e)} className="space-y-2.5">
+        <form onSubmit={(e) => void handleAdd(e)} noValidate className="space-y-2.5">
           <div className="flex flex-wrap gap-1.5">
             {MEMORY_CATEGORIES.map((cat) => {
               const active = newCategory === cat.id;
@@ -166,7 +166,7 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
               <p className="text-[1rem] font-extrabold text-[#3F292B]">
                 no saved memories yet
               </p>
-              <p className="font-mono-label text-[0.875rem] text-[#3F292B]/70">
+              <p className="font-mono-label text-[0.875rem] text-[#3F292B]/80">
                 mention your branch, year, or goals in chat—or add a note above.
               </p>
             </div>

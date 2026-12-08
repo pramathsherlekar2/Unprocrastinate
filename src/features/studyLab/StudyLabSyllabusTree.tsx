@@ -141,7 +141,7 @@ export const StudyLabSyllabusTree: React.FC<StudyLabSyllabusTreeProps> = ({
               <span>{subject.name}</span>
             </h2>
           )}
-          <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70">
+          <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80">
             {subject.units.length} {subject.units.length === 1 ? 'unit' : 'units'} ·{' '}
             {subject.sourceFileName ? `from ${subject.sourceFileName}` : 'from pasted notes'}
           </p>

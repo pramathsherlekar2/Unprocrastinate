@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Emoji, type EmojiName } from '../../components/Emoji';
 import { Logo } from '../../components/Logo';
+import { navigate } from '../../lib/router';
 import { useAuth } from './AuthContext';
 
 type AuthMode = 'signin' | 'signup' | 'reset';
@@ -53,7 +54,6 @@ export const AuthScreen: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<AuthMessage | null>(null);
   const [infoMsg, setInfoMsg] = useState<AuthMessage | null>(null);
-  const [legalModal, setLegalModal] = useState<'terms' | 'privacy' | null>(null);
 
   const switchMode = (next: AuthMode) => {
     setMode(next);
@@ -79,8 +79,13 @@ export const AuthScreen: React.FC = () => {
     setErrorMsg(null);
     setInfoMsg(null);
 
-    if (!email.trim()) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
       setErrorMsg({ text: 'drop your email first', emoji: 'email' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setErrorMsg({ text: 'that email does not look valid', emoji: 'email' });
       return;
     }
 
@@ -194,7 +199,7 @@ export const AuthScreen: React.FC = () => {
             type="button"
             disabled={loading}
             onClick={handleGoogle}
-            className="neo-btn w-full bg-white text-[#3F292B] font-bold text-[1rem] px-4 py-3 flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60"
+            className="w-full min-h-[46px] rounded-[14px] border-2 border-[#3F292B] bg-white hover:bg-[#FEFFAF] text-[#3F292B] font-bold text-[0.9375rem] px-4 py-2.5 flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60 transition-colors"
           >
             <span className="w-7 h-7 rounded-full bg-[#FEFFAF] border-2 border-[#3F292B] flex items-center justify-center font-extrabold text-[0.875rem]">
               G
@@ -203,9 +208,9 @@ export const AuthScreen: React.FC = () => {
           </button>
 
           <div className="flex items-center gap-3 my-5">
-            <div className="h-[2px] bg-[#3F292B]/15 flex-1" />
-            <span className="font-mono-label text-[0.8125rem] text-[#3F292B]/70">or use email</span>
-            <div className="h-[2px] bg-[#3F292B]/15 flex-1" />
+            <div className="h-[2px] bg-[#3F292B]/20 flex-1" />
+            <span className="font-mono-label text-[0.8125rem] text-[#3F292B]/80">or use email</span>
+            <div className="h-[2px] bg-[#3F292B]/20 flex-1" />
           </div>
         </>
       )}
@@ -230,7 +235,7 @@ export const AuthScreen: React.FC = () => {
               onChange={(e) => setName(e.target.value)}
               placeholder="your first name"
               maxLength={120}
-              className="neo-input w-full min-h-[48px] px-4 bg-white text-[#3F292B] text-[1rem] font-semibold placeholder:text-[#3F292B]/45"
+              className="neo-input w-full min-h-[48px] px-4 bg-white text-[#3F292B] text-[1rem] font-semibold placeholder:text-[#3F292B]/65"
             />
           </div>
         )}
@@ -252,7 +257,8 @@ export const AuthScreen: React.FC = () => {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@college.edu"
-            className="neo-input w-full min-h-[48px] px-4 bg-white text-[#3F292B] text-[1rem] font-semibold placeholder:text-[#3F292B]/45"
+            maxLength={254}
+            className="neo-input w-full min-h-[48px] px-4 bg-white text-[#3F292B] text-[1rem] font-semibold placeholder:text-[#3F292B]/65"
           />
         </div>
 
@@ -286,7 +292,8 @@ export const AuthScreen: React.FC = () => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={compact ? 'password' : '••••••••'}
-              className="neo-input w-full min-h-[48px] px-4 bg-white text-[#3F292B] text-[1rem] font-semibold placeholder:text-[#3F292B]/45"
+              maxLength={128}
+              className="neo-input w-full min-h-[48px] px-4 bg-white text-[#3F292B] text-[1rem] font-semibold placeholder:text-[#3F292B]/65"
             />
             {compact && mode === 'signin' && (
               <div className="flex justify-end mt-1.5">
@@ -341,23 +348,29 @@ export const AuthScreen: React.FC = () => {
         </button>
       </form>
 
-      <p className="text-[0.875rem] text-center text-[#3F292B]/75 mt-5">
+      <p className="text-[0.875rem] text-center text-[#3F292B]/80 mt-5">
         by continuing you agree to the{' '}
-        <button
-          type="button"
-          onClick={() => setLegalModal('terms')}
+        <a
+          href="/terms"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate('/terms');
+          }}
           className="underline font-bold text-[#670626] cursor-pointer"
         >
           terms
-        </button>{' '}
+        </a>{' '}
         and{' '}
-        <button
-          type="button"
-          onClick={() => setLegalModal('privacy')}
+        <a
+          href="/privacy"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate('/privacy');
+          }}
           className="underline font-bold text-[#670626] cursor-pointer"
         >
           privacy policy
-        </button>
+        </a>
       </p>
 
       <div className="mt-4 flex justify-center">
@@ -493,47 +506,8 @@ export const AuthScreen: React.FC = () => {
           {renderFormContent(true)}
         </main>
       </div>
-
-      {/* Terms / Privacy Info Modal */}
-      {legalModal && (
-        <div
-          className="fixed inset-0 z-50 bg-[#3F292B]/50 flex items-center justify-center p-4"
-          onClick={() => setLegalModal(null)}
-        >
-          <div
-            className="neo-card max-w-md w-full p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-[1.25rem] font-bold inline-flex items-center gap-2">
-                <span>{legalModal === 'terms' ? 'terms of use' : 'privacy policy'}</span>
-                <Emoji name={legalModal === 'terms' ? 'scroll' : 'lock'} size={22} />
-              </h3>
-              <button
-                type="button"
-                onClick={() => setLegalModal(null)}
-                className="min-h-[44px] min-w-[44px] rounded-[14px] border-2 border-[#3F292B] bg-[#FEFFAF] font-bold cursor-pointer"
-                aria-label="close modal"
-              >
-                ✕
-              </button>
-            </div>
-            <p className="text-[1rem] text-[#3F292B]/85 leading-relaxed">
-              {legalModal === 'terms'
-                ? 'Unprocrastinate stores your personal tasks and study records privately under your authenticated account. Be kind, keep your account credentials safe, and crush your deadlines.'
-                : 'Your tasks, profile, and timestamps live privately inside your own Firebase Firestore path (users/{uid}/...) protected by strict uid-only security rules. Nobody else can read or modify your data.'}
-            </p>
-            <button
-              type="button"
-              onClick={() => setLegalModal(null)}
-              className="neo-btn w-full bg-[#670626] text-[#FFFDD0] font-bold text-[1rem] py-2.5 cursor-pointer inline-flex items-center justify-center gap-2"
-            >
-              <span>got it</span>
-              <Emoji name="sparkles" size={18} />
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
+
+export default AuthScreen;

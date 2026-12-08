@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
+import { trackEvent } from '../../lib/analytics';
 import type { CalendarEvent, Habit, HabitLog, TaskItem } from '../../types';
 import {
   computeLoreStats,
@@ -633,7 +634,10 @@ export const LoreDropView: React.FC<LoreDropViewProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setPlaying(true)}
+                onClick={() => {
+                  setPlaying(true);
+                  void trackEvent('lore_drop_played');
+                }}
                 className="neo-btn bg-[#FEFFAF] text-[#3F292B] px-6 font-bold text-[1.125rem] cursor-pointer"
               >
                 ▶ play lore drop

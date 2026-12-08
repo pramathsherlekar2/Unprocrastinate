@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Emoji, type EmojiName } from '../../components/Emoji';
+import { ensureFontsLoaded } from '../../lib/fontLoader';
 import {
   TASK_FONTS,
   type FutureNote,
@@ -51,12 +52,13 @@ export const SnoozeModal: React.FC<SnoozeModalProps> = ({
 
   useEffect(() => {
     if (!task) return;
+    if (hypeQuote?.quote?.font) ensureFontsLoaded([hypeQuote.quote.font]);
     setAcknowledgedNote(false);
     setOption('1h');
     setStuckReason(null);
     setStuckNote('');
     setError(null);
-  }, [task]);
+  }, [task, hypeQuote?.quote?.font]);
 
   if (!task) return null;
 
@@ -205,7 +207,7 @@ export const SnoozeModal: React.FC<SnoozeModalProps> = ({
                   >
                     <Emoji name={opt.emoji} size={22} />
                     <span className="text-[0.875rem] font-bold text-[#3F292B]">{opt.label}</span>
-                    <span className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 leading-tight">
+                    <span className="font-mono-label text-[0.8125rem] text-[#3F292B]/80 leading-tight">
                       {opt.hint}
                     </span>
                   </button>

@@ -164,7 +164,7 @@ export const GmailReviewPanel: React.FC<GmailReviewPanelProps> = ({
                     {item.title}
                   </p>
                   {item.subject && (
-                    <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 truncate mt-1 inline-flex items-center gap-1.5 max-w-full">
+                    <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80 truncate mt-1 inline-flex items-center gap-1.5 max-w-full">
                       <Emoji name="email" size={14} />
                       <span className="truncate">{item.subject}</span>
                     </p>

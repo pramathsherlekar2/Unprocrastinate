@@ -14,6 +14,7 @@ import {
   Timestamp,
   updateDoc,
 } from 'firebase/firestore';
+import { trackEvent } from '../../lib/analytics';
 import { auth, db, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { fromDateTimeInputs } from '../../lib/date';
 import {
@@ -1005,6 +1006,7 @@ export function useSidekick(params: UseSidekickParams) {
 
       const currentUser = auth.currentUser;
       if (!currentUser) return;
+      void trackEvent('sidekick_message');
 
       const activeMode = payload.modeOverride ?? mode;
       if (payload.modeOverride) setMode(payload.modeOverride);

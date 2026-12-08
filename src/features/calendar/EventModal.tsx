@@ -259,7 +259,7 @@ export const EventModal: React.FC<EventModalProps> = ({
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {/* Title */}
           <div>
             <label htmlFor="event-title" className="block font-mono-label text-[0.875rem] font-medium mb-1.5">

@@ -13,6 +13,7 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
+import { trackEvent } from '../../lib/analytics';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { useAuth } from '../auth/AuthContext';
 import {
@@ -143,6 +144,7 @@ export function useTasks() {
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+        void trackEvent('task_created');
         return docRef.id;
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, path);
@@ -165,6 +167,7 @@ export function useTasks() {
           updatedAt: serverTimestamp(),
         });
         await awardXp(xpDelta);
+        if (nextCompleted) void trackEvent('task_completed');
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, path);
       }

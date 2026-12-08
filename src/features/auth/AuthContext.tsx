@@ -32,6 +32,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { compressImageToDataUrl, saveUserFile } from '../../lib/fileStore';
+import { trackEvent } from '../../lib/analytics';
 import {
   auth,
   db,
@@ -167,6 +168,7 @@ async function bootstrapUserDoc(firebaseUser: User, explicitName?: string) {
         currentStreak: 0,
         createdAt: serverTimestamp(),
       });
+      void trackEvent('sign_up');
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);

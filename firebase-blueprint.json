@@ -827,6 +827,23 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["notificationsEnabled", "reminderTimes", "updatedAt"]
+    },
+    "DailyAnalyticsCounter": {
+      "title": "DailyAnalyticsCounter",
+      "description": "Anonymous privacy-friendly daily event counters with zero PII.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "pageViews": { "type": "integer", "minimum": 0 },
+        "signUps": { "type": "integer", "minimum": 0 },
+        "tasksCreated": { "type": "integer", "minimum": 0 },
+        "tasksCompleted": { "type": "integer", "minimum": 0 },
+        "focusStarted": { "type": "integer", "minimum": 0 },
+        "loreDropPlayed": { "type": "integer", "minimum": 0 },
+        "sidekickMessages": { "type": "integer", "minimum": 0 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "updatedAt"]
     }
   },
   "firestore": {
@@ -957,6 +974,10 @@
     "/users/{uid}/hypeWall/main/settings/config": {
       "schema": { "$ref": "#/entities/HypeWallSettings" },
       "description": "Hype Wall notification schedule configuration."
+    },
+    "/analyticsDaily/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyAnalyticsCounter" },
+      "description": "Write-only daily aggregate event counters (no PII, requires cookie consent)."
     }
   }
 }

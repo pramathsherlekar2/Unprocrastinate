@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Minimize2, Pause, Play, Plus, ShieldAlert, Square, Trash2 } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
+import { ensureFontsLoaded } from '../../lib/fontLoader';
 import { TASK_FONTS, type DistractionItem, type FocusMode, type TaskItem } from '../../types';
 import type { ContextQuotePick } from '../hypeWall/hypePacks';
 import { formatClock } from './FocusCard';
@@ -50,6 +51,12 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
   const [newSite, setNewSite] = useState('');
   const [confirmExit, setConfirmExit] = useState(false);
 
+  useEffect(() => {
+    if (isOpen && breakQuote?.quote?.font) {
+      ensureFontsLoaded([breakQuote.quote.font]);
+    }
+  }, [isOpen, breakQuote?.quote?.font]);
+
   if (!isOpen) return null;
 
   const isRunning = phase === 'running' || phase === 'paused';
@@ -95,6 +102,7 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
           <button
             type="button"
             onClick={onCloseMinimize}
+            aria-label="minimize focus timer"
             title="minimize while keeping timer running"
             className="min-h-[44px] px-3.5 rounded-[14px] border-2 border-[#FFFDD0]/40 text-[#FFFDD0] font-mono-label text-[0.875rem] font-medium inline-flex items-center gap-1.5 cursor-pointer hover:bg-white/10"
           >
@@ -281,7 +289,7 @@ export const FocusFullscreenModal: React.FC<FocusFullscreenModalProps> = ({
         </p>
 
         {distractions.length === 0 ? (
-          <p className="font-mono-label text-[0.875rem] text-[#3F292B]/70 py-1">
+          <p className="font-mono-label text-[0.875rem] text-[#3F292B]/80 py-1">
             no distracting sites/apps listed yet — add the ones that steal your focus below.
           </p>
         ) : (

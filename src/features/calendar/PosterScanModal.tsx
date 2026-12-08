@@ -164,6 +164,7 @@ export const PosterScanModal: React.FC<PosterScanModalProps> = ({
               <img
                 src={previewUrl}
                 alt="uploaded event poster preview"
+                loading="lazy"
                 className="max-h-56 mx-auto rounded-[14px] border-2 border-[#3F292B] object-contain"
               />
               <span className="inline-block font-mono-label text-[0.8125rem] font-medium text-[#670626] underline">
@@ -179,7 +180,7 @@ export const PosterScanModal: React.FC<PosterScanModalProps> = ({
                 <Upload className="w-4 h-4" />
                 <span>choose poster image</span>
               </p>
-              <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/65">
+              <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80">
                 PNG, JPG or WEBP up to 6 MB
               </p>
             </div>

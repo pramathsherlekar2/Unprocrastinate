@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ArrowDown, ArrowUp, Moon, Pencil, Trash2 } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { triggerTaskConfetti } from '../../lib/confetti';
 import { formatDueTimestamp, isOverdue } from '../../lib/date';
+import { ensureFontsLoaded } from '../../lib/fontLoader';
 import { QUADRANTS, TASK_FONTS, type TaskItem } from '../../types';
 
 interface TaskCardProps {
@@ -37,6 +38,9 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onDrop,
 }) => {
   const quadrantMeta = QUADRANTS[task.quadrant];
+  useEffect(() => {
+    ensureFontsLoaded([task.font]);
+  }, [task.font]);
   const fontCss =
     TASK_FONTS.find((f) => f.id === task.font)?.cssFamily ||
     "'Plus Jakarta Sans', sans-serif";

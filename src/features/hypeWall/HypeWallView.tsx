@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   Download,
@@ -9,6 +9,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { ensureAllOptionalTaskFonts, ensureFontsLoaded } from '../../lib/fontLoader';
 import {
   TASK_FONTS,
   type HypeContextTag,
@@ -76,6 +77,14 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
   const [editingCollectionsQuoteId, setEditingCollectionsQuoteId] = useState<string | null>(null);
   const [quickColInput, setQuickColInput] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    ensureFontsLoaded(hypeWall.quotes.map((q) => q.font));
+  }, [hypeWall.quotes]);
+
+  useEffect(() => {
+    if (composerOpen) ensureAllOptionalTaskFonts();
+  }, [composerOpen]);
 
   const allCollections = useMemo(() => {
     const set = new Set<string>(HYPE_SUGGESTED_COLLECTIONS);
@@ -312,7 +321,7 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {currentTimes.length === 0 ? (
-              <span className="font-mono-label text-[0.875rem] text-[#3F292B]/70">
+              <span className="font-mono-label text-[0.875rem] text-[#3F292B]/80">
                 no reminder times set yet
               </span>
             ) : (
@@ -578,7 +587,7 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                       <Emoji emoji={pack.emoji} size={20} />
                       <span>{pack.label}</span>
                     </h3>
-                    <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 mt-0.5">
+                    <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80 mt-0.5">
                       {pack.tagline}
                     </p>
                   </div>
@@ -845,6 +854,7 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                     <button
                       type="button"
                       title="export 9:16 story PNG with logo"
+                      aria-label="export 9:16 story PNG"
                       onClick={() => downloadHypeStoryImage(q)}
                       className="font-mono-label text-[0.8125rem] font-bold px-3 py-1.5 rounded-[12px] border border-current/45 bg-white/20 hover:bg-white/35 inline-flex items-center gap-1.5 cursor-pointer"
                     >
@@ -855,6 +865,7 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                     <button
                       type="button"
                       title="edit collections"
+                      aria-label="edit collections"
                       onClick={() =>
                         setEditingCollectionsQuoteId((prev) => (prev === q.id ? null : q.id))
                       }
@@ -866,6 +877,7 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                     <button
                       type="button"
                       title="pin to vision board"
+                      aria-label="pin quote to vision board"
                       onClick={async () => {
                         await onPinToVisionBoard({
                           kind: 'quote',

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Download, ImagePlus, Plus, Trash2 } from 'lucide-react';
+import { ensureAllOptionalTaskFonts, ensureFontsLoaded } from '../../lib/fontLoader';
 import {
   TASK_FONTS,
   type Habit,
@@ -71,6 +72,14 @@ export const VisionBoardPanel: React.FC<VisionBoardPanelProps> = ({
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState<'desktop' | 'phone' | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    ensureFontsLoaded(items.map((i) => i.font));
+  }, [items]);
+
+  useEffect(() => {
+    if (composerOpen) ensureAllOptionalTaskFonts();
+  }, [composerOpen]);
 
   const handleImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -256,6 +265,7 @@ export const VisionBoardPanel: React.FC<VisionBoardPanelProps> = ({
                     <img
                       src={imageDataUrl}
                       alt="preview"
+                      loading="lazy"
                       className="w-20 h-20 object-cover rounded-[14px] border-2 border-[#3F292B]"
                     />
                   )}
@@ -505,6 +515,7 @@ export const VisionBoardPanel: React.FC<VisionBoardPanelProps> = ({
                           <img
                             src={item.imageDataUrl}
                             alt={item.caption || 'vision sticker'}
+                            loading="lazy"
                             className="w-full h-full object-cover"
                           />
                         </div>

@@ -322,6 +322,7 @@ export const ExamPlannerView: React.FC<ExamPlannerViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
           onSubmit={handleGenerate}
+          noValidate
           className="lg:col-span-8 neo-card p-5 sm:p-6 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -476,7 +477,7 @@ export const ExamPlannerView: React.FC<ExamPlannerViewProps> = ({
                   </span>
                   <span className="text-[#004F49]">{(d.freeMinutes / 60).toFixed(1)}h free</span>
                 </div>
-                <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/70 mt-0.5 truncate">
+                <p className="font-mono-label text-[0.8125rem] text-[#3F292B]/80 mt-0.5 truncate">
                   {d.windows.join(', ') || 'fully booked'}
                 </p>
               </div>
