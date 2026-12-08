@@ -45,6 +45,7 @@ import { TodoSidebarPanel } from '../todos/TodoSidebarPanel';
 import { useTasks, type TaskInput } from '../todos/useTasks';
 import { ambientAudio } from '../focus/AmbientAudioEngine';
 import { GentleModeProvider } from '../../lib/gentleMode';
+import { SaveErrorToast } from '../../components/SaveErrorToast';
 import { DEFAULT_DAY_WINDOW, type DayWindow } from '../../lib/freeTime';
 import { PlaceBanner, PlacesBar } from '../places/PlacesBar';
 import { usePlaces } from '../places/usePlaces';
@@ -1796,6 +1797,8 @@ export const AppShell: React.FC = () => {
         preferences={wellbeing.preferences}
         onSaveCampusCounselling={wellbeing.saveCampusCounselling}
       />
+
+      <SaveErrorToast />
 
       {/* ================= PART 4 MODALS ================= */}
       <EffortReceiptsModal open={effortOpen} onClose={() => setEffortOpen(false)} sources={effortSources} />
