@@ -46,6 +46,7 @@ export interface TaskInput {
   futureNote?: string | null;
   subtasks?: TaskSubtask[];
   groupRoles?: TaskGroupRole[];
+  placeId?: string | null;
   source?: TaskSource;
   externalId?: string | null;
 }
@@ -126,6 +127,7 @@ export function useTasks() {
             futureNote: typeof data.futureNote === 'string' ? data.futureNote : null,
             subtasks: sanitizeSubtasks(data.subtasks),
             groupRoles: sanitizeGroupRoles(data.groupRoles),
+            placeId: typeof data.placeId === 'string' ? data.placeId : null,
             completed: Boolean(data.completed),
             completedAt: data.completedAt ?? null,
             snoozeCount: typeof data.snoozeCount === 'number' ? data.snoozeCount : 0,
@@ -170,6 +172,7 @@ export function useTasks() {
           futureNote: note,
           ...(subtasks.length > 0 ? { subtasks } : {}),
           ...(groupRoles.length > 0 ? { groupRoles } : {}),
+          ...(input.placeId ? { placeId: input.placeId.slice(0, 40) } : {}),
           completed: false,
           completedAt: null,
           snoozeCount: 0,
@@ -229,6 +232,7 @@ export function useTasks() {
           futureNote: note,
           subtasks,
           groupRoles,
+          ...(input.placeId !== undefined ? { placeId: input.placeId ? input.placeId.slice(0, 40) : null } : {}),
           updatedAt: serverTimestamp(),
         });
       } catch (error) {
@@ -444,10 +448,42 @@ export function useTasks() {
     [uid, tasks, awardXp]
   );
 
+  const rescheduleTask = useCallback(
+    async (taskId: string, dueAt: Timestamp | null) => {
+      if (!uid) return;
+      const path = `users/${uid}/tasks/${taskId}`;
+      try {
+        await updateDoc(doc(db, 'users', uid, 'tasks', taskId), { dueAt, updatedAt: serverTimestamp() });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
+    },
+    [uid]
+  );
+
+  const setTaskPlace = useCallback(
+    async (taskId: string, placeId: string | null) => {
+      if (!uid) return;
+      const path = `users/${uid}/tasks/${taskId}`;
+      try {
+        await updateDoc(doc(db, 'users', uid, 'tasks', taskId), {
+          placeId: placeId ? placeId.slice(0, 40) : null,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
+    },
+    [uid]
+  );
+
   return {
     tasks,
     loading,
     addTask,
+    rescheduleTask,
+    setTaskPlace,
+    updateTaskSubtasksAndRoles,
     toggleTask,
     updateTask,
     snoozeTask,

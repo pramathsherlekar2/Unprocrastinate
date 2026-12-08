@@ -22,6 +22,7 @@ import {
 } from '../../types';
 import { findEventClashes } from '../calendar/eventUtils';
 import { FocusCard, type FocusCardProps } from '../focus/FocusCard';
+import { useGentleMode } from '../../lib/gentleMode';
 import type { useFocus } from '../focus/useFocus';
 import { HomeHypeCard } from '../hypeWall/HomeHypeCard';
 import type { useHypeWall } from '../hypeWall/useHypeWall';
@@ -61,6 +62,8 @@ interface HomeViewProps {
   extraTimePercent?: ExtraTimePercent;
   ttsRate?: number;
   nowNextOnly?: boolean;
+  /** Results-day card, fresh start prompt, deadline weather, place banner. */
+  topSlot?: React.ReactNode;
   onOpenTinyStarter?: (task: TaskItem) => void;
   focusCardExtras?: Partial<
     Pick<
@@ -107,6 +110,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   ttsRate = 1,
   focusCardExtras,
   nowNextOnly = false,
+  topSlot,
   onOpenTinyStarter,
 }) => {
   const [taskSearch, setTaskSearch] = useState('');
@@ -121,6 +125,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const openTasks = useMemo(() => tasks.filter((t) => !t.completed), [tasks]);
   const [showAllTasks, setShowAllTasks] = useState(false);
+  const gentle = useGentleMode();
   const nowNextTasks = useMemo(() => {
     const rank: Record<Quadrant, number> = { q1: 0, q2: 1, q3: 2, q4: 3 };
     return [...openTasks]
@@ -218,7 +223,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         >
           <p className="text-[1rem] font-bold leading-snug inline-flex items-center gap-2">
             <Emoji name="warning" size={22} />
-            <span>{deadlineRisk.headline}</span>
+            <span>{gentle ? 'a lot is due soon. let’s pick just one small piece to start with — the rest can wait.' : deadlineRisk.headline}</span>
           </p>
           <button
             type="button"
@@ -265,6 +270,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </span>
         </button>
       ) : null}
+
+      {topSlot}
 
       {/* Mobile Focus Card above Daily Plan */}
       <div className="lg:hidden">

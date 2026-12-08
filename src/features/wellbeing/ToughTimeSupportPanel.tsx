@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Emoji } from '../../components/Emoji';
-import type { TrustedContactChannel, WellbeingJournalEntry } from '../../types';
+import type { CopingSkill, TrustedContactChannel, WellbeingJournalEntry } from '../../types';
 import { useAuth } from '../auth/AuthContext';
 import { CalmCorner } from './CalmCorner';
 import { buildContactLink, MAX_TRUSTED_CONTACTS, type useToughTimeSupport } from './useToughTimeSupport';
@@ -9,6 +9,7 @@ interface ToughTimeSupportPanelProps {
   toughTime: ReturnType<typeof useToughTimeSupport>;
   supportToggleActive: boolean;
   onOpenHelpNow: () => void;
+  onUsedSkill?: (skill: CopingSkill) => void;
 }
 
 const PROMPTS = [
@@ -47,6 +48,7 @@ export const ToughTimeSupportPanel: React.FC<ToughTimeSupportPanelProps> = ({
   toughTime,
   supportToggleActive,
   onOpenHelpNow,
+  onUsedSkill,
 }) => {
   const { user, signOutUser } = useAuth();
   const uid = user?.uid ?? '';
@@ -117,6 +119,7 @@ export const ToughTimeSupportPanel: React.FC<ToughTimeSupportPanelProps> = ({
     try {
       const id = await toughTime.saveJournalEntry({ prompt, body, moodEmoji: mood });
       if (id) {
+        onUsedSkill?.('journal');
         setBody('');
         setMood(null);
       }
@@ -241,7 +244,7 @@ export const ToughTimeSupportPanel: React.FC<ToughTimeSupportPanelProps> = ({
         />
       </label>
 
-      <CalmCorner />
+      <CalmCorner onUsedSkill={onUsedSkill} />
 
       {/* Journal */}
       <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FFBDC5]/35 p-4 space-y-3">
@@ -509,6 +512,7 @@ export const ToughTimeSupportPanel: React.FC<ToughTimeSupportPanelProps> = ({
                       href={buildContactLink(c, reachMessage)}
                       target={c.channel === 'whatsapp' ? '_blank' : undefined}
                       rel="noopener noreferrer"
+                      onClick={() => onUsedSkill?.('asking_help')}
                       className="neo-pill bg-[#3F292B] text-[#FFFDD0] px-3 py-1 text-[0.75rem] font-bold"
                     >
                       reach out

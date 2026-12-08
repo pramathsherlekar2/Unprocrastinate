@@ -10,6 +10,7 @@ import {
   type Quadrant,
   type TaskColor,
   type TaskFont,
+  type Place,
   type TaskGroupRole,
   type TaskItem,
   type TaskSubtask,
@@ -24,6 +25,8 @@ interface TaskModalProps {
   onSave: (input: TaskInput) => Promise<void>;
   onDelete?: (taskId: string) => Promise<void>;
   onSnooze?: (task: TaskItem) => void;
+  places?: Place[];
+  defaultPlaceId?: string | null;
 }
 
 export const TaskModal: React.FC<TaskModalProps> = ({
@@ -34,6 +37,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   onSave,
   onDelete,
   onSnooze,
+  places = [],
+  defaultPlaceId = null,
 }) => {
   const [title, setTitle] = useState('');
   const [quadrant, setQuadrant] = useState<Quadrant>(defaultQuadrant);
@@ -45,6 +50,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const [subtasks, setSubtasks] = useState<TaskSubtask[]>([]);
   const [groupRoles, setGroupRoles] = useState<TaskGroupRole[]>([]);
   const [showRoles, setShowRoles] = useState(false);
+  const [placeId, setPlaceId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,6 +69,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setSubtasks(initialTask.subtasks ?? []);
       setGroupRoles(initialTask.groupRoles ?? []);
       setShowRoles((initialTask.groupRoles?.length ?? 0) > 0);
+      setPlaceId(initialTask.placeId ?? null);
     } else {
       setTitle('');
       setQuadrant(defaultQuadrant);
@@ -74,9 +81,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setSubtasks([]);
       setGroupRoles([]);
       setShowRoles(false);
+      setPlaceId(defaultPlaceId);
     }
     setError(null);
-  }, [isOpen, initialTask, defaultQuadrant]);
+  }, [isOpen, initialTask, defaultQuadrant, defaultPlaceId]);
 
   if (!isOpen) return null;
 
@@ -101,6 +109,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
         futureNote: futureNote.trim() || null,
         subtasks,
         groupRoles: groupRoles.filter((r) => r.role.trim()),
+        placeId: places.some((p) => p.id === placeId) ? placeId : null,
       });
       onClose();
     } catch (err) {
@@ -352,6 +361,36 @@ export const TaskModal: React.FC<TaskModalProps> = ({
               />
             </div>
           </div>
+
+          {places.length > 0 && (
+            <div>
+              <p className="flex items-center gap-1.5 font-mono-label text-[0.875rem] font-medium text-[#3F292B] mb-1.5">
+                <Emoji emoji="📍" size={18} />
+                <span>where will you do this?</span>
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  aria-pressed={placeId === null}
+                  onClick={() => setPlaceId(null)}
+                  className={`neo-pill px-2.5 py-1 text-[0.8125rem] font-bold cursor-pointer ${placeId === null ? 'bg-[#3F292B] text-[#FFFDD0]' : 'bg-white'}`}
+                >
+                  anywhere
+                </button>
+                {places.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-pressed={placeId === p.id}
+                    onClick={() => setPlaceId(p.id)}
+                    className={`neo-pill px-2.5 py-1 text-[0.8125rem] font-bold cursor-pointer ${placeId === p.id ? 'bg-[#3F292B] text-[#FFFDD0]' : 'bg-white'}`}
+                  >
+                    {p.emoji} {p.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Group project roles */}
           <div>

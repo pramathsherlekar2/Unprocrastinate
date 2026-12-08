@@ -5,6 +5,7 @@ import { ReadAloudButton } from '../../components/ReadAloudButton';
 import { triggerTaskConfetti } from '../../lib/confetti';
 import { formatDueTimestamp, isOverdue } from '../../lib/date';
 import { ensureFontsLoaded } from '../../lib/fontLoader';
+import { kindDueLabel, useGentleMode } from '../../lib/gentleMode';
 import { QUADRANTS, TASK_FONTS, type TaskItem } from '../../types';
 
 interface TaskCardProps {
@@ -47,8 +48,9 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const fontCss =
     TASK_FONTS.find((f) => f.id === task.font)?.cssFamily ||
     "'Plus Jakarta Sans', sans-serif";
+  const gentle = useGentleMode();
   const overdue = isOverdue(task.dueAt, task.completed);
-  const dueText = formatDueTimestamp(task.dueAt);
+  const dueText = kindDueLabel(formatDueTimestamp(task.dueAt), overdue, gentle);
 
   return (
     <div
@@ -143,7 +145,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 
             <span
               className={`font-mono-label text-[0.8125rem] font-medium ${
-                overdue ? 'text-[#670626] underline' : 'text-[#3F292B]/75'
+                overdue && !gentle ? 'text-[#670626] underline' : 'text-[#3F292B]/75'
               }`}
             >
               {dueText}

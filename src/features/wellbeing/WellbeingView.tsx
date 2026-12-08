@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Emoji } from '../../components/Emoji';
 import {
+  type CopingSkill,
   SUPPORT_OPTIONS,
   WELLBEING_DISCLAIMER,
   type WellbeingPreferences,
@@ -24,6 +25,9 @@ interface WellbeingViewProps {
   social: ReturnType<typeof useSocialSupport>;
   toughTime: ReturnType<typeof useToughTimeSupport>;
   focusPanel?: React.ReactNode;
+  /** Low mood, growth and results-day panels (Part 4). */
+  extraPanels?: React.ReactNode;
+  onUsedSkill?: (skill: CopingSkill) => void;
   onToggleSupport: (key: WellbeingSupportKey) => Promise<void>;
   onSaveCampusCounselling: (input: { name: string; contact: string; hours: string }) => Promise<void>;
   onOpenHelpNow: () => void;
@@ -39,6 +43,8 @@ export const WellbeingView: React.FC<WellbeingViewProps> = ({
   social,
   toughTime,
   focusPanel,
+  extraPanels,
+  onUsedSkill,
   onToggleSupport,
   onSaveCampusCounselling,
   onOpenHelpNow,
@@ -365,7 +371,10 @@ export const WellbeingView: React.FC<WellbeingViewProps> = ({
         toughTime={toughTime}
         supportToggleActive={supportProfile.toughTime}
         onOpenHelpNow={onOpenHelpNow}
+        onUsedSkill={onUsedSkill}
       />
+
+      {extraPanels}
     </div>
   );
 };

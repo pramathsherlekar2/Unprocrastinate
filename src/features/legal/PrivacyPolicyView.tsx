@@ -109,6 +109,32 @@ export const PrivacyPolicyView: React.FC = () => {
 
           <section className="space-y-2.5">
             <h2 className="font-display text-[1.25rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+              <Emoji name="pin" size={22} />
+              <span>Location for place-based lists (optional)</span>
+            </h2>
+            <ul className="list-disc pl-6 space-y-1.5 text-[1rem] leading-relaxed text-[#3F292B]">
+              <li>
+                You can save places like “library” or “hostel” by name only. Adding a location to a place is
+                optional and asks for your browser’s permission.
+              </li>
+              <li>
+                Saved coordinates are <strong>rounded to about 100 metres</strong> and stored privately in your
+                account. Only you can read them.
+              </li>
+              <li>
+                If you turn on automatic switching, your location is checked <strong>only while the app is open</strong>{' '}
+                (when you open it and about every 5 minutes while it’s on screen). There is no background
+                tracking, and your live location is never stored or shared.
+              </li>
+              <li>
+                You can turn this off anytime from the places menu above your to-do list, or remove location
+                permission in your browser settings. Deleting a place deletes its saved location.
+              </li>
+            </ul>
+          </section>
+
+          <section className="space-y-2.5">
+            <h2 className="font-display text-[1.25rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
               <Emoji name="school" size={22} />
               <span>2. Gmail and Google Classroom data</span>
             </h2>

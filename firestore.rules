@@ -94,7 +94,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'title', 'quadrant', 'font', 'color', 'dueAt', 'futureNote',
-          'subtasks', 'groupRoles',
+          'subtasks', 'groupRoles', 'placeId',
           'completed', 'completedAt', 'snoozeCount', 'order',
           'source', 'externalId', 'createdAt', 'updatedAt'
         ])
@@ -106,6 +106,7 @@ service cloud.firestore {
         && (!('futureNote' in data) || data.futureNote == null || (data.futureNote is string && data.futureNote.size() <= 280))
         && (!('subtasks' in data) || (data.subtasks is list && data.subtasks.size() <= 20))
         && (!('groupRoles' in data) || (data.groupRoles is list && data.groupRoles.size() <= 15))
+        && (!('placeId' in data) || data.placeId == null || (data.placeId is string && isValidId(data.placeId)))
         && data.completed is bool
         && (data.completedAt == null || data.completedAt is timestamp)
         && data.snoozeCount is int && data.snoozeCount >= 0 && data.snoozeCount <= 10000
@@ -169,14 +170,16 @@ service cloud.firestore {
             // Action 1: Toggle completion
             (incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'completedAt', 'updatedAt'])) ||
             // Action 2: Edit task details
-            (incoming().diff(existing()).affectedKeys().hasOnly(['title', 'quadrant', 'font', 'color', 'dueAt', 'futureNote', 'subtasks', 'groupRoles', 'updatedAt'])) ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['title', 'quadrant', 'font', 'color', 'dueAt', 'futureNote', 'subtasks', 'groupRoles', 'placeId', 'updatedAt'])) ||
             // Action 3: Reorder task
             (incoming().diff(existing()).affectedKeys().hasOnly(['order', 'updatedAt'])) ||
             // Action 4: Snooze task
             (incoming().diff(existing()).affectedKeys().hasOnly(['dueAt', 'snoozeCount', 'updatedAt'])
               && incoming().snoozeCount == existing().snoozeCount + 1) ||
             // Action 5: Inline subtasks / group roles toggle
-            (incoming().diff(existing()).affectedKeys().hasOnly(['subtasks', 'groupRoles', 'updatedAt']))
+            (incoming().diff(existing()).affectedKeys().hasOnly(['subtasks', 'groupRoles', 'updatedAt'])) ||
+            // Action 6: Place tag
+            (incoming().diff(existing()).affectedKeys().hasOnly(['placeId', 'updatedAt']))
           );
         allow delete: if isValidId(uid) && isValidId(taskId) && isOwner(uid);
       }
@@ -1245,6 +1248,16 @@ service cloud.firestore {
           && data.updatedAt is timestamp;
       }
 
+      function isValidLowMoodConfig(data) {
+        return data.keys().hasAll(['manualEnabled', 'gentleMode', 'includeWellbeingInLore', 'resultsGentleOffKey', 'updatedAt'])
+          && data.keys().hasOnly(['manualEnabled', 'gentleMode', 'includeWellbeingInLore', 'resultsGentleOffKey', 'updatedAt'])
+          && data.manualEnabled is bool
+          && data.gentleMode is bool
+          && data.includeWellbeingInLore is bool
+          && (data.resultsGentleOffKey == null || (data.resultsGentleOffKey is string && data.resultsGentleOffKey.size() <= 10))
+          && data.updatedAt is timestamp;
+      }
+
       function isValidToughTimeConfig(data) {
         return data.keys().hasAll(['manualEnabled', 'calmInterface', 'updatedAt'])
           && data.keys().hasOnly(['manualEnabled', 'calmInterface', 'updatedAt'])
@@ -1302,7 +1315,7 @@ service cloud.firestore {
       }
 
       match /wellbeing/{docId} {
-        allow get: if isValidId(uid) && (docId == 'profile' || docId == 'preferences' || docId == 'sleepSettings' || docId == 'accessibility' || docId == 'focusConfig' || docId == 'socialConfig' || docId == 'toughTimeConfig') && isOwner(uid);
+        allow get: if isValidId(uid) && (docId == 'profile' || docId == 'preferences' || docId == 'sleepSettings' || docId == 'accessibility' || docId == 'focusConfig' || docId == 'socialConfig' || docId == 'toughTimeConfig' || docId == 'lowMoodConfig') && isOwner(uid);
         allow list: if isValidId(uid) && isOwner(uid);
         allow create, update: if isValidId(uid)
           && isOwner(uid)
@@ -1314,8 +1327,9 @@ service cloud.firestore {
             || (docId == 'focusConfig' && isValidFocusConfig(incoming()) && incoming().updatedAt == request.time)
             || (docId == 'socialConfig' && isValidSocialConfig(incoming()) && incoming().updatedAt == request.time)
             || (docId == 'toughTimeConfig' && isValidToughTimeConfig(incoming()) && incoming().updatedAt == request.time)
+            || (docId == 'lowMoodConfig' && isValidLowMoodConfig(incoming()) && incoming().updatedAt == request.time)
           );
-        allow delete: if isValidId(uid) && (docId == 'profile' || docId == 'preferences' || docId == 'sleepSettings' || docId == 'accessibility' || docId == 'focusConfig' || docId == 'socialConfig' || docId == 'toughTimeConfig') && isRawOwner(uid);
+        allow delete: if isValidId(uid) && (docId == 'profile' || docId == 'preferences' || docId == 'sleepSettings' || docId == 'accessibility' || docId == 'focusConfig' || docId == 'socialConfig' || docId == 'toughTimeConfig' || docId == 'lowMoodConfig') && isRawOwner(uid);
       }
 
       match /wellbeing/sleep {
@@ -1426,6 +1440,145 @@ service cloud.firestore {
             && incoming().updatedAt == request.time;
           allow delete: if isValidId(uid) && isValidId(contactId) && isRawOwner(uid);
         }
+      }
+
+      // ---- Part 4: low mood & stress, growth, results-day shield ----
+      match /wellbeing/mood {
+        allow read, write: if false;
+
+        match /checkins/{dateKey} {
+          allow get, delete: if isValidId(uid) && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && isRawOwner(uid);
+          allow list: if isValidId(uid) && isOwner(uid);
+          allow create, update: if isValidId(uid) && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && isOwner(uid)
+            && incoming().keys().hasAll(['dateKey', 'mood', 'note', 'tags', 'createdAt', 'updatedAt'])
+            && incoming().keys().hasOnly(['dateKey', 'mood', 'note', 'tags', 'createdAt', 'updatedAt'])
+            && incoming().dateKey == dateKey
+            && incoming().mood is int && incoming().mood >= 1 && incoming().mood <= 5
+            && isOptionalText(incoming(), 'note', 280)
+            && incoming().tags is list && incoming().tags.size() <= 7
+            && incoming().tags.hasOnly(['exams', 'sleep', 'friends', 'family', 'health', 'money', 'work'])
+            && incoming().createdAt is timestamp
+            && incoming().updatedAt == request.time
+            && (resource == null ? incoming().createdAt == request.time : incoming().createdAt == existing().createdAt);
+        }
+
+        match /goodThings/{thingId} {
+          allow get, delete: if isValidId(uid) && isValidId(thingId) && isRawOwner(uid);
+          allow list: if isValidId(uid) && isOwner(uid);
+          allow create, update: if isValidId(uid) && isValidId(thingId) && isOwner(uid)
+            && incoming().keys().hasAll(['title', 'emoji', 'timesDone', 'createdAt', 'updatedAt'])
+            && incoming().keys().hasOnly(['title', 'emoji', 'timesDone', 'createdAt', 'updatedAt'])
+            && isNonEmptyText(incoming(), 'title', 80)
+            && isNonEmptyText(incoming(), 'emoji', 16)
+            && incoming().timesDone is int && incoming().timesDone >= 0 && incoming().timesDone <= 100000
+            && incoming().updatedAt == request.time
+            && (resource == null ? incoming().createdAt == request.time : incoming().createdAt == existing().createdAt);
+        }
+
+        match /who5/{checkId} {
+          allow get, delete: if isValidId(uid) && isValidId(checkId) && isRawOwner(uid);
+          allow list: if isValidId(uid) && isOwner(uid);
+          allow create: if isValidId(uid) && isValidId(checkId) && isOwner(uid)
+            && incoming().keys().hasAll(['answers', 'score', 'createdAt'])
+            && incoming().keys().hasOnly(['answers', 'score', 'createdAt'])
+            && incoming().answers is list && incoming().answers.size() == 5
+            && incoming().score is int && incoming().score >= 0 && incoming().score <= 25
+            && incoming().createdAt == request.time;
+          allow update: if false;
+        }
+      }
+
+      match /wellbeing/growth {
+        allow read, write: if false;
+
+        match /toolkitLog/{logId} {
+          allow get, delete: if isValidId(uid) && isValidId(logId) && isRawOwner(uid);
+          allow list: if isValidId(uid) && isOwner(uid);
+          allow create: if isValidId(uid) && isValidId(logId) && isOwner(uid)
+            && incoming().keys().hasAll(['skill', 'helped', 'createdAt', 'updatedAt'])
+            && incoming().keys().hasOnly(['skill', 'helped', 'createdAt', 'updatedAt'])
+            && incoming().skill in ['breathing', 'grounding', 'body_scan', 'task_breakdown', 'asking_help', 'wind_down', 'good_thing', 'journal']
+            && incoming().helped == null
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time;
+          allow update: if isValidId(uid) && isValidId(logId) && isOwner(uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['helped', 'updatedAt'])
+            && incoming().helped is bool
+            && incoming().updatedAt == request.time;
+        }
+
+        match /strengths/{noteId} {
+          allow get, delete: if isValidId(uid) && isValidId(noteId) && isRawOwner(uid);
+          allow list: if isValidId(uid) && isOwner(uid);
+          allow create: if isValidId(uid) && isValidId(noteId) && isOwner(uid)
+            && incoming().keys().hasAll(['kind', 'text', 'createdAt'])
+            && incoming().keys().hasOnly(['kind', 'text', 'createdAt'])
+            && incoming().kind in ['went_well', 'learned']
+            && isNonEmptyText(incoming(), 'text', 300)
+            && incoming().createdAt == request.time;
+          allow update: if false;
+        }
+      }
+
+      match /wellbeing/results {
+        allow read, write: if false;
+
+        match /days/{eventId} {
+          allow get, delete: if isValidId(uid) && isValidId(eventId) && isRawOwner(uid);
+          allow list: if isValidId(uid) && isOwner(uid);
+          allow create, update: if isValidId(uid) && isValidId(eventId) && isOwner(uid)
+            && incoming().keys().hasAll(['eventId', 'eventTitle', 'dateKey', 'planB', 'talkTo', 'futureNote', 'outcome', 'createdAt', 'updatedAt'])
+            && incoming().keys().hasOnly(['eventId', 'eventTitle', 'dateKey', 'planB', 'talkTo', 'futureNote', 'outcome', 'createdAt', 'updatedAt'])
+            && incoming().eventId == eventId
+            && isNonEmptyText(incoming(), 'eventTitle', 200)
+            && incoming().dateKey is string && incoming().dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+            && isOptionalText(incoming(), 'planB', 600)
+            && isOptionalText(incoming(), 'talkTo', 80)
+            && isOptionalText(incoming(), 'futureNote', 600)
+            && (incoming().outcome == null || incoming().outcome in ['good', 'mixed', 'hard'])
+            && incoming().updatedAt == request.time
+            && (resource == null ? incoming().createdAt == request.time : incoming().createdAt == existing().createdAt);
+        }
+      }
+
+      // ---- Part 5: places & semester map ----
+      match /places/{placeId} {
+        allow get, delete: if isValidId(uid) && isValidId(placeId) && isRawOwner(uid);
+        allow list: if isValidId(uid) && isOwner(uid);
+        allow create, update: if isValidId(uid) && isValidId(placeId) && isOwner(uid)
+          && incoming().keys().hasAll(['name', 'emoji', 'lat', 'lng', 'radiusM', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['name', 'emoji', 'lat', 'lng', 'radiusM', 'createdAt', 'updatedAt'])
+          && isNonEmptyText(incoming(), 'name', 40)
+          && isNonEmptyText(incoming(), 'emoji', 16)
+          && ((incoming().lat == null && incoming().lng == null)
+            || (incoming().lat is number && incoming().lat >= -90 && incoming().lat <= 90
+              && incoming().lng is number && incoming().lng >= -180 && incoming().lng <= 180))
+          && incoming().radiusM is int && incoming().radiusM >= 50 && incoming().radiusM <= 1000
+          && incoming().updatedAt == request.time
+          && (resource == null ? incoming().createdAt == request.time : incoming().createdAt == existing().createdAt);
+      }
+
+      match /mapSettings/{docId} {
+        allow get, delete: if isValidId(uid) && docId == 'main' && isRawOwner(uid);
+        allow list: if isValidId(uid) && isOwner(uid);
+        allow create, update: if isValidId(uid) && docId == 'main' && isOwner(uid)
+          && incoming().keys().hasAll(['theme', 'clearedSubjectIds', 'updatedAt'])
+          && incoming().keys().hasOnly(['theme', 'clearedSubjectIds', 'updatedAt'])
+          && incoming().theme in ['sticker', 'pixel', 'ocean', 'space']
+          && incoming().clearedSubjectIds is list && incoming().clearedSubjectIds.size() <= 100
+          && incoming().updatedAt == request.time;
+      }
+
+      match /mapBosses/{eventId} {
+        allow get, delete: if isValidId(uid) && isValidId(eventId) && isRawOwner(uid);
+        allow list: if isValidId(uid) && isOwner(uid);
+        allow create, update: if isValidId(uid) && isValidId(eventId) && isOwner(uid)
+          && incoming().keys().hasAll(['defeated', 'marks', 'defeatedAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['defeated', 'marks', 'defeatedAt', 'updatedAt'])
+          && incoming().defeated is bool
+          && isOptionalText(incoming(), 'marks', 40)
+          && (incoming().defeatedAt == null || incoming().defeatedAt is timestamp)
+          && incoming().updatedAt == request.time;
       }
     }
 

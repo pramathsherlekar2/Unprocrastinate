@@ -22,6 +22,8 @@ interface TodoSidebarPanelProps {
   onDelete: (taskId: string) => Promise<void>;
   onSnooze: (task: TaskItem) => void;
   onReorderPair: (firstId: string, secondId: string) => Promise<void>;
+  /** Place filter, fresh start button etc. */
+  headerSlot?: React.ReactNode;
 }
 
 export const TodoSidebarPanel: React.FC<TodoSidebarPanelProps> = ({
@@ -36,6 +38,7 @@ export const TodoSidebarPanel: React.FC<TodoSidebarPanelProps> = ({
   onDelete,
   onSnooze,
   onReorderPair,
+  headerSlot,
 }) => {
   const [filter, setFilter] = useState<TaskFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -72,6 +75,8 @@ export const TodoSidebarPanel: React.FC<TodoSidebarPanelProps> = ({
           {doneCount}/{tasks.length} done
         </span>
       </div>
+
+      {headerSlot && <div className="mb-3">{headerSlot}</div>}
 
       {/* Spelling-tolerant task search */}
       {tasks.length > 0 && (

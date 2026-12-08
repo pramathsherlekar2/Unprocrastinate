@@ -44,6 +44,19 @@ import { TodoComposer } from '../todos/TodoComposer';
 import { TodoSidebarPanel } from '../todos/TodoSidebarPanel';
 import { useTasks, type TaskInput } from '../todos/useTasks';
 import { ambientAudio } from '../focus/AmbientAudioEngine';
+import { GentleModeProvider } from '../../lib/gentleMode';
+import { DEFAULT_DAY_WINDOW, type DayWindow } from '../../lib/freeTime';
+import { PlaceBanner, PlacesBar } from '../places/PlacesBar';
+import { usePlaces } from '../places/usePlaces';
+import { useSemesterMap } from '../semesterMap/useSemesterMap';
+import { FreshStartModal, overdueTasks } from '../todos/FreshStartModal';
+import { DeadlineWeatherCard } from '../weather/DeadlineWeatherCard';
+import { EffortReceiptsModal, type EffortSources } from '../wellbeing/EffortReceiptsModal';
+import { GrowthPanel, ResultsShieldPanel } from '../wellbeing/GrowthPanel';
+import { LowMoodPanel } from '../wellbeing/LowMoodPanel';
+import { ResultsDayHomeCard } from '../wellbeing/ResultsDayHomeCard';
+import { useGrowth, useResultsDays } from '../wellbeing/useGrowth';
+import { useLowMood } from '../wellbeing/useLowMood';
 import { FocusSupportPanel } from '../wellbeing/FocusSupportPanel';
 import { HelpNowSheet } from '../wellbeing/HelpNowSheet';
 import { QuickCaptureDrawer } from '../wellbeing/QuickCaptureDrawer';
@@ -79,6 +92,9 @@ const HypeWallView = lazy(() =>
 const LoreDropView = lazy(() =>
   import('../loreDrop/LoreDropView').then((m) => ({ default: m.LoreDropView }))
 );
+const SemesterMapView = lazy(() =>
+  import('../semesterMap/SemesterMapView').then((m) => ({ default: m.SemesterMapView }))
+);
 const WellbeingView = lazy(() =>
   import('../wellbeing/WellbeingView').then((m) => ({ default: m.WellbeingView }))
 );
@@ -101,6 +117,7 @@ const MOBILE_TABS: { id: NavSection; emoji: string; label: string }[] = [
 const MORE_MENU_ITEMS: { id: NavSection; emoji: string; label: string }[] = [
   { id: 'wellbeing', emoji: '🌱', label: 'Wellbeing' },
   { id: 'study', emoji: '🧪', label: 'Study Lab' },
+  { id: 'map', emoji: '🗺️', label: 'Semester Map' },
   { id: 'manifest', emoji: '✨', label: 'Manifest mode' },
   { id: 'hype', emoji: '💬', label: 'Hype wall' },
   { id: 'lore', emoji: '📜', label: 'Lore Drop' },
@@ -123,6 +140,9 @@ export const AppShell: React.FC = () => {
     tasks,
     loading,
     addTask,
+    rescheduleTask,
+    setTaskPlace,
+    updateTaskSubtasksAndRoles,
     toggleTask,
     updateTask,
     snoozeTask,
@@ -328,6 +348,43 @@ export const AppShell: React.FC = () => {
 
   const studyLab = useStudyLab();
 
+  // ---- Part 4: mood, gentle mode, growth, results day ----
+  const lowMood = useLowMood(wellbeing.supportProfile.lowMood);
+  const growth = useGrowth();
+  const resultsDays = useResultsDays(events);
+  const autoGentleToday = Boolean(
+    resultsDays.todayRecord && lowMood.config.resultsGentleOffKey !== resultsDays.today
+  );
+  const gentleActive = lowMood.config.gentleMode || autoGentleToday;
+  const [effortOpen, setEffortOpen] = useState(false);
+  const [freshStartOpen, setFreshStartOpen] = useState(false);
+  const effortSources: EffortSources = useMemo(
+    () => ({
+      tasks,
+      focusSessions: focus.sessions,
+      habitLogs: logs,
+      flashcards: studyLab.flashcards,
+      quizzes: studyLab.quizzes,
+    }),
+    [tasks, focus.sessions, logs, studyLab.flashcards, studyLab.quizzes]
+  );
+  const overdueCount = useMemo(() => overdueTasks(tasks).length, [tasks]);
+  useEffect(() => {
+    document.documentElement.classList.toggle('gentle-ui', gentleActive);
+    return () => document.documentElement.classList.remove('gentle-ui');
+  }, [gentleActive]);
+
+  // ---- Part 5: places, semester map, day window ----
+  const placesApi = usePlaces();
+  const semesterMap = useSemesterMap();
+  const dayWindow: DayWindow = sleepSupport.sleepEnabled
+    ? { wake: sleepSupport.derived.wakeTime, bedtime: sleepSupport.derived.bedtime }
+    : DEFAULT_DAY_WINDOW;
+  const listTasks = useMemo(
+    () => (placesApi.activePlaceId ? tasks.filter((t) => t.placeId === placesApi.activePlaceId) : tasks),
+    [tasks, placesApi.activePlaceId]
+  );
+
   const dueFlashcards = useMemo(() => {
     const now = Date.now();
     return studyLab.flashcards.filter((c) => c.dueAtMs <= now).length;
@@ -343,6 +400,7 @@ export const AppShell: React.FC = () => {
     permission: notificationPermission,
     ready: !loading && !eventsLoading && !habitsLoading && Boolean(profile),
     sleepQuietWindow: sleepSupport.sleepQuietWindow,
+    gentle: gentleActive,
   });
 
   const handleAlertDone = (taskId: string) => {
@@ -647,6 +705,76 @@ export const AppShell: React.FC = () => {
     </button>
   );
 
+  const wellbeingLore = lowMood.lowMoodEnabled && lowMood.config.includeWellbeingInLore
+    ? {
+        checkIns: lowMood.checkIns.map((c) => ({ dateKey: c.dateKey, mood: c.mood })),
+        toolkit: growth.logs.map((l) => ({ skill: l.skill, createdAt: l.createdAt })),
+      }
+    : null;
+
+  const homeTopSlot = (
+    <div className="space-y-4">
+      {gentleActive && (
+        <div className="neo-card-sm bg-[#CAD183]/60 px-4 py-3 text-[0.9375rem] font-bold text-[#3F292B] flex flex-wrap items-center justify-between gap-2">
+          <span>🌿 gentle mode is on — one small thing at a time is plenty today.</span>
+          {lowMood.config.gentleMode && (
+            <button
+              type="button"
+              onClick={() => void lowMood.saveConfig({ gentleMode: false })}
+              className="neo-pill bg-white px-2.5 py-1 text-[0.75rem] font-bold cursor-pointer"
+            >
+              turn off
+            </button>
+          )}
+        </div>
+      )}
+      <PlaceBanner placesApi={placesApi} tasks={tasks} onOpenTodo={() => setActiveSection('todo')} />
+      <ResultsDayHomeCard
+        results={resultsDays}
+        effortSources={effortSources}
+        contacts={toughTimeSupport.contacts}
+        autoGentleActive={autoGentleToday}
+        onTurnOffGentleToday={() => void lowMood.saveConfig({ resultsGentleOffKey: resultsDays.today })}
+        onOpenHelpNow={() => setHelpNowOpen(true)}
+      />
+      {overdueCount >= 5 && (
+        <button
+          type="button"
+          onClick={() => setFreshStartOpen(true)}
+          className="w-full text-left neo-card-sm bg-[#FFFDD0] px-4 py-3 font-bold text-[0.9375rem] text-[#3F292B] inline-flex items-center gap-2 cursor-pointer"
+        >
+          🌱 {overdueCount} things piled up. want a fresh start? one tap, no guilt.
+        </button>
+      )}
+      <DeadlineWeatherCard tasks={tasks} events={events} slots={timetableSlots} dayWindow={dayWindow} onReschedule={rescheduleTask} />
+    </div>
+  );
+
+  const todoHeaderSlot = (
+    <PlacesBar
+      placesApi={placesApi}
+      tasks={tasks}
+      freshStart={{ overdueCount, onOpen: () => setFreshStartOpen(true) }}
+    />
+  );
+
+  const part4Panels = (
+    <>
+      <LowMoodPanel
+        lowMood={lowMood}
+        supportToggleActive={wellbeing.supportProfile.lowMood}
+        onOpenHelpNow={() => setHelpNowOpen(true)}
+        onAddGoodThingAsTask={async (title) => {
+          await addTask({ title, quadrant: 'q2', font: 'Bricolage Grotesque', color: '#355E3B', dueAt: null });
+        }}
+        onGoodThingDone={() => void growth.logSkill('good_thing')}
+        onOpenEffortReceipts={() => setEffortOpen(true)}
+      />
+      <GrowthPanel growth={growth} onOpenEffortReceipts={() => setEffortOpen(true)} />
+      <ResultsShieldPanel results={resultsDays} events={events} />
+    </>
+  );
+
   const openTasksForFocus = tasks.filter((t) => !t.completed);
   const moveCaptureToTask = async (capture: { id: string; text: string }) => {
     await addTask({
@@ -683,6 +811,7 @@ export const AppShell: React.FC = () => {
   );
 
   return (
+    <GentleModeProvider value={gentleActive}>
     <div
       className="min-h-screen overflow-x-clip bg-cream-dots text-[#3F292B] transition-colors duration-300"
       style={
@@ -734,7 +863,8 @@ export const AppShell: React.FC = () => {
 
             {/* Embedded To-do List (scrolls with nav inside sidebar-scroll) */}
             <TodoSidebarPanel
-              tasks={tasks}
+              tasks={listTasks}
+              headerSlot={todoHeaderSlot}
               loading={loading}
               hideComposer
               ttsRate={accessibility.settings.ttsRate}
@@ -902,7 +1032,8 @@ export const AppShell: React.FC = () => {
                 onOpenRewards={() => setRewardsOpen(true)}
                 focus={focus}
                 focusCardExtras={focusCardExtras}
-                nowNextOnly={focusSupport.focusEnabled && focusSupport.config.nowNextOnly}
+                nowNextOnly={gentleActive || (focusSupport.focusEnabled && focusSupport.config.nowNextOnly)}
+                topSlot={homeTopSlot}
                 onOpenTinyStarter={focusSupport.focusEnabled ? setTinyStarterTask : undefined}
                 futureNotes={futureNotes}
                 notesLoading={notesLoading}
@@ -967,6 +1098,17 @@ export const AppShell: React.FC = () => {
                     onDeleteExamPlan={deleteExamPlan}
                     onCreateTasks={createMultipleTasks}
                   />
+                ) : desktopSection === 'map' ? (
+                  <SemesterMapView
+                    subjects={studyLab.subjects}
+                    flashcards={studyLab.flashcards}
+                    quizzes={studyLab.quizzes}
+                    tasks={tasks}
+                    events={events}
+                    map={semesterMap}
+                    onAddTask={addTask}
+                    onNavigate={setActiveSection}
+                  />
                 ) : desktopSection === 'study' ? (
                   <StudyLabView
                     studyLab={studyLab}
@@ -1027,10 +1169,13 @@ export const AppShell: React.FC = () => {
                     social={socialSupport}
                     toughTime={toughTimeSupport}
                     focusPanel={focusPanel}
+                    extraPanels={part4Panels}
+                    onUsedSkill={(skill) => void growth.logSkill(skill)}
                     onToggleSupport={wellbeing.toggleSupportKey}
                     onSaveCampusCounselling={wellbeing.saveCampusCounselling}
                     onOpenHelpNow={() => setHelpNowOpen(true)}
                     onOpenWindDown={() => {
+                    void growth.logSkill('wind_down');
                       sleepSupport.setWindDownActive(true);
                       setWindDownModalOpen(true);
                     }}
@@ -1038,6 +1183,9 @@ export const AppShell: React.FC = () => {
                 ) : (
                   <LoreDropView
                     tasks={tasks}
+                    bedtimeHhmm={sleepSupport.sleepEnabled ? sleepSupport.derived.bedtime : null}
+                    wellbeingLore={wellbeingLore}
+                    mapBosses={semesterMap.bosses}
                     habits={habits}
                     habitLogs={logs}
                     events={events}
@@ -1174,7 +1322,8 @@ export const AppShell: React.FC = () => {
               onOpenRewards={() => setRewardsOpen(true)}
               focus={focus}
               focusCardExtras={focusCardExtras}
-                nowNextOnly={focusSupport.focusEnabled && focusSupport.config.nowNextOnly}
+                nowNextOnly={gentleActive || (focusSupport.focusEnabled && focusSupport.config.nowNextOnly)}
+                topSlot={homeTopSlot}
                 onOpenTinyStarter={focusSupport.focusEnabled ? setTinyStarterTask : undefined}
               futureNotes={futureNotes}
               notesLoading={notesLoading}
@@ -1196,7 +1345,8 @@ export const AppShell: React.FC = () => {
 
           {activeSection === 'todo' && (
             <MobileTodoView
-              tasks={tasks}
+              tasks={listTasks}
+              headerSlot={todoHeaderSlot}
               loading={loading}
               ttsRate={accessibility.settings.ttsRate}
               onAdd={addTask}
@@ -1256,6 +1406,19 @@ export const AppShell: React.FC = () => {
                 onMarkPlanSessionsAdded={markSessionsAdded}
                 onDeleteExamPlan={deleteExamPlan}
                 onCreateTasks={createMultipleTasks}
+              />
+            )}
+
+            {activeSection === 'map' && (
+              <SemesterMapView
+                subjects={studyLab.subjects}
+                flashcards={studyLab.flashcards}
+                quizzes={studyLab.quizzes}
+                tasks={tasks}
+                events={events}
+                map={semesterMap}
+                onAddTask={addTask}
+                onNavigate={setActiveSection}
               />
             )}
 
@@ -1327,10 +1490,13 @@ export const AppShell: React.FC = () => {
                 social={socialSupport}
                 toughTime={toughTimeSupport}
                 focusPanel={focusPanel}
+                extraPanels={part4Panels}
+                onUsedSkill={(skill) => void growth.logSkill(skill)}
                 onToggleSupport={wellbeing.toggleSupportKey}
                 onSaveCampusCounselling={wellbeing.saveCampusCounselling}
                 onOpenHelpNow={() => setHelpNowOpen(true)}
                 onOpenWindDown={() => {
+                    void growth.logSkill('wind_down');
                   sleepSupport.setWindDownActive(true);
                   setWindDownModalOpen(true);
                 }}
@@ -1340,6 +1506,9 @@ export const AppShell: React.FC = () => {
             {activeSection === 'lore' && (
               <LoreDropView
                 tasks={tasks}
+                bedtimeHhmm={sleepSupport.sleepEnabled ? sleepSupport.derived.bedtime : null}
+                wellbeingLore={wellbeingLore}
+                mapBosses={semesterMap.bosses}
                 habits={habits}
                 habitLogs={logs}
                 events={events}
@@ -1549,6 +1718,8 @@ export const AppShell: React.FC = () => {
         onSave={handleSaveModal}
         onDelete={deleteTask}
         onSnooze={setSnoozingTask}
+        places={placesApi.places}
+        defaultPlaceId={placesApi.activePlaceId}
       />
 
       {/* ================= FULL-SCREEN FOCUS & DISTRACTION LOCK ================= */}
@@ -1624,6 +1795,22 @@ export const AppShell: React.FC = () => {
         onClose={() => setHelpNowOpen(false)}
         preferences={wellbeing.preferences}
         onSaveCampusCounselling={wellbeing.saveCampusCounselling}
+      />
+
+      {/* ================= PART 4 MODALS ================= */}
+      <EffortReceiptsModal open={effortOpen} onClose={() => setEffortOpen(false)} sources={effortSources} />
+      <FreshStartModal
+        open={freshStartOpen}
+        onClose={() => setFreshStartOpen(false)}
+        tasks={tasks}
+        slots={timetableSlots}
+        events={events}
+        dayWindow={dayWindow}
+        onReschedule={rescheduleTask}
+        onSetSubtasks={(taskId, subtasks) => updateTaskSubtasksAndRoles(taskId, subtasks)}
+        onDelete={deleteTask}
+        onBreakdown={focusSupport.breakdownTask}
+        onUsedSkill={() => void growth.logSkill('task_breakdown')}
       />
 
       {/* ================= FOCUS SUPPORT OVERLAYS ================= */}
@@ -1726,5 +1913,6 @@ export const AppShell: React.FC = () => {
         }}
       />
     </div>
+    </GentleModeProvider>
   );
 };

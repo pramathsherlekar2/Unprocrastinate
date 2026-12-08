@@ -278,3 +278,106 @@ export function percentChange(current: number, previous: number): string | null 
   if (pct === 0) return 'same as last month. consistent queen/king 👑';
   return pct > 0 ? `+${pct}% vs last month 📈` : `${pct}% vs last month. it happens 🫶`;
 }
+
+/* ---------------- Rest & care slide ---------------- */
+
+export interface LoreRestInput {
+  monthKey: string;
+  tasks: TaskItem[];
+  focusSessions: FocusSession[];
+  bedtimeHhmm: string | null;
+  wellbeing: {
+    checkIns: Array<{ dateKey: string; mood: number }>;
+    toolkit: Array<{ skill: string; createdAt: unknown }>;
+  } | null;
+  bossesBeaten: number;
+}
+
+export interface LoreRestStats {
+  restDays: number;
+  earlyNights: number;
+  calmUses: number | null;
+  windDowns: number | null;
+  goodThings: number | null;
+  avgMood: number | null;
+  bossesBeaten: number;
+  hasData: boolean;
+}
+
+function msOf(ts: unknown): number | null {
+  const t = ts as { toMillis?: () => number } | null;
+  return t && typeof t.toMillis === 'function' ? t.toMillis() : null;
+}
+
+function localKey(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function computeRestStats(input: LoreRestInput): LoreRestStats {
+  const { start, end } = monthQueryRange(input.monthKey);
+  const startMs = start.getTime();
+  const endMs = Math.min(end.getTime(), Date.now());
+  const active = new Set<string>();
+  input.tasks.forEach((t) => {
+    const ms = msOf(t.completedAt);
+    if (t.completed && ms != null) active.add(localKey(ms));
+  });
+  const lastEndByDay = new Map<string, number>();
+  input.focusSessions.forEach((s) => {
+    const ms = msOf(s.endedAt);
+    if (ms == null) return;
+    const key = localKey(ms);
+    active.add(key);
+    const d = new Date(ms);
+    const mins = d.getHours() * 60 + d.getMinutes();
+    lastEndByDay.set(key, Math.max(lastEndByDay.get(key) ?? 0, mins));
+  });
+
+  // Rest day = a day with nothing logged, after a week with 3+ active days.
+  let restDays = 0;
+  for (let ms = startMs; ms < endMs; ms += 86_400_000) {
+    const key = localKey(ms);
+    if (active.has(key)) continue;
+    let busy = 0;
+    for (let i = 1; i <= 7; i++) if (active.has(localKey(ms - i * 86_400_000))) busy += 1;
+    if (busy >= 3) restDays += 1;
+  }
+
+  let earlyNights = 0;
+  if (input.bedtimeHhmm && /^\d{1,2}:\d{2}$/.test(input.bedtimeHhmm)) {
+    const [h, m] = input.bedtimeHhmm.split(':').map(Number);
+    let bed = h * 60 + m;
+    if (bed < 240) bed += 1440;
+    lastEndByDay.forEach((mins, key) => {
+      const ms = new Date(`${key}T12:00:00`).getTime();
+      if (ms >= startMs && ms < endMs && mins >= 240 && mins <= bed - 30) earlyNights += 1;
+    });
+  }
+
+  let calmUses: number | null = null;
+  let windDowns: number | null = null;
+  let goodThings: number | null = null;
+  let avgMood: number | null = null;
+  if (input.wellbeing) {
+    const inMonth = input.wellbeing.toolkit.filter((l) => {
+      const ms = msOf(l.createdAt);
+      return ms != null && ms >= startMs && ms < end.getTime();
+    });
+    calmUses = inMonth.filter((l) => ['breathing', 'grounding', 'body_scan'].includes(l.skill)).length;
+    windDowns = inMonth.filter((l) => l.skill === 'wind_down').length;
+    goodThings = inMonth.filter((l) => l.skill === 'good_thing').length;
+    const moods = input.wellbeing.checkIns.filter((c) => c.dateKey.startsWith(input.monthKey));
+    avgMood = moods.length >= 3 ? moods.reduce((s, c) => s + c.mood, 0) / moods.length : null;
+  }
+
+  const hasData =
+    restDays > 0 ||
+    earlyNights > 0 ||
+    (calmUses ?? 0) > 0 ||
+    (windDowns ?? 0) > 0 ||
+    (goodThings ?? 0) > 0 ||
+    avgMood !== null ||
+    input.bossesBeaten > 0;
+  return { restDays, earlyNights, calmUses, windDowns, goodThings, avgMood, bossesBeaten: input.bossesBeaten, hasData };
+}
