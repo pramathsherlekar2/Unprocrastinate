@@ -91,6 +91,50 @@ function writeLastActiveMs(ms = Date.now()): void {
 
 const SIGNOUT_REASON_KEY = 'unp_signout_reason';
 
+/**
+ * Watches Firebase Auth's own network calls (token refresh / account lookup) so that if
+ * Firebase ends the session we can say exactly why (e.g. TOKEN_EXPIRED, USER_DISABLED,
+ * API key blocked, or a network failure). Read-only: never changes the requests.
+ */
+let lastAuthNetworkIssue: { at: number; detail: string } | null = null;
+let authFetchWatcherInstalled = false;
+function installAuthFetchWatcher(): void {
+  if (authFetchWatcherInstalled || typeof window === 'undefined' || typeof window.fetch !== 'function') return;
+  authFetchWatcherInstalled = true;
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const isAuthCall = /securetoken\.googleapis\.com|identitytoolkit\.googleapis\.com/.test(url);
+    try {
+      const res = await originalFetch(input, init);
+      if (isAuthCall && !res.ok) {
+        let message = '';
+        try {
+          const body = (await res.clone().json()) as { error?: { message?: string } | string; error_description?: string };
+          message =
+            (typeof body.error === 'object' ? body.error?.message : body.error) || body.error_description || '';
+        } catch {
+          // ignore
+        }
+        const endpoint = url.includes('securetoken') ? 'token refresh' : 'account check';
+        lastAuthNetworkIssue = { at: Date.now(), detail: `${endpoint} failed: HTTP ${res.status} ${message}`.trim() };
+        console.warn('[auth] Firebase', lastAuthNetworkIssue.detail);
+      }
+      return res;
+    } catch (err) {
+      if (isAuthCall) {
+        lastAuthNetworkIssue = {
+          at: Date.now(),
+          detail: `Firebase sign-in service unreachable (${err instanceof Error ? err.message : 'network error'}) — a browser extension, antivirus web shield or network may be blocking it`,
+        };
+        console.warn('[auth]', lastAuthNetworkIssue.detail);
+      }
+      throw err;
+    }
+  };
+}
+installAuthFetchWatcher();
+
 /** Remembers why the user was signed out so the sign-in screen can explain it. */
 function recordSignOutReason(reason: string): void {
   console.warn('[auth] signing out:', reason);
@@ -497,8 +541,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const recorded = readSignOutReason();
           const explained = recorded && Date.now() - recorded.at < 60_000;
           if (!explained) {
+            const issue =
+              lastAuthNetworkIssue && Date.now() - lastAuthNetworkIssue.at < 5 * 60_000 ? lastAuthNetworkIssue.detail : null;
             recordSignOutReason(
-              'session ended unexpectedly (Firebase could not refresh your sign-in — often a blocked API key, browser storage being cleared, or a network issue)'
+              issue
+                ? `session ended by Firebase — ${issue}`
+                : `session ended unexpectedly with no Firebase error (likely signed out in another tab of this app, or browser storage was cleared)${
+                    document.visibilityState === 'hidden' ? ' [tab was in background]' : ''
+                  }`
             );
           }
           const r = readSignOutReason();
