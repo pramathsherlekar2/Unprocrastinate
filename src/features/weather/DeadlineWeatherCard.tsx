@@ -4,6 +4,8 @@ import { Emoji } from '../../components/Emoji';
 import type { DayWindow } from '../../lib/freeTime';
 import { useGentleMode } from '../../lib/gentleMode';
 import type { CalendarEvent, TaskItem, TimetableSlot } from '../../types';
+import { usePetContext } from '../pets/PetContext';
+import { PetSvg } from '../pets/PetSvg';
 import { computeForecast, planStormSpread, WEATHER_META, type WeatherDay } from './deadlineWeather';
 
 interface DeadlineWeatherCardProps {
@@ -19,8 +21,13 @@ const dayName = (d: WeatherDay) =>
 
 export const DeadlineWeatherCard: React.FC<DeadlineWeatherCardProps> = ({ tasks, events, slots, dayWindow, onReschedule }) => {
   const gentle = useGentleMode();
+  const petCtx = usePetContext();
   const forecast = useMemo(() => computeForecast({ tasks, events, slots, dayWindow }), [tasks, events, slots, dayWindow]);
   const storm = useMemo(() => (gentle ? null : planStormSpread(forecast, tasks, dayWindow)), [forecast, tasks, dayWindow, gentle]);
+  const firstHeavyDay = useMemo(
+    () => forecast.find((d) => d.weather === 'storm' || d.weather === 'rainy') ?? null,
+    [forecast]
+  );
   const [selected, setSelected] = useState<number | null>(null);
   const [selectedMoves, setSelectedMoves] = useState<Record<string, boolean>>({});
   const [spreading, setSpreading] = useState(false);
@@ -93,6 +100,32 @@ export const DeadlineWeatherCard: React.FC<DeadlineWeatherCardProps> = ({ tasks,
           )}
           <p className="font-mono-label text-[0.6875rem] text-[#3F292B]/60">
             ~{Math.round(day.freeMinutes / 6) / 10} h free after classes, events &amp; rest
+          </p>
+        </div>
+      )}
+
+      {firstHeavyDay && petCtx?.activePet && petCtx.settings.enabled && (
+        <div className="rounded-[14px] border-2 border-[#3F292B] bg-[#EDE7FF] px-3 py-2 flex items-center gap-2.5">
+          <PetSvg
+            species={petCtx.activePet.species}
+            accessory={petCtx.activePet.activeAccessory}
+            evolution={petCtx.activeEvolution}
+            pose="wave"
+            prop="umbrella"
+            animate={petCtx.animationsEnabled}
+            size={52}
+            className="shrink-0"
+          />
+          <p className="text-[0.8125rem] font-bold text-[#3F292B] leading-snug">
+            {petCtx.activePet.name} spotted a {gentle ? 'full' : firstHeavyDay.weather} day on{' '}
+            <button
+              type="button"
+              onClick={() => setSelected(firstHeavyDay.index)}
+              className="underline cursor-pointer"
+            >
+              {dayName(firstHeavyDay)} ({firstHeavyDay.date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })})
+            </button>{' '}
+            — brought an umbrella just in case!
           </p>
         </div>
       )}

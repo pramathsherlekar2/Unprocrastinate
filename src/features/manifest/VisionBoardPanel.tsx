@@ -45,6 +45,8 @@ interface VisionBoardPanelProps {
   }) => Promise<string | null>;
   onMoveItem: (itemId: string, direction: -1 | 1) => Promise<void>;
   onDeleteItem: (itemId: string) => Promise<void>;
+  hasMoreVision?: boolean;
+  onLoadMoreVision?: () => void;
 }
 
 export const VisionBoardPanel: React.FC<VisionBoardPanelProps> = ({
@@ -60,6 +62,8 @@ export const VisionBoardPanel: React.FC<VisionBoardPanelProps> = ({
   onAddItem,
   onMoveItem,
   onDeleteItem,
+  hasMoreVision,
+  onLoadMoreVision,
 }) => {
   const [composerOpen, setComposerOpen] = useState(false);
   const [kind, setKind] = useState<VisionItemKind>('image');
@@ -590,6 +594,17 @@ export const VisionBoardPanel: React.FC<VisionBoardPanelProps> = ({
               );
             })}
           </div>
+          {hasMoreVision && onLoadMoreVision && (
+            <div className="flex justify-center pt-5">
+              <button
+                type="button"
+                onClick={onLoadMoreVision}
+                className="neo-pill bg-white hover:bg-[#FEFFAF] text-[#3F292B] px-5 py-2 font-mono-label text-[0.8125rem] font-bold cursor-pointer"
+              >
+                load more stickers
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

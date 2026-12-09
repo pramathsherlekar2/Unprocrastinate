@@ -22,6 +22,8 @@ interface MobileTodoViewProps {
   onDelete: (taskId: string) => Promise<void>;
   onSnooze: (task: TaskItem) => void;
   onReorderPair: (firstId: string, secondId: string) => Promise<void>;
+  hasMoreTasks?: boolean;
+  onLoadMoreTasks?: () => void;
   /** Place filter, fresh start button etc. */
   headerSlot?: React.ReactNode;
 }
@@ -37,6 +39,8 @@ export const MobileTodoView: React.FC<MobileTodoViewProps> = ({
   onDelete,
   onSnooze,
   onReorderPair,
+  hasMoreTasks = false,
+  onLoadMoreTasks,
   headerSlot,
 }) => {
   const [filter, setFilter] = useState<TaskFilter>('all');
@@ -150,6 +154,15 @@ export const MobileTodoView: React.FC<MobileTodoViewProps> = ({
               }}
             />
           ))
+        )}
+        {hasMoreTasks && onLoadMoreTasks && (
+          <button
+            type="button"
+            onClick={onLoadMoreTasks}
+            className="w-full py-2.5 rounded-[14px] border-2 border-[#3F292B] bg-white hover:bg-[#FEFFAF] font-mono-label text-[0.8125rem] font-bold text-[#3F292B] cursor-pointer"
+          >
+            load more tasks
+          </button>
         )}
       </div>
 

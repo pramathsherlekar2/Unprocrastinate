@@ -67,6 +67,17 @@ export const GrowthPanel: React.FC<GrowthPanelProps> = ({ growth, onOpenEffortRe
             ))}
           </ul>
         )}
+        {growth.hasMoreLogs && (
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={growth.loadMoreLogs}
+              className="neo-pill bg-white hover:bg-[#FEFFAF] text-[#3F292B] px-4 py-1.5 font-mono-label text-[0.75rem] font-bold cursor-pointer"
+            >
+              load more toolkit activity
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="space-y-2.5">
@@ -132,6 +143,17 @@ export const GrowthPanel: React.FC<GrowthPanelProps> = ({ growth, onOpenEffortRe
                 </li>
               ))}
             </ul>
+            {growth.hasMoreStrengths && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={growth.loadMoreStrengths}
+                  className="neo-pill bg-white hover:bg-[#FEFFAF] text-[#3F292B] px-3.5 py-1 font-mono-label text-[0.75rem] font-bold cursor-pointer"
+                >
+                  load more highlights
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

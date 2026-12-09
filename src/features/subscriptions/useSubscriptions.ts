@@ -12,7 +12,7 @@ import {
   Timestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import type {
   SubscriptionInput,
   SubscriptionItem,
@@ -34,24 +34,29 @@ function sanitizeLabel(raw: string | null | undefined): string | null {
   return trimmed;
 }
 
-export function useSubscriptions() {
-  const { user, profile } = useAuth();
+export function useSubscriptions(enabled = true) {
+  const { user, profile, authReady } = useAuth();
+  const uid = user?.uid ?? null;
   const [subscriptions, setSubscriptions] = useState<SubscriptionItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const canRead = Boolean(user && profile?.ageBand === '18+');
+  const canRead = Boolean(authReady && uid && profile?.ageBand === '18+');
 
   useEffect(() => {
-    if (!canRead || !user) {
+    if (!canRead || !uid) {
       setSubscriptions([]);
       setLoading(false);
       return;
     }
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
-    const path = `users/${user.uid}/subscriptions`;
+    const path = `users/${uid}/subscriptions`;
     const q = query(
       collection(db, path),
       orderBy('nextChargeAt', 'asc'),
-      limit(200)
+      limit(100)
     );
     const unsub = onSnapshot(
       q,
@@ -66,11 +71,11 @@ export function useSubscriptions() {
       },
       (err) => {
         setLoading(false);
-        handleFirestoreError(err, OperationType.LIST, path);
+        reportListenerError(err, OperationType.LIST, path);
       }
     );
     return unsub;
-  }, [canRead, user]);
+  }, [canRead, uid, enabled]);
 
   const addSubscription = async (input: SubscriptionInput) => {
     if (!user) return;

@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LogOut, Plus, RefreshCw, Settings, X } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { Logo } from '../../components/Logo';
@@ -32,6 +32,8 @@ import { NotificationBanner, NotificationSettingsPanel } from '../notifications/
 import { useSmartNotifications } from '../notifications/useSmartNotifications';
 import { PetCollectionModal } from '../pets/PetCollectionModal';
 import { PetCompanionCard } from '../pets/PetCompanionCard';
+import { PetProvider, type PetContextValue } from '../pets/PetContext';
+import { PetRoamingLayer } from '../pets/PetRoamingLayer';
 import { PetUnlockModal } from '../pets/PetUnlockModal';
 import { usePets } from '../pets/usePets';
 import { ProfileModal } from '../profile/ProfileModal';
@@ -146,6 +148,7 @@ export const AppShell: React.FC = () => {
     signOutUser,
     syncStreak,
     equipRewards,
+    updatePetSettings,
     calendarAccessToken,
     connectGoogleCalendar,
     clearCalendarToken,
@@ -154,6 +157,8 @@ export const AppShell: React.FC = () => {
   const {
     tasks,
     loading,
+    hasMoreTasks,
+    loadMoreTasks,
     addTask,
     rescheduleTask,
     setTaskPlace,
@@ -169,6 +174,8 @@ export const AppShell: React.FC = () => {
     habits,
     logs,
     loading: habitsLoading,
+    hasMoreLogs,
+    loadMoreLogs,
     addHabit,
     updateHabit,
     toggleArchiveHabit,
@@ -176,7 +183,13 @@ export const AppShell: React.FC = () => {
     toggleHabitLog,
   } = useHabits();
   const wellbeing = useWellbeing();
+  const [activeSection, setActiveSection] = useState<NavSection>('home');
   const [windDownModalOpen, setWindDownModalOpen] = useState(false);
+  const [snoozingTask, setSnoozingTask] = useState<TaskItem | null>(null);
+  const [helpNowOpen, setHelpNowOpen] = useState(false);
+  const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [rewardOfferTitle, setRewardOfferTitle] = useState<string | null>(null);
+  const [effortOpen, setEffortOpen] = useState(false);
   const [extraTimePercent, setExtraTimePercent] = useState<ExtraTimePercent>(0);
   const [dismissedCurfew, setDismissedCurfew] = useState<{ caffeine: boolean; screen: boolean }>({
     caffeine: false,
@@ -185,7 +198,14 @@ export const AppShell: React.FC = () => {
   const [morningWorriesDismissed, setMorningWorriesDismissed] = useState(false);
 
   const focus = useFocus(extraTimePercent);
-  const sleepSupport = useSleepSupport(wellbeing.supportProfile.sleep, focus.sessions);
+  const sleepSupport = useSleepSupport(
+    wellbeing.supportProfile.sleep,
+    focus.sessions,
+    activeSection === 'wellbeing' ||
+      activeSection === 'home' ||
+      activeSection === 'lore' ||
+      windDownModalOpen
+  );
   const accessibility = useAccessibility(
     wellbeing.supportProfile.learning,
     sleepSupport.windDownActive
@@ -200,10 +220,12 @@ export const AppShell: React.FC = () => {
     loading: notesLoading,
     addFutureNote,
     deleteFutureNote,
-  } = useFutureNotes();
+  } = useFutureNotes(activeSection === 'home' || snoozingTask !== null);
   const {
     events,
     loading: eventsLoading,
+    hasMoreEvents,
+    loadMoreEvents,
     addEvent,
     updateEvent,
     deleteEvent,
@@ -224,7 +246,7 @@ export const AppShell: React.FC = () => {
     savePlan: saveExamPlan,
     markSessionsAdded,
     deletePlan: deleteExamPlan,
-  } = useExamPlans();
+  } = useExamPlans(activeSection === 'calendar');
 
   const userTimezone = profile?.timezone || getDeviceTimezone();
   const {
@@ -235,21 +257,27 @@ export const AppShell: React.FC = () => {
     requestNotificationPermission,
   } = useHabitReminders(habits, logs, userTimezone, sleepSupport.sleepQuietWindow);
 
-  const [activeSection, setActiveSection] = useState<NavSection>('home');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const [defaultQuadrant, setDefaultQuadrant] = useState<Quadrant>('q1');
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [snoozingTask, setSnoozingTask] = useState<TaskItem | null>(null);
   const [rewardsOpen, setRewardsOpen] = useState(false);
   const [petUnlockOpen, setPetUnlockOpen] = useState(false);
   const [petCollectionOpen, setPetCollectionOpen] = useState(false);
+  const [petCollectionTab, setPetCollectionTab] = useState<'companions' | 'room' | 'journal'>(
+    'companions'
+  );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [helpNowOpen, setHelpNowOpen] = useState(false);
 
-  const subscriptionsApi = useSubscriptions();
-  const petsApi = usePets();
+  const petActionsRef = useRef<Pick<
+    PetContextValue,
+    'triggerTaskAdded' | 'triggerTaskCompleted' | 'triggerCelebrate'
+  > | null>(null);
+
+  const subscriptionsApi = useSubscriptions(
+    activeSection === 'subscriptions' || activeSection === 'home'
+  );
 
   const workspaceSync = useWorkspaceSync({
     tasks,
@@ -262,6 +290,7 @@ export const AppShell: React.FC = () => {
   });
 
   const sidekick = useSidekick({
+    enabled: activeSection === 'sidekick',
     firstName,
     profile,
     timezone: userTimezone,
@@ -287,6 +316,7 @@ export const AppShell: React.FC = () => {
   });
 
   const dailyPlan = useDailyPlan({
+    enabled: activeSection === 'home',
     timezone: userTimezone,
     tasks,
     tasksLoading: loading,
@@ -307,13 +337,23 @@ export const AppShell: React.FC = () => {
     sleepQuietWindow: sleepSupport.sleepQuietWindow,
     focusElapsedSeconds: focus.elapsedFocusSeconds,
     isFocusRunning: focus.phase === 'running',
+    needRewards:
+      activeSection === 'wellbeing' ||
+      activeSection === 'home' ||
+      activeSection === 'todo' ||
+      rewardOfferTitle !== null,
+    needCaptures: activeSection === 'wellbeing' || quickCaptureOpen,
   });
-  const socialSupport = useSocialSupport(wellbeing.supportProfile.social);
-  const toughTimeSupport = useToughTimeSupport(wellbeing.supportProfile.toughTime);
+  const socialSupport = useSocialSupport(
+    wellbeing.supportProfile.social,
+    activeSection === 'wellbeing'
+  );
+  const toughTimeSupport = useToughTimeSupport(wellbeing.supportProfile.toughTime, {
+    needJournal: activeSection === 'wellbeing',
+    needContacts: activeSection === 'wellbeing' || activeSection === 'home' || helpNowOpen,
+  });
   const calmInterface = toughTimeSupport.toughTimeEnabled && toughTimeSupport.config.calmInterface;
-  const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
   const [tinyStarterTask, setTinyStarterTask] = useState<TaskItem | null>(null);
-  const [rewardOfferTitle, setRewardOfferTitle] = useState<string | null>(null);
 
   useEffect(() => {
     document.documentElement.classList.toggle('calm-ui', calmInterface);
@@ -331,8 +371,20 @@ export const AppShell: React.FC = () => {
   }, [ambientPreset]);
   useEffect(() => () => ambientAudio.stop(), []);
 
+  const addTaskWithPet = useCallback(
+    async (input: TaskInput) => {
+      const id = await addTask(input);
+      if (id) petActionsRef.current?.triggerTaskAdded(input.title);
+      return id;
+    },
+    [addTask]
+  );
+
   const handleToggleTask = async (task: TaskItem) => {
     await toggleTask(task);
+    if (!task.completed) {
+      petActionsRef.current?.triggerTaskCompleted(task.title);
+    }
     if (
       !task.completed &&
       focusSupport.focusEnabled &&
@@ -366,17 +418,29 @@ export const AppShell: React.FC = () => {
       }
     : undefined;
 
-  const studyLab = useStudyLab();
+  const studyLab = useStudyLab(
+    activeSection === 'study' || activeSection === 'map' || effortOpen
+  );
 
   // ---- Part 4: mood, gentle mode, growth, results day ----
-  const lowMood = useLowMood(wellbeing.supportProfile.lowMood);
-  const growth = useGrowth();
-  const resultsDays = useResultsDays(events);
+  const lowMood = useLowMood(wellbeing.supportProfile.lowMood, {
+    needCheckIns: activeSection === 'wellbeing',
+    includeLoreWhenOpen: activeSection === 'lore',
+    needTools: activeSection === 'wellbeing',
+  });
+  const growth = useGrowth(
+    activeSection === 'wellbeing' ||
+      effortOpen ||
+      (activeSection === 'lore' && lowMood.config.includeWellbeingInLore)
+  );
+  const resultsDays = useResultsDays(
+    events,
+    activeSection === 'wellbeing' || activeSection === 'home'
+  );
   const autoGentleToday = Boolean(
     resultsDays.todayRecord && lowMood.config.resultsGentleOffKey !== resultsDays.today
   );
   const gentleActive = lowMood.config.gentleMode || autoGentleToday;
-  const [effortOpen, setEffortOpen] = useState(false);
   const [freshStartOpen, setFreshStartOpen] = useState(false);
   const effortSources: EffortSources = useMemo(
     () => ({
@@ -396,10 +460,26 @@ export const AppShell: React.FC = () => {
 
   // ---- Part 5: places, semester map, day window ----
   const placesApi = usePlaces();
-  const semesterMap = useSemesterMap();
+  const semesterMap = useSemesterMap(activeSection === 'map' || activeSection === 'lore');
   const dayWindow: DayWindow = sleepSupport.sleepEnabled
     ? { wake: sleepSupport.derived.wakeTime, bedtime: sleepSupport.derived.bedtime }
     : DEFAULT_DAY_WINDOW;
+
+  const petUnlockMetrics = useMemo(() => {
+    const totalFocusSeconds = focus.sessions.reduce((sum, s) => sum + (s.durationSeconds ?? 0), 0);
+    const bossesDefeated = semesterMap.bosses.filter((b) => b.defeated).length;
+    const completedTasksCount = tasks.filter((t) => t.completed).length;
+    return {
+      streak: profile?.currentStreak ?? 0,
+      totalFocusSeconds,
+      bossesDefeated,
+      completedTasksCount,
+      totalHabitLogsCount: logs.length,
+      focusSessionsCount: focus.sessions.length,
+    };
+  }, [focus.sessions, semesterMap.bosses, tasks, profile?.currentStreak, logs.length]);
+
+  const petsApi = usePets(petUnlockMetrics);
   const listTasks = useMemo(
     () => (placesApi.activePlaceId ? tasks.filter((t) => t.placeId === placesApi.activePlaceId) : tasks),
     [tasks, placesApi.activePlaceId]
@@ -590,6 +670,10 @@ export const AppShell: React.FC = () => {
     habits,
     habitLogs: logs,
     focusSessions: focus.sessions,
+    manifestOpen: activeSection === 'manifest',
+    goalsEnabled:
+      activeSection === 'manifest' || activeSection === 'hype' || activeSection === 'home',
+    homeSummaryEnabled: activeSection === 'manifest' || activeSection === 'home',
   });
 
   const hypeWall = useHypeWall({
@@ -599,6 +683,12 @@ export const AppShell: React.FC = () => {
     firstName,
     goals: manifest.goals,
     sleepQuietWindow: sleepSupport.sleepQuietWindow,
+    quotesEnabled:
+      activeSection === 'hype' ||
+      activeSection === 'home' ||
+      activeSection === 'manifest' ||
+      focus.fullscreenOpen ||
+      snoozingTask !== null,
   });
 
   const deadlineRisk = useMemo(
@@ -630,13 +720,16 @@ export const AppShell: React.FC = () => {
     });
   };
 
+  const hasProfile = Boolean(profile);
+  const profileStreak = profile?.currentStreak ?? 0;
+
   useEffect(() => {
-    if (loading || habitsLoading || !profile) return;
+    if (loading || habitsLoading || !hasProfile) return;
     const computed = computeDailyStreak(tasks, logs, userTimezone);
-    if (computed !== profile.currentStreak) {
+    if (computed !== profileStreak) {
       void syncStreak(computed);
     }
-  }, [tasks, logs, userTimezone, loading, habitsLoading, profile, syncStreak]);
+  }, [tasks, logs, userTimezone, loading, habitsLoading, hasProfile, profileStreak, syncStreak]);
 
   const activeThemeDef = useMemo(
     () => resolveThemeById(profile?.activeTheme, profile?.level ?? 0),
@@ -655,23 +748,48 @@ export const AppShell: React.FC = () => {
   );
 
   const todayStatsForPet = useMemo(() => {
-    const todayKey = getNowInTimezone(userTimezone).dateKey;
+    const todayNow = getNowInTimezone(userTimezone);
+    const todayKey = todayNow.dateKey;
     const tasksCompletedToday = tasks.filter((t) => {
       if (!t.completed || !t.completedAt?.toDate) return false;
       return getNowInTimezone(userTimezone, t.completedAt.toDate()).dateKey === todayKey;
     }).length;
-    const focusSecondsToday = focus.sessions.reduce((sum, s) => {
+    const openTasksCount = tasks.filter((t) => !t.completed).length;
+    const todayFocusSessions = focus.sessions.filter((s) => {
       const dt = (s.endedAt ?? s.startedAt)?.toDate?.();
-      if (!dt) return sum;
-      return getNowInTimezone(userTimezone, dt).dateKey === todayKey
-        ? sum + (s.durationSeconds ?? 0)
-        : sum;
-    }, 0);
+      return dt ? getNowInTimezone(userTimezone, dt).dateKey === todayKey : false;
+    });
+    const focusSecondsToday = todayFocusSessions.reduce(
+      (sum, s) => sum + (s.durationSeconds ?? 0),
+      0
+    );
+    const dueHabitsToday = habits.filter(
+      (h) => !h.archived && h.days.includes(todayNow.weekday)
+    );
+    const doneHabitIdsToday = new Set(
+      logs.filter((l) => l.done && l.date === todayKey).map((l) => l.habitId)
+    );
+    const habitsDoneToday = dueHabitsToday.filter((h) => doneHabitIdsToday.has(h.id)).length;
     return {
       tasksCompletedToday,
+      openTasksCount,
       focusMinutesToday: Math.round(focusSecondsToday / 60),
+      focusSessionsToday: todayFocusSessions.length,
+      habitsDoneToday,
+      habitsDueToday: dueHabitsToday.length,
     };
-  }, [tasks, focus.sessions, userTimezone]);
+  }, [tasks, focus.sessions, habits, logs, userTimezone]);
+
+  useEffect(() => {
+    if (levelUpEvent?.id) {
+      petActionsRef.current?.triggerCelebrate(`level ${levelUpEvent.toLevel}! victory lap! 🎉`);
+    }
+  }, [levelUpEvent?.id, levelUpEvent?.toLevel]);
+
+  const openPetCollection = useCallback((tab: 'companions' | 'room' | 'journal' = 'companions') => {
+    setPetCollectionTab(tab);
+    setPetCollectionOpen(true);
+  }, []);
 
   const homePetCard = (
     <PetCompanionCard
@@ -685,7 +803,7 @@ export const AppShell: React.FC = () => {
       lowMoodActive={lowMood.lowMoodEnabled && gentleActive}
       timezone={userTimezone}
       sleepQuietWindow={sleepSupport.sleepQuietWindow}
-      onOpenCollection={() => setPetCollectionOpen(true)}
+      onOpenCollection={openPetCollection}
       onOpenUnlock={() => setPetUnlockOpen(true)}
     />
   );
@@ -725,13 +843,13 @@ export const AppShell: React.FC = () => {
     if (editingTask) {
       await updateTask(editingTask.id, input);
     } else {
-      await addTask(input);
+      await addTaskWithPet(input);
     }
   };
 
   const createMultipleTasks = async (items: TaskInput[]) => {
     for (const item of items) {
-      await addTask(item);
+      await addTaskWithPet(item);
     }
   };
 
@@ -886,6 +1004,36 @@ export const AppShell: React.FC = () => {
 
   return (
     <GentleModeProvider value={gentleActive}>
+    <PetProvider
+      petsApi={petsApi}
+      actionsRef={petActionsRef}
+      userLevel={levelProgress.level}
+      streak={profile?.currentStreak ?? 0}
+      timezone={userTimezone}
+      settingsFromProfile={profile?.petSettings ?? null}
+      onSaveSettings={updatePetSettings}
+      focusPhase={focus.phase}
+      elapsedFocusSeconds={focus.elapsedFocusSeconds}
+      focusMinutesToday={todayStatsForPet.focusMinutesToday}
+      focusSessionsToday={todayStatsForPet.focusSessionsToday}
+      tasksCompletedToday={todayStatsForPet.tasksCompletedToday}
+      openTasksCount={todayStatsForPet.openTasksCount}
+      habitsDoneToday={todayStatsForPet.habitsDoneToday}
+      habitsDueToday={todayStatsForPet.habitsDueToday}
+      lowMoodActive={lowMood.lowMoodEnabled && gentleActive}
+      calmInterface={calmInterface}
+      gentleActive={gentleActive}
+      sleepQuietWindow={sleepSupport.sleepQuietWindow}
+      windDownActive={sleepSupport.windDownActive}
+      onStartBreak={(mins) => {
+        focus.setBreakMinutes(mins);
+        focus.startBreak();
+      }}
+      onDimScreen={() => {
+        sleepSupport.setWindDownActive(true);
+      }}
+      onOpenCalmCorner={() => setActiveSection('wellbeing')}
+    >
     <div
       data-dark-theme={isDarkTheme ? 'true' : undefined}
       className="min-h-screen overflow-x-clip bg-cream-dots text-[#3F292B] transition-colors duration-300"
@@ -948,7 +1096,7 @@ export const AppShell: React.FC = () => {
               lowMoodActive={lowMood.lowMoodEnabled && gentleActive}
               timezone={userTimezone}
               sleepQuietWindow={sleepSupport.sleepQuietWindow}
-              onOpenCollection={() => setPetCollectionOpen(true)}
+              onOpenCollection={openPetCollection}
               onOpenUnlock={() => setPetUnlockOpen(true)}
             />
 
@@ -959,19 +1107,21 @@ export const AppShell: React.FC = () => {
               loading={loading}
               hideComposer
               ttsRate={accessibility.settings.ttsRate}
-              onAdd={addTask}
+              onAdd={addTaskWithPet}
               onToggle={handleToggleTask}
               onEdit={openEditTaskModal}
               onOpenNewModal={openNewTaskModal}
               onDelete={deleteTask}
               onSnooze={setSnoozingTask}
               onReorderPair={reorderPair}
+              hasMoreTasks={hasMoreTasks}
+              onLoadMoreTasks={loadMoreTasks}
             />
           </div>
 
           {/* Sticky Bottom Add Task Composer */}
           <div className="shrink-0 px-4 pb-4 pt-2.5 bg-[#FFBDC5] border-t-2 border-dashed border-[#3F292B]/30">
-            <TodoComposer compact onAdd={addTask} />
+            <TodoComposer compact onAdd={addTaskWithPet} />
           </div>
         </aside>
 
@@ -1162,6 +1312,8 @@ export const AppShell: React.FC = () => {
                     onToggleArchiveHabit={toggleArchiveHabit}
                     onDeleteHabit={deleteHabit}
                     onToggleHabitLog={toggleHabitLog}
+                    hasMoreLogs={hasMoreLogs}
+                    onLoadMoreLogs={loadMoreLogs}
                   />
                 ) : desktopSection === 'calendar' ? (
                   <EventCalendarView
@@ -1190,6 +1342,8 @@ export const AppShell: React.FC = () => {
                     onMarkPlanSessionsAdded={markSessionsAdded}
                     onDeleteExamPlan={deleteExamPlan}
                     onCreateTasks={createMultipleTasks}
+                    hasMoreEvents={hasMoreEvents}
+                    onLoadMoreEvents={loadMoreEvents}
                   />
                 ) : desktopSection === 'map' ? (
                   <SemesterMapView
@@ -1458,13 +1612,15 @@ export const AppShell: React.FC = () => {
               headerSlot={todoHeaderSlot}
               loading={loading}
               ttsRate={accessibility.settings.ttsRate}
-              onAdd={addTask}
+              onAdd={addTaskWithPet}
               onToggle={handleToggleTask}
               onEdit={openEditTaskModal}
               onOpenNewModal={openNewTaskModal}
               onDelete={deleteTask}
               onSnooze={setSnoozingTask}
               onReorderPair={reorderPair}
+              hasMoreTasks={hasMoreTasks}
+              onLoadMoreTasks={loadMoreTasks}
             />
           )}
 
@@ -1485,6 +1641,8 @@ export const AppShell: React.FC = () => {
                 onToggleArchiveHabit={toggleArchiveHabit}
                 onDeleteHabit={deleteHabit}
                 onToggleHabitLog={toggleHabitLog}
+                hasMoreLogs={hasMoreLogs}
+                onLoadMoreLogs={loadMoreLogs}
               />
             )}
 
@@ -1515,6 +1673,8 @@ export const AppShell: React.FC = () => {
                 onMarkPlanSessionsAdded={markSessionsAdded}
                 onDeleteExamPlan={deleteExamPlan}
                 onCreateTasks={createMultipleTasks}
+                hasMoreEvents={hasMoreEvents}
+                onLoadMoreEvents={loadMoreEvents}
               />
             )}
 
@@ -1913,6 +2073,7 @@ export const AppShell: React.FC = () => {
 
       <PetCollectionModal
         isOpen={petCollectionOpen}
+        initialTab={petCollectionTab}
         pets={petsApi.pets}
         activePetId={petsApi.activePet?.id ?? null}
         userLevel={levelProgress.level}
@@ -1951,6 +2112,8 @@ export const AppShell: React.FC = () => {
         onAcceptAsTask={workspaceSync.acceptGmailItemAsTask}
         onAcceptAsEvent={workspaceSync.acceptGmailItemAsEvent}
         onDismissGmail={workspaceSync.dismissGmailItem}
+        hasMoreInbox={workspaceSync.hasMoreInbox}
+        onLoadMoreInbox={workspaceSync.loadMoreInbox}
       />
 
       {/* ================= HELP NOW & SUPPORT ONBOARDING ================= */}
@@ -2078,7 +2241,9 @@ export const AppShell: React.FC = () => {
           sleepSupport.setWindDownActive(Boolean(keepDim));
         }}
       />
+      <PetRoamingLayer uid={user?.uid} />
     </div>
+    </PetProvider>
     </GentleModeProvider>
   );
 };

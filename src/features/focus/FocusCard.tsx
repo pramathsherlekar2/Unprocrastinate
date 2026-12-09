@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { Maximize2, Pause, Play, ShieldAlert, Square } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import type { DistractionItem, FocusMode, FocusSession, TaskItem } from '../../types';
+import { usePetContext } from '../pets/PetContext';
+import { PetSvg } from '../pets/PetSvg';
 import type { FocusPhase } from './useFocus';
 
 export interface FocusCardProps {
@@ -110,6 +112,7 @@ export const FocusCard: React.FC<FocusCardProps> = ({
 }) => {
   const shownFocusMins = effectiveFocusMinutes ?? focusMinutes;
   const [showCustom, setShowCustom] = useState(false);
+  const petCtx = usePetContext();
 
   const todayMinutes = useMemo(() => {
     const startOfDay = new Date();
@@ -263,6 +266,50 @@ export const FocusCard: React.FC<FocusCardProps> = ({
             </>
           )}
         </p>
+
+        {/* Study Buddy beside focus timer */}
+        {petCtx?.activePet &&
+          petCtx.settings.enabled &&
+          !petCtx.settings.hideDuringFocus &&
+          (isRunningOrPaused || phase === 'break_prompt') && (
+            <div className="mt-3 w-full rounded-[16px] border-2 border-[#3F292B] bg-[#FFFDD0] px-3 py-2 flex items-center gap-3 text-left shadow-[3px_3px_0_#3F292B]">
+              <PetSvg
+                species={petCtx.activePet.species}
+                accessory={petCtx.activePet.activeAccessory}
+                evolution={petCtx.activeEvolution}
+                mood={
+                  phase === 'break_running' || phase === 'break_paused' || phase === 'break_prompt'
+                    ? 'happy'
+                    : 'cozy'
+                }
+                pose={
+                  phase === 'break_running' || phase === 'break_paused' || phase === 'break_prompt'
+                    ? 'stretch'
+                    : 'sit'
+                }
+                prop={
+                  phase === 'break_running' || phase === 'break_paused' || phase === 'break_prompt'
+                    ? 'water'
+                    : 'desk_book'
+                }
+                animate={petCtx.animationsEnabled}
+                size={60}
+                className="shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="font-bold text-[0.8125rem] text-[#3F292B]">
+                  {phase === 'break_running' || phase === 'break_paused' || phase === 'break_prompt'
+                    ? `${petCtx.activePet.name}: water break? 💧`
+                    : `${petCtx.activePet.name} is at their tiny desk`}
+                </p>
+                <p className="font-mono-label text-[0.72rem] text-[#3F292B]/75">
+                  {phase === 'break_running' || phase === 'break_paused' || phase === 'break_prompt'
+                    ? 'stretch your shoulders & take a sip'
+                    : 'quietly studying alongside you'}
+                </p>
+              </div>
+            </div>
+          )}
       </div>
 
       {/* Focus Support: Time Left Today bar + Study With Me */}

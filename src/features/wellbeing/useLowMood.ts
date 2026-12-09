@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   collection,
   deleteDoc,
@@ -10,7 +10,8 @@ import {
   serverTimestamp,
   setDoc,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { createDebouncedWriter, shallowEqualRecord } from '../../lib/debounce';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { notifyBlocked } from './blockedNotice';
 import { addDays, dateKeyOf, newDocId, todayKey, tsToMs } from '../../lib/dateKeys';
 import {
@@ -50,15 +51,25 @@ export const WHO5_LOW_SCORE = 13;
 const WHO5_GAP_DAYS = 14;
 const SUGGEST_DISMISS_KEY = 'unp_gentle_suggest_dismissed';
 
-export function useLowMood(supportLowMoodEnabled: boolean) {
+export function useLowMood(
+  supportLowMoodEnabled: boolean,
+  options?: { needCheckIns?: boolean; includeLoreWhenOpen?: boolean; needTools?: boolean }
+) {
+  const needCheckIns = options?.needCheckIns ?? true;
+  const includeLoreWhenOpen = options?.includeLoreWhenOpen ?? false;
+  const needTools = options?.needTools ?? true;
+
   const { user, isEmailVerified, profile } = useAuth();
-  const canAccess = Boolean(user && isEmailVerified && profile?.ageBand === '18+');
   const uid = user?.uid ?? null;
+  const ageBand = profile?.ageBand;
+  const canAccess = Boolean(uid && isEmailVerified && ageBand === '18+');
 
   const [config, setConfig] = useState<LowMoodConfig>(DEFAULT_CONFIG);
   const [checkIns, setCheckIns] = useState<MoodCheckIn[]>([]);
+  const [checkInsLimit, setCheckInsLimit] = useState(60);
   const [goodThings, setGoodThings] = useState<GoodThing[]>([]);
   const [who5, setWho5] = useState<Who5Result[]>([]);
+  const latestConfigRef = useRef<LowMoodConfig>(DEFAULT_CONFIG);
   const [suggestDismissedKey, setSuggestDismissedKey] = useState<string | null>(() => {
     try {
       return window.localStorage.getItem(SUGGEST_DISMISS_KEY);
@@ -68,110 +79,160 @@ export function useLowMood(supportLowMoodEnabled: boolean) {
   });
 
   const lowMoodEnabled = canAccess && (supportLowMoodEnabled || config.manualEnabled);
+  const shouldLoadCheckIns =
+    Boolean(uid && canAccess && lowMoodEnabled && (needCheckIns || (includeLoreWhenOpen && config.includeWellbeingInLore)));
+
+  const configWriterRef = useRef(
+    createDebouncedWriter<{ targetUid: string; next: LowMoodConfig }>(
+      async ({ targetUid, next }) => {
+        try {
+          await setDoc(doc(db, 'users', targetUid, 'wellbeing', 'lowMoodConfig'), {
+            manualEnabled: Boolean(next.manualEnabled),
+            gentleMode: Boolean(next.gentleMode),
+            includeWellbeingInLore: Boolean(next.includeWellbeingInLore),
+            resultsGentleOffKey: next.resultsGentleOffKey ?? null,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          handleFirestoreError(err, OperationType.WRITE, `users/${targetUid}/wellbeing/lowMoodConfig`);
+        }
+      },
+      400
+    )
+  );
+
+  useEffect(() => {
+    return () => {
+      void configWriterRef.current.flush();
+    };
+  }, []);
 
   useEffect(() => {
     if (!uid || !canAccess) {
+      configWriterRef.current.cancel();
+      latestConfigRef.current = DEFAULT_CONFIG;
       setConfig(DEFAULT_CONFIG);
       setCheckIns([]);
       setGoodThings([]);
       setWho5([]);
       return;
     }
-    const base = ['users', uid, 'wellbeing'] as const;
-    const unsubs = [
-      onSnapshot(
-        doc(db, ...base, 'lowMoodConfig'),
-        (snap) => {
-          const d = snap.data();
-          setConfig({
-            manualEnabled: Boolean(d?.manualEnabled),
-            gentleMode: Boolean(d?.gentleMode),
-            includeWellbeingInLore: Boolean(d?.includeWellbeingInLore),
-            resultsGentleOffKey: typeof d?.resultsGentleOffKey === 'string' ? d.resultsGentleOffKey : null,
-          });
-        },
-        (err) => handleFirestoreError(err, OperationType.GET, `users/${uid}/wellbeing/lowMoodConfig`)
-      ),
-      onSnapshot(
-        query(collection(db, ...base, 'mood', 'checkins'), orderBy('dateKey', 'desc'), limit(120)),
-        (snap) =>
-          setCheckIns(
-            snap.docs.map((d) => {
-              const data = d.data();
-              const mood = Math.min(5, Math.max(1, Number(data.mood) || 3)) as MoodValue;
-              return {
-                id: d.id,
-                dateKey: String(data.dateKey ?? d.id),
-                mood,
-                note: typeof data.note === 'string' ? data.note : null,
-                tags: Array.isArray(data.tags)
-                  ? (data.tags.filter((t: unknown) => (MOOD_TAGS as readonly string[]).includes(String(t))) as MoodTag[])
-                  : [],
-                createdAt: data.createdAt ?? null,
-                updatedAt: data.updatedAt ?? null,
-              };
-            })
-          ),
-        (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/wellbeing/mood/checkins`)
-      ),
-      onSnapshot(
-        query(collection(db, ...base, 'mood', 'goodThings'), orderBy('createdAt', 'asc'), limit(40)),
-        (snap) =>
-          setGoodThings(
-            snap.docs.map((d) => {
-              const data = d.data();
-              return {
-                id: d.id,
-                title: String(data.title ?? ''),
-                emoji: String(data.emoji ?? '🌼'),
-                timesDone: typeof data.timesDone === 'number' ? data.timesDone : 0,
-                createdAt: data.createdAt ?? null,
-                updatedAt: data.updatedAt ?? null,
-              };
-            })
-          ),
-        (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/wellbeing/mood/goodThings`)
-      ),
-      onSnapshot(
-        query(collection(db, ...base, 'mood', 'who5'), orderBy('createdAt', 'desc'), limit(12)),
-        (snap) =>
-          setWho5(
-            snap.docs.map((d) => {
-              const data = d.data();
-              return {
-                id: d.id,
-                answers: Array.isArray(data.answers) ? data.answers.map(Number) : [],
-                score: typeof data.score === 'number' ? data.score : 0,
-                createdAt: data.createdAt ?? null,
-              };
-            })
-          ),
-        (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/wellbeing/mood/who5`)
-      ),
-    ];
-    return () => unsubs.forEach((u) => u());
+    return onSnapshot(
+      doc(db, 'users', uid, 'wellbeing', 'lowMoodConfig'),
+      (snap) => {
+        const d = snap.data();
+        const next: LowMoodConfig = {
+          manualEnabled: Boolean(d?.manualEnabled),
+          gentleMode: Boolean(d?.gentleMode),
+          includeWellbeingInLore: Boolean(d?.includeWellbeingInLore),
+          resultsGentleOffKey: typeof d?.resultsGentleOffKey === 'string' ? d.resultsGentleOffKey : null,
+        };
+        latestConfigRef.current = next;
+        setConfig(next);
+      },
+      (err) => reportListenerError(err, OperationType.GET, `users/${uid}/wellbeing/lowMoodConfig`)
+    );
   }, [uid, canAccess]);
+
+  useEffect(() => {
+    if (!uid || !canAccess) {
+      setCheckIns([]);
+      return;
+    }
+    if (!shouldLoadCheckIns) return;
+
+    const path = `users/${uid}/wellbeing/mood/checkins`;
+    return onSnapshot(
+      query(collection(db, 'users', uid, 'wellbeing', 'mood', 'checkins'), orderBy('dateKey', 'desc'), limit(checkInsLimit)),
+      (snap) =>
+        setCheckIns(
+          snap.docs.map((d) => {
+            const data = d.data();
+            const mood = Math.min(5, Math.max(1, Number(data.mood) || 3)) as MoodValue;
+            return {
+              id: d.id,
+              dateKey: String(data.dateKey ?? d.id),
+              mood,
+              note: typeof data.note === 'string' ? data.note : null,
+              tags: Array.isArray(data.tags)
+                ? (data.tags.filter((t: unknown) => (MOOD_TAGS as readonly string[]).includes(String(t))) as MoodTag[])
+                : [],
+              createdAt: data.createdAt ?? null,
+              updatedAt: data.updatedAt ?? null,
+            };
+          })
+        ),
+      (err) => reportListenerError(err, OperationType.LIST, path)
+    );
+  }, [uid, canAccess, shouldLoadCheckIns, checkInsLimit]);
+
+  const loadMoreCheckIns = useCallback(() => {
+    setCheckInsLimit((n) => n + 60);
+  }, []);
+
+  useEffect(() => {
+    if (!uid || !canAccess) {
+      setGoodThings([]);
+      setWho5([]);
+      return;
+    }
+    if (!lowMoodEnabled || !needTools) return;
+
+    const base = ['users', uid, 'wellbeing'] as const;
+    const unsubGoodThings = onSnapshot(
+      query(collection(db, ...base, 'mood', 'goodThings'), orderBy('createdAt', 'asc'), limit(40)),
+      (snap) =>
+        setGoodThings(
+          snap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              title: String(data.title ?? ''),
+              emoji: String(data.emoji ?? '🌼'),
+              timesDone: typeof data.timesDone === 'number' ? data.timesDone : 0,
+              createdAt: data.createdAt ?? null,
+              updatedAt: data.updatedAt ?? null,
+            };
+          })
+        ),
+      (err) => reportListenerError(err, OperationType.LIST, `users/${uid}/wellbeing/mood/goodThings`)
+    );
+    const unsubWho5 = onSnapshot(
+      query(collection(db, ...base, 'mood', 'who5'), orderBy('createdAt', 'desc'), limit(12)),
+      (snap) =>
+        setWho5(
+          snap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              answers: Array.isArray(data.answers) ? data.answers.map(Number) : [],
+              score: typeof data.score === 'number' ? data.score : 0,
+              createdAt: data.createdAt ?? null,
+            };
+          })
+        ),
+      (err) => reportListenerError(err, OperationType.LIST, `users/${uid}/wellbeing/mood/who5`)
+    );
+    return () => {
+      unsubGoodThings();
+      unsubWho5();
+    };
+  }, [uid, canAccess, lowMoodEnabled, needTools]);
 
   const saveConfig = useCallback(
     async (patch: Partial<Omit<LowMoodConfig, 'updatedAt'>>) => {
       if (!uid || !canAccess) {
-        notifyBlocked(isEmailVerified, profile?.ageBand);
+        notifyBlocked(isEmailVerified, ageBand);
         return;
       }
-      const next = { ...config, ...patch };
-      try {
-        await setDoc(doc(db, 'users', uid, 'wellbeing', 'lowMoodConfig'), {
-          manualEnabled: Boolean(next.manualEnabled),
-          gentleMode: Boolean(next.gentleMode),
-          includeWellbeingInLore: Boolean(next.includeWellbeingInLore),
-          resultsGentleOffKey: next.resultsGentleOffKey ?? null,
-          updatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `users/${uid}/wellbeing/lowMoodConfig`);
-      }
+      const prev = latestConfigRef.current;
+      const next: LowMoodConfig = { ...prev, ...patch };
+      if (shallowEqualRecord(prev, next)) return;
+      latestConfigRef.current = next;
+      setConfig(next);
+      configWriterRef.current.schedule({ targetUid: uid, next });
     },
-    [uid, canAccess, config]
+    [uid, canAccess, isEmailVerified, ageBand]
   );
 
   const today = todayKey();
@@ -321,6 +382,8 @@ export function useLowMood(supportLowMoodEnabled: boolean) {
     config,
     saveConfig,
     checkIns,
+    hasMoreCheckIns: checkIns.length >= checkInsLimit,
+    loadMoreCheckIns,
     todayCheckIn,
     saveCheckIn,
     goodThings,

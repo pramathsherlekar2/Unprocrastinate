@@ -328,7 +328,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* Main Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-8 space-y-6">
+        <div className="lg:col-span-8 min-w-0 space-y-6">
           <DailyPlanCard
             plan={dailyPlan.plan}
             loading={dailyPlan.loading}
@@ -360,7 +360,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <div className="space-y-3">
                   <div className="rounded-[18px] border-2 border-[#3F292B] bg-[#FEFFAF] p-4 space-y-3">
                     <p className="font-mono-label text-[0.75rem] font-semibold text-[#3F292B]/70">NOW</p>
-                    <p className="font-display text-[1.25rem] font-bold text-[#3F292B] leading-snug">{nowNextTasks[0].title}</p>
+                    <p className="font-display text-[1.25rem] font-bold text-[#3F292B] leading-snug break-normal [overflow-wrap:anywhere]">{nowNextTasks[0].title}</p>
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
@@ -390,7 +390,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   {nowNextTasks[1] && (
                     <div className="rounded-[14px] border-2 border-dashed border-[#3F292B] bg-white px-4 py-3">
                       <p className="font-mono-label text-[0.75rem] font-semibold text-[#3F292B]/60">NEXT</p>
-                      <p className="font-bold text-[1rem] text-[#3F292B]">{nowNextTasks[1].title}</p>
+                      <p className="font-bold text-[1rem] text-[#3F292B] break-normal [overflow-wrap:anywhere]">{nowNextTasks[1].title}</p>
                     </div>
                   )}
                 </div>
@@ -517,9 +517,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                               return (
                                 <li
                                   key={task.id}
-                                  className="flex items-start justify-between gap-2 bg-white border-2 border-[#3F292B] rounded-[14px] px-3.5 py-2.5 transition-transform duration-150 hover:-translate-y-0.5"
+                                  className="@container bg-white border-2 border-[#3F292B] rounded-[14px] px-3.5 py-2.5 transition-transform duration-150 hover:-translate-y-0.5"
                                 >
-                                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                  <div className="flex items-start gap-2.5">
                                     <button
                                       type="button"
                                       onClick={(e) => {
@@ -531,70 +531,72 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                       aria-label={`complete "${task.title}"`}
                                       className="w-5 h-5 mt-0.5 rounded-md border-2 border-[#3F292B] bg-white hover:bg-[#CDBDFF] shrink-0 cursor-pointer transition-colors"
                                     />
-                                    <button
-                                      type="button"
-                                      onClick={() => onEditTask(task)}
-                                      className="text-left min-w-0 flex-1 cursor-pointer"
-                                      style={{ fontFamily: fontCss, color: task.color }}
-                                    >
-                                      <span className="block text-[1rem] font-bold leading-snug break-words">
-                                        {task.title}
-                                      </span>
-                                      {(task.dueAt ||
-                                        task.snoozeCount > 0 ||
-                                        task.futureNote ||
-                                        task.source === 'classroom' ||
-                                        task.source === 'gmail') && (
-                                        <span className="flex flex-wrap items-center gap-1.5 font-mono-label text-[0.8125rem] text-[#3F292B]/75 mt-1">
-                                          {task.dueAt && <span>{formatDueTimestamp(task.dueAt)}</span>}
-                                          {task.source === 'classroom' && (
-                                            <span className="text-[#004F49] font-medium inline-flex items-center gap-1">
-                                              <Emoji name="school" size={14} />
-                                              <span>classroom</span>
-                                            </span>
-                                          )}
-                                          {task.source === 'gmail' && (
-                                            <span className="text-[#66023C] font-medium inline-flex items-center gap-1">
-                                              <Emoji name="email" size={14} />
-                                              <span>gmail</span>
-                                            </span>
-                                          )}
-                                          {task.snoozeCount > 0 && (
-                                            <span className="rounded-full bg-[#FEFFAF] border border-[#3F292B] px-2 text-[#3F292B] font-medium inline-flex items-center gap-1">
-                                              <Emoji name="sleep" size={14} />
-                                              <span>{task.snoozeCount}</span>
-                                            </span>
-                                          )}
-                                          {task.futureNote && (
-                                            <span aria-label="has note" className="inline-flex items-center">
-                                              <Emoji name="love-letter" size={16} />
-                                            </span>
-                                          )}
+                                    <div className="min-w-0 flex-1 flex flex-col @[260px]:flex-row @[260px]:items-start @[260px]:justify-between gap-1.5 @[260px]:gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => onEditTask(task)}
+                                        className="text-left min-w-0 flex-1 cursor-pointer"
+                                        style={{ fontFamily: fontCss, color: task.color }}
+                                      >
+                                        <span className="block text-[1rem] font-bold leading-snug break-normal [overflow-wrap:anywhere]">
+                                          {task.title}
                                         </span>
-                                      )}
-                                    </button>
-                                  </div>
-                                  <div className="flex items-center gap-0.5 shrink-0">
-                                    <ReadAloudButton
-                                      compact
-                                      showSpeedSelector={false}
-                                      defaultRate={ttsRate}
-                                      id={`home-task-${task.id}`}
-                                      text={
-                                        task.futureNote
-                                          ? `${task.title}. note: ${task.futureNote}`
-                                          : task.title
-                                      }
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => onSnoozeTask(task)}
-                                      aria-label={`snooze "${task.title}"`}
-                                      title="snooze task"
-                                      className="w-8 h-8 rounded-lg hover:bg-[#FEFFAF] flex items-center justify-center text-[#3F292B]/75 hover:text-[#3F292B] shrink-0 cursor-pointer transition-colors"
-                                    >
-                                      <Moon className="w-4 h-4" />
-                                    </button>
+                                        {(task.dueAt ||
+                                          task.snoozeCount > 0 ||
+                                          task.futureNote ||
+                                          task.source === 'classroom' ||
+                                          task.source === 'gmail') && (
+                                          <span className="flex flex-wrap items-center gap-1.5 font-mono-label text-[0.8125rem] text-[#3F292B]/75 mt-1">
+                                            {task.dueAt && <span>{formatDueTimestamp(task.dueAt)}</span>}
+                                            {task.source === 'classroom' && (
+                                              <span className="text-[#004F49] font-medium inline-flex items-center gap-1">
+                                                <Emoji name="school" size={14} />
+                                                <span>classroom</span>
+                                              </span>
+                                            )}
+                                            {task.source === 'gmail' && (
+                                              <span className="text-[#66023C] font-medium inline-flex items-center gap-1">
+                                                <Emoji name="email" size={14} />
+                                                <span>gmail</span>
+                                              </span>
+                                            )}
+                                            {task.snoozeCount > 0 && (
+                                              <span className="rounded-full bg-[#FEFFAF] border border-[#3F292B] px-2 text-[#3F292B] font-medium inline-flex items-center gap-1">
+                                                <Emoji name="sleep" size={14} />
+                                                <span>{task.snoozeCount}</span>
+                                              </span>
+                                            )}
+                                            {task.futureNote && (
+                                              <span aria-label="has note" className="inline-flex items-center">
+                                                <Emoji name="love-letter" size={16} />
+                                              </span>
+                                            )}
+                                          </span>
+                                        )}
+                                      </button>
+                                      <div className="flex items-center gap-0.5 shrink-0">
+                                        <ReadAloudButton
+                                          compact
+                                          showSpeedSelector={false}
+                                          defaultRate={ttsRate}
+                                          id={`home-task-${task.id}`}
+                                          text={
+                                            task.futureNote
+                                              ? `${task.title}. note: ${task.futureNote}`
+                                              : task.title
+                                          }
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={() => onSnoozeTask(task)}
+                                          aria-label={`snooze "${task.title}"`}
+                                          title="snooze task"
+                                          className="w-8 h-8 rounded-lg hover:bg-[#FEFFAF] flex items-center justify-center text-[#3F292B]/75 hover:text-[#3F292B] shrink-0 cursor-pointer transition-colors"
+                                        >
+                                          <Moon className="w-4 h-4" />
+                                        </button>
+                                      </div>
+                                    </div>
                                   </div>
                                 </li>
                               );

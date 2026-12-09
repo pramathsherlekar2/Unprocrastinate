@@ -11,7 +11,7 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { notifyBlocked } from './blockedNotice';
 import { dateFromKey, dateKeyOf, newDocId, tsToMs } from '../../lib/dateKeys';
 import type {
@@ -38,21 +38,28 @@ export const SKILL_META: Record<CopingSkill, { label: string; emoji: string }> =
 const SKILLS = Object.keys(SKILL_META) as CopingSkill[];
 
 /** Coping-skills toolkit + strengths journal. */
-export function useGrowth() {
+export function useGrowth(enabled = true) {
   const { user, isEmailVerified, profile } = useAuth();
-  const canAccess = Boolean(user && isEmailVerified && profile?.ageBand === '18+');
   const uid = user?.uid ?? null;
+  const ageBand = profile?.ageBand;
+  const canAccess = Boolean(uid && isEmailVerified && ageBand === '18+');
   const [logs, setLogs] = useState<ToolkitLogEntry[]>([]);
+  const [logsLimit, setLogsLimit] = useState(100);
   const [strengths, setStrengths] = useState<StrengthNote[]>([]);
+  const [strengthsLimit, setStrengthsLimit] = useState(30);
 
   useEffect(() => {
     if (!uid || !canAccess) {
       setLogs([]);
-      setStrengths([]);
       return;
     }
-    const unsubLogs = onSnapshot(
-      query(collection(db, 'users', uid, 'wellbeing', 'growth', 'toolkitLog'), orderBy('createdAt', 'desc'), limit(400)),
+    if (!enabled) return;
+    return onSnapshot(
+      query(
+        collection(db, 'users', uid, 'wellbeing', 'growth', 'toolkitLog'),
+        orderBy('createdAt', 'desc'),
+        limit(logsLimit)
+      ),
       (snap) =>
         setLogs(
           snap.docs
@@ -67,10 +74,22 @@ export function useGrowth() {
             })
             .filter((l) => SKILLS.includes(l.skill))
         ),
-      (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/wellbeing/growth/toolkitLog`)
+      (err) => reportListenerError(err, OperationType.LIST, `users/${uid}/wellbeing/growth/toolkitLog`)
     );
-    const unsubStrengths = onSnapshot(
-      query(collection(db, 'users', uid, 'wellbeing', 'growth', 'strengths'), orderBy('createdAt', 'desc'), limit(150)),
+  }, [uid, canAccess, enabled, logsLimit]);
+
+  useEffect(() => {
+    if (!uid || !canAccess) {
+      setStrengths([]);
+      return;
+    }
+    if (!enabled) return;
+    return onSnapshot(
+      query(
+        collection(db, 'users', uid, 'wellbeing', 'growth', 'strengths'),
+        orderBy('createdAt', 'desc'),
+        limit(strengthsLimit)
+      ),
       (snap) =>
         setStrengths(
           snap.docs.map((d) => {
@@ -83,13 +102,17 @@ export function useGrowth() {
             };
           })
         ),
-      (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/wellbeing/growth/strengths`)
+      (err) => reportListenerError(err, OperationType.LIST, `users/${uid}/wellbeing/growth/strengths`)
     );
-    return () => {
-      unsubLogs();
-      unsubStrengths();
-    };
-  }, [uid, canAccess]);
+  }, [uid, canAccess, enabled, strengthsLimit]);
+
+  const loadMoreLogs = useCallback(() => {
+    setLogsLimit((n) => n + 100);
+  }, []);
+
+  const loadMoreStrengths = useCallback(() => {
+    setStrengthsLimit((n) => n + 30);
+  }, []);
 
   /** Records that a skill was used; returns the log id so the user can rate it. */
   const logSkill = useCallback(
@@ -188,14 +211,29 @@ export function useGrowth() {
     (l) => l.helped === null && Date.now() - (tsToMs(l.createdAt) ?? Date.now()) < 6 * 3_600_000
   );
 
-  return { logs, toolkit, logSkill, rateSkill, unratedLog, strengths, monthHighlights, addStrength, deleteStrength };
+  return {
+    logs,
+    hasMoreLogs: logs.length >= logsLimit,
+    loadMoreLogs,
+    toolkit,
+    logSkill,
+    rateSkill,
+    unratedLog,
+    strengths,
+    hasMoreStrengths: strengths.length >= strengthsLimit,
+    loadMoreStrengths,
+    monthHighlights,
+    addStrength,
+    deleteStrength,
+  };
 }
 
 /** Results-day shield records + which results day is near. */
-export function useResultsDays(events: CalendarEvent[]) {
+export function useResultsDays(events: CalendarEvent[], enabled = true) {
   const { user, isEmailVerified, profile } = useAuth();
-  const canAccess = Boolean(user && isEmailVerified && profile?.ageBand === '18+');
   const uid = user?.uid ?? null;
+  const ageBand = profile?.ageBand;
+  const canAccess = Boolean(uid && isEmailVerified && ageBand === '18+');
   const [records, setRecords] = useState<ResultsDayRecord[]>([]);
 
   useEffect(() => {
@@ -203,8 +241,9 @@ export function useResultsDays(events: CalendarEvent[]) {
       setRecords([]);
       return;
     }
+    if (!enabled) return;
     return onSnapshot(
-      query(collection(db, 'users', uid, 'wellbeing', 'results', 'days'), orderBy('dateKey', 'desc'), limit(40)),
+      query(collection(db, 'users', uid, 'wellbeing', 'results', 'days'), orderBy('dateKey', 'desc'), limit(20)),
       (snap) =>
         setRecords(
           snap.docs.map((d) => {
@@ -223,9 +262,9 @@ export function useResultsDays(events: CalendarEvent[]) {
             };
           })
         ),
-      (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/wellbeing/results/days`)
+      (err) => reportListenerError(err, OperationType.LIST, `users/${uid}/wellbeing/results/days`)
     );
-  }, [uid, canAccess]);
+  }, [uid, canAccess, enabled]);
 
   const saveRecord = useCallback(
     async (

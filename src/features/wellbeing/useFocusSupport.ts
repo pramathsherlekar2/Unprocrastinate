@@ -13,7 +13,8 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { createDebouncedWriter, shallowEqualRecord } from '../../lib/debounce';
+import { auth, db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { notifyBlocked } from './blockedNotice';
 import { isDateInSleepQuietHours } from '../../lib/sleepUtils';
 import type {
@@ -56,6 +57,8 @@ export function useFocusSupport(params: {
   sleepQuietWindow: SleepQuietWindow | null;
   focusElapsedSeconds: number;
   isFocusRunning: boolean;
+  needRewards?: boolean;
+  needCaptures?: boolean;
 }) {
   const {
     supportFocusEnabled,
@@ -64,11 +67,14 @@ export function useFocusSupport(params: {
     sleepQuietWindow,
     focusElapsedSeconds,
     isFocusRunning,
+    needRewards = true,
+    needCaptures = true,
   } = params;
 
   const { user, isEmailVerified, profile } = useAuth();
-  const canAccess = Boolean(user && isEmailVerified && profile?.ageBand === '18+');
   const uid = user?.uid ?? null;
+  const ageBand = profile?.ageBand;
+  const canAccess = Boolean(uid && isEmailVerified && ageBand === '18+');
 
   const [config, setConfig] = useState<FocusSupportConfig>(DEFAULT_FOCUS_CONFIG);
   const [rewards, setRewards] = useState<FocusReward[]>([]);
@@ -77,8 +83,37 @@ export function useFocusSupport(params: {
   const [dismissedWarningIds, setDismissedWarningIds] = useState<Record<string, boolean>>({});
   const [hyperfocusAlertVisible, setHyperfocusAlertVisible] = useState(false);
 
+  const latestConfigRef = useRef<FocusSupportConfig>(DEFAULT_FOCUS_CONFIG);
   const hyperfocusNotifiedRunRef = useRef(false);
   const notifiedTransitionsRef = useRef<Set<string>>(new Set());
+
+  const configWriterRef = useRef(
+    createDebouncedWriter<{ targetUid: string; merged: FocusSupportConfig }>(
+      async ({ targetUid, merged }) => {
+        const path = `users/${targetUid}/wellbeing/focusConfig`;
+        try {
+          await setDoc(doc(db, path), {
+            manualEnabled: Boolean(merged.manualEnabled),
+            nowNextOnly: Boolean(merged.nowNextOnly),
+            bodyDoublingEnabled: Boolean(merged.bodyDoublingEnabled),
+            ambientSound: merged.ambientSound,
+            hyperfocusAlertEnabled: Boolean(merged.hyperfocusAlertEnabled),
+            transitionWarningEnabled: Boolean(merged.transitionWarningEnabled),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          handleFirestoreError(err, OperationType.WRITE, path);
+        }
+      },
+      500
+    )
+  );
+
+  useEffect(() => {
+    return () => {
+      void configWriterRef.current.flush();
+    };
+  }, []);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
@@ -87,6 +122,8 @@ export function useFocusSupport(params: {
 
   useEffect(() => {
     if (!uid || !canAccess) {
+      configWriterRef.current.cancel();
+      latestConfigRef.current = DEFAULT_FOCUS_CONFIG;
       setConfig(DEFAULT_FOCUS_CONFIG);
       setRewards([]);
       setCaptures([]);
@@ -94,10 +131,11 @@ export function useFocusSupport(params: {
     }
 
     const configPath = `users/${uid}/wellbeing/focusConfig`;
-    const unsubConfig = onSnapshot(
+    return onSnapshot(
       doc(db, configPath),
       (snap) => {
         if (!snap.exists()) {
+          latestConfigRef.current = DEFAULT_FOCUS_CONFIG;
           setConfig(DEFAULT_FOCUS_CONFIG);
           return;
         }
@@ -106,7 +144,7 @@ export function useFocusSupport(params: {
           d.ambientSound === 'rain' || d.ambientSound === 'brown' || d.ambientSound === 'hum'
             ? d.ambientSound
             : 'off';
-        setConfig({
+        const next: FocusSupportConfig = {
           manualEnabled: Boolean(d.manualEnabled),
           nowNextOnly: Boolean(d.nowNextOnly),
           bodyDoublingEnabled: Boolean(d.bodyDoublingEnabled),
@@ -116,13 +154,25 @@ export function useFocusSupport(params: {
           transitionWarningEnabled:
             typeof d.transitionWarningEnabled === 'boolean' ? d.transitionWarningEnabled : true,
           updatedAt: d.updatedAt ?? null,
-        });
+        };
+        latestConfigRef.current = next;
+        setConfig(next);
       },
-      (err) => handleFirestoreError(err, OperationType.GET, configPath)
+      (err) => reportListenerError(err, OperationType.GET, configPath)
     );
+  }, [uid, canAccess]);
+
+  const focusEnabled = supportFocusEnabled || config.manualEnabled;
+
+  useEffect(() => {
+    if (!uid || !canAccess) {
+      setRewards([]);
+      return;
+    }
+    if (!focusEnabled || !needRewards) return;
 
     const rewardsPath = `users/${uid}/wellbeing/focus/rewards`;
-    const unsubRewards = onSnapshot(
+    return onSnapshot(
       query(collection(db, rewardsPath), orderBy('createdAt', 'asc'), limit(40)),
       (snap) => {
         setRewards(
@@ -139,12 +189,20 @@ export function useFocusSupport(params: {
           })
         );
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, rewardsPath)
+      (err) => reportListenerError(err, OperationType.LIST, rewardsPath)
     );
+  }, [uid, canAccess, focusEnabled, needRewards]);
+
+  useEffect(() => {
+    if (!uid || !canAccess) {
+      setCaptures([]);
+      return;
+    }
+    if (!focusEnabled || !needCaptures) return;
 
     const capturesPath = `users/${uid}/wellbeing/focus/captures`;
-    const unsubCaptures = onSnapshot(
-      query(collection(db, capturesPath), orderBy('createdAt', 'desc'), limit(80)),
+    return onSnapshot(
+      query(collection(db, capturesPath), orderBy('createdAt', 'desc'), limit(40)),
       (snap) => {
         setCaptures(
           snap.docs.map((d) => {
@@ -157,46 +215,29 @@ export function useFocusSupport(params: {
           })
         );
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, capturesPath)
+      (err) => reportListenerError(err, OperationType.LIST, capturesPath)
     );
-
-    return () => {
-      unsubConfig();
-      unsubRewards();
-      unsubCaptures();
-    };
-  }, [uid, canAccess]);
-
-  const focusEnabled = supportFocusEnabled || config.manualEnabled;
+  }, [uid, canAccess, focusEnabled, needCaptures]);
 
   const saveFocusConfig = useCallback(
     async (patch: Partial<Omit<FocusSupportConfig, 'updatedAt'>>) => {
       if (!uid) return;
       if (!canAccess) {
-        notifyBlocked(isEmailVerified, profile?.ageBand);
+        notifyBlocked(isEmailVerified, ageBand);
         return;
       }
+      const prev = latestConfigRef.current;
       const merged: FocusSupportConfig = {
-        ...config,
+        ...prev,
         ...patch,
         updatedAt: null,
       };
-      const path = `users/${uid}/wellbeing/focusConfig`;
-      try {
-        await setDoc(doc(db, path), {
-          manualEnabled: Boolean(merged.manualEnabled),
-          nowNextOnly: Boolean(merged.nowNextOnly),
-          bodyDoublingEnabled: Boolean(merged.bodyDoublingEnabled),
-          ambientSound: merged.ambientSound,
-          hyperfocusAlertEnabled: Boolean(merged.hyperfocusAlertEnabled),
-          transitionWarningEnabled: Boolean(merged.transitionWarningEnabled),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, path);
-      }
+      if (shallowEqualRecord(prev, merged)) return;
+      latestConfigRef.current = merged;
+      setConfig(merged);
+      configWriterRef.current.schedule({ targetUid: uid, merged });
     },
-    [uid, config, canAccess, isEmailVerified, profile?.ageBand]
+    [uid, canAccess, isEmailVerified, ageBand]
   );
 
   // Hyperfocus 90-minute gentle nudge
@@ -399,8 +440,9 @@ export function useFocusSupport(params: {
 
   const suggestTinyFirstStep = useCallback(
     async (taskTitle: string, quadrant?: string, futureNote?: string): Promise<string> => {
-      if (!user) throw new Error('Please sign in first.');
-      const token = await user.getIdToken();
+      const currentUser = auth.currentUser;
+      if (!uid || !currentUser) throw new Error('Please sign in first.');
+      const token = await currentUser.getIdToken();
       const resp = await fetch('/api/focus/task-helper', {
         method: 'POST',
         headers: {
@@ -420,13 +462,14 @@ export function useFocusSupport(params: {
       }
       return data.tinyStep;
     },
-    [user]
+    [uid]
   );
 
   const breakdownTask = useCallback(
     async (taskTitle: string, quadrant?: string, futureNote?: string): Promise<string[]> => {
-      if (!user) throw new Error('Please sign in first.');
-      const token = await user.getIdToken();
+      const currentUser = auth.currentUser;
+      if (!uid || !currentUser) throw new Error('Please sign in first.');
+      const token = await currentUser.getIdToken();
       const resp = await fetch('/api/focus/task-helper', {
         method: 'POST',
         headers: {
@@ -446,7 +489,7 @@ export function useFocusSupport(params: {
       }
       return data.subtasks;
     },
-    [user]
+    [uid]
   );
 
   return {

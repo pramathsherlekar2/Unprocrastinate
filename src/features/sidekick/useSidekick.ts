@@ -4,7 +4,6 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -15,8 +14,9 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { trackEvent } from '../../lib/analytics';
-import { auth, db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { auth, db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { fromDateTimeInputs } from '../../lib/date';
+import { useAuth } from '../auth/AuthContext';
 import {
   QUADRANTS,
   type CalendarEvent,
@@ -88,6 +88,7 @@ interface UseSidekickParams {
     taskId: string | null;
   }) => void;
   stopFocus: () => Promise<void>;
+  enabled?: boolean;
 }
 
 const VALID_EVENT_TYPES = new Set<CalendarEventType>([
@@ -130,16 +131,20 @@ export function useSidekick(params: UseSidekickParams) {
     deleteHabit,
     launchFocus,
     stopFocus,
+    enabled = true,
   } = params;
 
-  const uid = auth.currentUser?.uid ?? null;
+  const { user, authReady } = useAuth();
+  const uid = user?.uid ?? null;
 
   const [chats, setChats] = useState<SidekickChat[]>([]);
   const [chatsLoading, setChatsLoading] = useState(true);
+  const [chatsLimit, setChatsLimit] = useState(20);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [mode, setMode] = useState<SidekickMode>('study');
   const [messages, setMessages] = useState<SidekickMessage[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messagesLimit, setMessagesLimit] = useState(60);
   const [memories, setMemories] = useState<SidekickMemory[]>([]);
   const [sending, setSending] = useState(false);
   const [streamingText, setStreamingText] = useState('');
@@ -158,16 +163,20 @@ export function useSidekick(params: UseSidekickParams) {
     payload: SidekickContextPayload;
   } | null>(null);
 
-  // Listen to chats list
+  // Listen to chats list (only when Sidekick is open)
   useEffect(() => {
-    if (!uid) {
+    if (!authReady || !uid) {
       setChats([]);
+      setChatsLoading(false);
+      return;
+    }
+    if (!enabled) {
       setChatsLoading(false);
       return;
     }
     setChatsLoading(true);
     const path = `users/${uid}/chats`;
-    const q = query(collection(db, path), orderBy('updatedAt', 'desc'), limit(40));
+    const q = query(collection(db, path), orderBy('updatedAt', 'desc'), limit(chatsLimit));
     const unsub = onSnapshot(
       q,
       (snap) => {
@@ -199,67 +208,84 @@ export function useSidekick(params: UseSidekickParams) {
       },
       (err) => {
         setChatsLoading(false);
-        handleFirestoreError(err, OperationType.LIST, path);
+        reportListenerError(err, OperationType.LIST, path);
       }
     );
     return unsub;
-  }, [uid]);
+  }, [authReady, uid, enabled, chatsLimit]);
 
-  // Listen to active chat messages
+  const loadMoreChats = useCallback(() => {
+    setChatsLimit((n) => n + 20);
+  }, []);
+
+  // Listen to active chat messages (newest first with desc+limit, then reversed to chronological)
   useEffect(() => {
-    if (!uid || !activeChatId) {
+    if (!authReady || !uid || !activeChatId) {
       setMessages([]);
+      setMessagesLoading(false);
+      return;
+    }
+    if (!enabled) {
       setMessagesLoading(false);
       return;
     }
     setMessagesLoading(true);
     const path = `users/${uid}/chats/${activeChatId}/messages`;
-    const q = query(collection(db, path), orderBy('createdAt', 'asc'), limit(150));
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(messagesLimit));
     const unsub = onSnapshot(
       q,
       (snap) => {
-        const list: SidekickMessage[] = snap.docs.map((d) => {
-          const data = d.data();
-          const m = data.mode;
-          const msgMode: SidekickMode =
-            m === 'study' || m === 'career' || m === 'personal' || m === 'code'
-              ? m
-              : 'study';
-          return {
-            id: d.id,
-            role: data.role === 'assistant' ? 'assistant' : 'user',
-            content: typeof data.content === 'string' ? data.content : '',
-            mode: msgMode,
-            attachment:
-              data.attachment && typeof data.attachment === 'object'
-                ? (data.attachment as SidekickAttachmentMeta)
-                : null,
-            actions: Array.isArray(data.actions)
-              ? (data.actions as SidekickActionRecord[])
-              : [],
-            isSafetyNotice: Boolean(data.isSafetyNotice),
-            createdAt: data.createdAt ?? null,
-          };
-        });
+        const list: SidekickMessage[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            const m = data.mode;
+            const msgMode: SidekickMode =
+              m === 'study' || m === 'career' || m === 'personal' || m === 'code'
+                ? m
+                : 'study';
+            const role: SidekickMessage['role'] =
+              data.role === 'assistant' ? 'assistant' : 'user';
+            return {
+              id: d.id,
+              role,
+              content: typeof data.content === 'string' ? data.content : '',
+              mode: msgMode,
+              attachment:
+                data.attachment && typeof data.attachment === 'object'
+                  ? (data.attachment as SidekickAttachmentMeta)
+                  : null,
+              actions: Array.isArray(data.actions)
+                ? (data.actions as SidekickActionRecord[])
+                : [],
+              isSafetyNotice: Boolean(data.isSafetyNotice),
+              createdAt: data.createdAt ?? null,
+            };
+          })
+          .reverse();
         setMessages(list);
         setMessagesLoading(false);
       },
       (err) => {
         setMessagesLoading(false);
-        handleFirestoreError(err, OperationType.LIST, path);
+        reportListenerError(err, OperationType.LIST, path);
       }
     );
     return unsub;
-  }, [uid, activeChatId]);
+  }, [authReady, uid, activeChatId, enabled, messagesLimit]);
 
-  // Listen to saved memories concurrently alongside tasks, events, and habits
+  const loadMoreMessages = useCallback(() => {
+    setMessagesLimit((n) => n + 60);
+  }, []);
+
+  // Listen to saved memories when Sidekick is open
   useEffect(() => {
-    if (!uid) {
+    if (!authReady || !uid) {
       setMemories([]);
       return;
     }
+    if (!enabled) return;
     const path = `users/${uid}/memory`;
-    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(50));
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(30));
     const unsub = onSnapshot(
       q,
       (snap) => {
@@ -279,84 +305,10 @@ export function useSidekick(params: UseSidekickParams) {
           })
         );
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, path)
+      (err) => reportListenerError(err, OperationType.LIST, path)
     );
     return unsub;
-  }, [uid]);
-
-  const loadWorkspaceSnapshotParallel = useCallback(async (targetUid: string) => {
-    const tasksQ = query(collection(db, `users/${targetUid}/tasks`), orderBy('order', 'asc'), limit(50));
-    const eventsQ = query(collection(db, `users/${targetUid}/events`), orderBy('startAt', 'asc'), limit(30));
-    const habitsQ = query(collection(db, `users/${targetUid}/habits`), orderBy('createdAt', 'asc'), limit(50));
-    const memoriesQ = query(collection(db, `users/${targetUid}/memory`), orderBy('createdAt', 'desc'), limit(30));
-
-    const [tasksSnap, eventsSnap, _habitsSnap, memoriesSnap] = await Promise.all([
-      getDocs(tasksQ),
-      getDocs(eventsQ),
-      getDocs(habitsQ),
-      getDocs(memoriesQ),
-    ]);
-
-    const freshTasks: TaskItem[] = tasksSnap.docs.map((d) => {
-      const data = d.data();
-      return {
-        id: d.id,
-        title: typeof data.title === 'string' ? data.title : '',
-        quadrant: (data.quadrant as Quadrant) || 'q1',
-        font: data.font || 'Bricolage Grotesque',
-        color: data.color || '#3F292B',
-        dueAt: data.dueAt ?? null,
-        futureNote: typeof data.futureNote === 'string' ? data.futureNote : null,
-        completed: Boolean(data.completed),
-        completedAt: data.completedAt ?? null,
-        snoozeCount: typeof data.snoozeCount === 'number' ? data.snoozeCount : 0,
-        order: typeof data.order === 'number' ? data.order : 0,
-        source: data.source || 'manual',
-        externalId: data.externalId ?? null,
-        createdAt: data.createdAt ?? null,
-        updatedAt: data.updatedAt ?? null,
-      };
-    });
-
-    const freshEvents: CalendarEvent[] = eventsSnap.docs.map((d) => {
-      const data = d.data();
-      const startAt = data.startAt instanceof Timestamp ? data.startAt : Timestamp.now();
-      const endAt = data.endAt instanceof Timestamp ? data.endAt : startAt;
-      return {
-        id: d.id,
-        title: typeof data.title === 'string' ? data.title : '',
-        type: (data.type as CalendarEventType) || 'custom',
-        customTypeLabel: typeof data.customTypeLabel === 'string' ? data.customTypeLabel : null,
-        startAt,
-        endAt,
-        regDeadline: data.regDeadline instanceof Timestamp ? data.regDeadline : null,
-        venueOrLink: typeof data.venueOrLink === 'string' ? data.venueOrLink : null,
-        notes: typeof data.notes === 'string' ? data.notes : null,
-        outcome: data.outcome || 'none',
-        outcomeNotes: typeof data.outcomeNotes === 'string' ? data.outcomeNotes : null,
-        certificateUrl: typeof data.certificateUrl === 'string' ? data.certificateUrl : null,
-        certificateName: typeof data.certificateName === 'string' ? data.certificateName : null,
-        source: data.source || 'manual',
-        externalId: typeof data.externalId === 'string' ? data.externalId : null,
-        googleEventId: typeof data.googleEventId === 'string' ? data.googleEventId : null,
-        createdAt: data.createdAt ?? null,
-        updatedAt: data.updatedAt ?? null,
-      };
-    });
-
-    const freshMemories: SidekickMemory[] = memoriesSnap.docs.map((d) => {
-      const data = d.data();
-      return {
-        id: d.id,
-        fact: typeof data.fact === 'string' ? data.fact : '',
-        category: VALID_MEMORY_CATS.has(data.category) ? (data.category as MemoryCategory) : 'other',
-        createdAt: data.createdAt ?? null,
-        updatedAt: data.updatedAt ?? null,
-      };
-    });
-
-    return { freshTasks, freshEvents, freshMemories };
-  }, []);
+  }, [authReady, uid, enabled]);
 
   const getCachedContextSummary = useCallback(async (): Promise<SidekickContextPayload> => {
     const now = Date.now();
@@ -378,57 +330,23 @@ export function useSidekick(params: UseSidekickParams) {
       return cached.payload;
     }
 
-    let sourceTasks = tasks;
-    let sourceEvents = events;
-    let sourceMemories = memories;
-
-    // If the cache TTL expired (10+ min) and we have an authenticated user, refresh snapshot in parallel
-    if (uid && cached && now - cached.builtAtMs >= CONTEXT_CACHE_TTL_MS) {
-      try {
-        const fresh = await loadWorkspaceSnapshotParallel(uid);
-        sourceTasks = fresh.freshTasks;
-        sourceEvents = fresh.freshEvents;
-        sourceMemories = fresh.freshMemories;
-      } catch {
-        // Fall back to already-live listener data if offline
-      }
-    }
-
-    const refreshedFingerprint = getPersonalContextFingerprint({
-      firstName,
-      profile,
-      timezone,
-      tasks: sourceTasks,
-      events: sourceEvents,
-      memories: sourceMemories,
-    });
-
     const payload = buildPersonalContextSummary({
       firstName,
       profile,
       timezone,
-      tasks: sourceTasks,
-      events: sourceEvents,
-      memories: sourceMemories,
+      tasks,
+      events,
+      memories,
     });
 
     contextCacheRef.current = {
-      fingerprint: refreshedFingerprint,
+      fingerprint,
       builtAtMs: now,
       payload,
     };
 
     return payload;
-  }, [
-    uid,
-    firstName,
-    profile,
-    timezone,
-    tasks,
-    events,
-    memories,
-    loadWorkspaceSnapshotParallel,
-  ]);
+  }, [firstName, profile, timezone, tasks, events, memories]);
 
   // Keep cached summary warm whenever user data updates
   useEffect(() => {
@@ -1213,11 +1131,15 @@ export function useSidekick(params: UseSidekickParams) {
   return {
     chats,
     chatsLoading,
+    hasMoreChats: chats.length >= chatsLimit,
+    loadMoreChats,
     activeChatId,
     activeChat,
     mode,
     messages,
     messagesLoading,
+    hasMoreMessages: messages.length >= messagesLimit,
+    loadMoreMessages,
     memories,
     memoryEnabled: profile?.memoryEnabled !== false,
     sending,

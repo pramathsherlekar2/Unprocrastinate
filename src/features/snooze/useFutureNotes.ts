@@ -10,11 +10,11 @@ import {
   query,
   serverTimestamp,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { useAuth } from '../auth/AuthContext';
 import type { FutureNote } from '../../types';
 
-export function useFutureNotes() {
+export function useFutureNotes(enabled = true) {
   const { user, authReady } = useAuth();
   const uid = user?.uid ?? null;
   const [notes, setNotes] = useState<FutureNote[]>([]);
@@ -26,10 +26,14 @@ export function useFutureNotes() {
       setLoading(false);
       return;
     }
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
 
     setLoading(true);
     const path = `users/${uid}/futureNotes`;
-    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(50));
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(25));
 
     const unsubscribe = onSnapshot(
       q,
@@ -49,12 +53,12 @@ export function useFutureNotes() {
       },
       (err) => {
         setLoading(false);
-        handleFirestoreError(err, OperationType.LIST, path);
+        reportListenerError(err, OperationType.LIST, path);
       }
     );
 
     return unsubscribe;
-  }, [authReady, uid]);
+  }, [authReady, uid, enabled]);
 
   const addFutureNote = useCallback(
     async (message: string, taskId: string | null = null) => {

@@ -7,7 +7,8 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { createDebouncedWriter } from '../../lib/debounce';
+import { auth, db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { notifyBlocked } from './blockedNotice';
 import type {
   QuietRoom,
@@ -48,39 +49,77 @@ export function currentWeekKey(now = new Date()): string {
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
-export function useSocialSupport(supportSocialEnabled: boolean) {
+export function useSocialSupport(supportSocialEnabled: boolean, isWellbeingOpen = true) {
   const { user, isEmailVerified, profile } = useAuth();
-  const canAccess = Boolean(user && isEmailVerified && profile?.ageBand === '18+');
   const uid = user?.uid ?? null;
+  const ageBand = profile?.ageBand;
+  const canAccess = Boolean(uid && isEmailVerified && ageBand === '18+');
 
   const [config, setConfig] = useState<SocialSupportConfig>({ manualEnabled: false });
   const [weekStep, setWeekStep] = useState<SocialStepRecord | null>(null);
   const [rooms, setRooms] = useState<Partial<Record<QuietRoomId, QuietRoom>>>({});
   const [joinedRoom, setJoinedRoom] = useState<QuietRoomId | null>(null);
   const [roomBusy, setRoomBusy] = useState(false);
+  const latestConfigRef = useRef<SocialSupportConfig>({ manualEnabled: false });
   const joinedRef = useRef<QuietRoomId | null>(null);
   const weekKey = currentWeekKey();
 
   const socialEnabled = canAccess && (supportSocialEnabled || config.manualEnabled);
 
-  // Config + this week's step
+  const configWriterRef = useRef(
+    createDebouncedWriter<{ targetUid: string; manualEnabled: boolean }>(
+      async ({ targetUid, manualEnabled }) => {
+        const path = `users/${targetUid}/wellbeing/socialConfig`;
+        try {
+          await setDoc(doc(db, 'users', targetUid, 'wellbeing', 'socialConfig'), {
+            manualEnabled,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          handleFirestoreError(err, OperationType.WRITE, path);
+        }
+      },
+      300
+    )
+  );
+
+  useEffect(() => {
+    return () => {
+      void configWriterRef.current.flush();
+    };
+  }, []);
+
+  // Config listener
   useEffect(() => {
     if (!uid || !canAccess) {
+      configWriterRef.current.cancel();
+      latestConfigRef.current = { manualEnabled: false };
       setConfig({ manualEnabled: false });
       setWeekStep(null);
       return;
     }
     const cfgPath = `users/${uid}/wellbeing/socialConfig`;
-    const unsubCfg = onSnapshot(
+    return onSnapshot(
       doc(db, 'users', uid, 'wellbeing', 'socialConfig'),
       (snap) => {
         const data = snap.data();
-        setConfig({ manualEnabled: Boolean(data?.manualEnabled) });
+        const next: SocialSupportConfig = { manualEnabled: Boolean(data?.manualEnabled) };
+        latestConfigRef.current = next;
+        setConfig(next);
       },
-      (err) => handleFirestoreError(err, OperationType.GET, cfgPath)
+      (err) => reportListenerError(err, OperationType.GET, cfgPath)
     );
+  }, [uid, canAccess]);
+
+  // Weekly step listener (only when Wellbeing social section is active)
+  useEffect(() => {
+    if (!uid || !canAccess) {
+      setWeekStep(null);
+      return;
+    }
+    if (!socialEnabled || !isWellbeingOpen) return;
     const stepPath = `users/${uid}/wellbeing/social/steps/${weekKey}`;
-    const unsubStep = onSnapshot(
+    return onSnapshot(
       doc(db, 'users', uid, 'wellbeing', 'social', 'steps', weekKey),
       (snap) => {
         if (!snap.exists()) {
@@ -97,18 +136,14 @@ export function useSocialSupport(supportSocialEnabled: boolean) {
           updatedAt: data.updatedAt ?? null,
         } as SocialStepRecord);
       },
-      (err) => handleFirestoreError(err, OperationType.GET, stepPath)
+      (err) => reportListenerError(err, OperationType.GET, stepPath)
     );
-    return () => {
-      unsubCfg();
-      unsubStep();
-    };
-  }, [uid, canAccess, weekKey]);
+  }, [uid, canAccess, weekKey, socialEnabled, isWellbeingOpen]);
 
-  // Quiet room live counts (public, anonymous — only a number is shared)
+  // Quiet room live counts (only when Wellbeing is open & social support is enabled)
   useEffect(() => {
-    if (!uid || !canAccess || !socialEnabled) {
-      setRooms({});
+    if (!uid || !canAccess || !socialEnabled || !isWellbeingOpen) {
+      if (!uid || !canAccess || !socialEnabled) setRooms({});
       return;
     }
     const unsubs = QUIET_ROOM_PRESETS.map((preset) =>
@@ -137,25 +172,20 @@ export function useSocialSupport(supportSocialEnabled: boolean) {
       )
     );
     return () => unsubs.forEach((u) => u());
-  }, [uid, canAccess, socialEnabled]);
+  }, [uid, canAccess, socialEnabled, isWellbeingOpen]);
 
   const saveConfig = useCallback(
     async (manualEnabled: boolean) => {
       if (!uid || !canAccess) {
-        notifyBlocked(isEmailVerified, profile?.ageBand);
+        notifyBlocked(isEmailVerified, ageBand);
         return;
       }
-      const path = `users/${uid}/wellbeing/socialConfig`;
-      try {
-        await setDoc(doc(db, 'users', uid, 'wellbeing', 'socialConfig'), {
-          manualEnabled,
-          updatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, path);
-      }
+      if (latestConfigRef.current.manualEnabled === manualEnabled) return;
+      latestConfigRef.current = { manualEnabled };
+      setConfig({ manualEnabled });
+      configWriterRef.current.schedule({ targetUid: uid, manualEnabled });
     },
-    [uid, canAccess]
+    [uid, canAccess, isEmailVerified, ageBand]
   );
 
   const saveWeekStep = useCallback(
@@ -333,8 +363,9 @@ export function useSocialSupport(supportSocialEnabled: boolean) {
       messages: PracticeMessage[],
       customContext?: string
     ): Promise<string> => {
-      if (!user) throw new Error('Please sign in first.');
-      const token = await user.getIdToken();
+      const currentUser = auth.currentUser;
+      if (!uid || !currentUser) throw new Error('Please sign in first.');
+      const token = await currentUser.getIdToken();
       const resp = await fetch('/api/social/practice', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -353,7 +384,7 @@ export function useSocialSupport(supportSocialEnabled: boolean) {
       }
       return data.reply;
     },
-    [user]
+    [uid]
   );
 
   return {

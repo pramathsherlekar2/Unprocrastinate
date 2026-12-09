@@ -1,6 +1,11 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+} from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -8,7 +13,22 @@ const app = initializeApp(firebaseConfig);
 
 const databaseId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
 
-export const db = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+function createFirestoreInstance() {
+  try {
+    const settings = {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+    };
+    return databaseId
+      ? initializeFirestore(app, settings, databaseId)
+      : initializeFirestore(app, settings);
+  } catch {
+    return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+  }
+}
+
+export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
@@ -48,6 +68,20 @@ function maskEmail(email: string | null | undefined): string | null {
 }
 
 export const FIRESTORE_WRITE_ERROR_EVENT = 'unp-firestore-write-error';
+export const QUOTA_EXCEEDED_MESSAGE =
+  "we've hit today's free database limit — it resets at 1:30 PM IST";
+
+export function isQuotaExceededError(error: unknown): boolean {
+  const raw =
+    typeof error === 'string'
+      ? error
+      : error instanceof Error
+        ? `${(error as { code?: unknown }).code ?? ''} ${error.message}`
+        : typeof error === 'object' && error !== null
+          ? JSON.stringify(error)
+          : String(error ?? '');
+  return /resource-exhausted|quota exceeded|exceeded.*quota|free daily .* quota|\b429\b/i.test(raw);
+}
 
 /** Tells the UI a save was skipped because the account can't use this feature yet. */
 export function notifySaveBlocked(path: string, reason: string): void {
@@ -59,12 +93,12 @@ export function notifySaveBlocked(path: string, reason: string): void {
   );
 }
 
-export function handleFirestoreError(
+function buildErrorInfo(
   error: unknown,
   operationType: OperationType,
   path: string | null
-): never {
-  const errInfo: FirestoreErrorInfo = {
+): FirestoreErrorInfo {
+  return {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
       userId: auth.currentUser?.uid ?? null,
@@ -81,31 +115,55 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error:', JSON.stringify(errInfo));
-  // Let the UI tell the user a save failed instead of the button silently doing nothing.
+}
+
+function dispatchFirestoreUiError(
+  errInfo: FirestoreErrorInfo,
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): void {
+  const isQuota = isQuotaExceededError(error) || isQuotaExceededError(errInfo.error);
   const isDenied = /permission|insufficient/i.test(errInfo.error);
-  if (typeof window !== 'undefined' && (isDenied || (operationType !== OperationType.GET && operationType !== OperationType.LIST))) {
+  if (
+    typeof window !== 'undefined' &&
+    (isQuota || isDenied || (operationType !== OperationType.GET && operationType !== OperationType.LIST))
+  ) {
     try {
       window.dispatchEvent(
         new CustomEvent(FIRESTORE_WRITE_ERROR_EVENT, {
-          detail: { path, operationType, message: errInfo.error },
+          detail: {
+            path,
+            operationType,
+            message: isQuota ? QUOTA_EXCEEDED_MESSAGE : errInfo.error,
+          },
         })
       );
     } catch {
       // ignore
     }
   }
-  throw new Error(JSON.stringify(errInfo));
 }
 
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
+export function reportListenerError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): void {
+  const errInfo = buildErrorInfo(error, operationType, path);
+  console.warn('Firestore Listener Error:', JSON.stringify(errInfo));
+  dispatchFirestoreUiError(errInfo, error, operationType, path);
 }
 
-void testConnection();
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo = buildErrorInfo(error, operationType, path);
+  console.error('Firestore Error:', JSON.stringify(errInfo));
+  dispatchFirestoreUiError(errInfo, error, operationType, path);
+  throw new Error(
+    isQuotaExceededError(error) ? QUOTA_EXCEEDED_MESSAGE : JSON.stringify(errInfo)
+  );
+}

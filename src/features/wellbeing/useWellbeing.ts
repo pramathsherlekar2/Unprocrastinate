@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import { useAuth } from '../auth/AuthContext';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { createDebouncedWriter, shallowEqualRecord } from '../../lib/debounce';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { notifyBlocked } from './blockedNotice';
 import type {
   WellbeingPreferences,
@@ -33,16 +34,51 @@ function onboardingDismissKey(uid: string): string {
 
 export function useWellbeing() {
   const { user, isEmailVerified, profile } = useAuth();
+  const uid = user?.uid ?? null;
+  const ageBand = profile?.ageBand;
   const [supportProfile, setSupportProfile] = useState<WellbeingSupportProfile>(DEFAULT_SUPPORT);
   const [preferences, setPreferences] = useState<WellbeingPreferences>(DEFAULT_PREFERENCES);
   const [hasProfileDoc, setHasProfileDoc] = useState<boolean | null>(null);
   const [hasPrefsDoc, setHasPrefsDoc] = useState<boolean | null>(null);
   const [locallyDismissed, setLocallyDismissed] = useState(false);
 
-  const canAccess = Boolean(user && isEmailVerified && profile?.ageBand === '18+');
+  const canAccess = Boolean(uid && isEmailVerified && ageBand === '18+');
+  const latestSupportRef = useRef<WellbeingSupportProfile>(DEFAULT_SUPPORT);
+  const latestPrefsRef = useRef<WellbeingPreferences>(DEFAULT_PREFERENCES);
+
+  const supportWriterRef = useRef(
+    createDebouncedWriter<{
+      targetUid: string;
+      payload: Pick<WellbeingSupportProfile, WellbeingSupportKey>;
+    }>(async ({ targetUid, payload }) => {
+      const profileRef = doc(db, 'users', targetUid, 'wellbeing', 'profile');
+      try {
+        await setDoc(profileRef, {
+          sleep: Boolean(payload.sleep),
+          learning: Boolean(payload.learning),
+          focus: Boolean(payload.focus),
+          social: Boolean(payload.social),
+          toughTime: Boolean(payload.toughTime),
+          lowMood: Boolean(payload.lowMood),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `users/${targetUid}/wellbeing/profile`);
+      }
+    }, 300)
+  );
 
   useEffect(() => {
-    if (!user || !canAccess) {
+    return () => {
+      void supportWriterRef.current.flush();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!uid || !canAccess) {
+      supportWriterRef.current.cancel();
+      latestSupportRef.current = DEFAULT_SUPPORT;
+      latestPrefsRef.current = DEFAULT_PREFERENCES;
       setSupportProfile(DEFAULT_SUPPORT);
       setPreferences(DEFAULT_PREFERENCES);
       setHasProfileDoc(null);
@@ -52,13 +88,13 @@ export function useWellbeing() {
     }
 
     try {
-      setLocallyDismissed(window.localStorage.getItem(onboardingDismissKey(user.uid)) === '1');
+      setLocallyDismissed(window.localStorage.getItem(onboardingDismissKey(uid)) === '1');
     } catch {
       setLocallyDismissed(false);
     }
 
-    const profileRef = doc(db, 'users', user.uid, 'wellbeing', 'profile');
-    const prefsRef = doc(db, 'users', user.uid, 'wellbeing', 'preferences');
+    const profileRef = doc(db, 'users', uid, 'wellbeing', 'profile');
+    const prefsRef = doc(db, 'users', uid, 'wellbeing', 'preferences');
 
     const unsubProfile = onSnapshot(
       profileRef,
@@ -66,7 +102,7 @@ export function useWellbeing() {
         setHasProfileDoc(snap.exists());
         if (snap.exists()) {
           const d = snap.data();
-          setSupportProfile({
+          const next: WellbeingSupportProfile = {
             sleep: Boolean(d.sleep),
             learning: Boolean(d.learning),
             focus: Boolean(d.focus),
@@ -74,13 +110,16 @@ export function useWellbeing() {
             toughTime: Boolean(d.toughTime),
             lowMood: Boolean(d.lowMood),
             updatedAt: d.updatedAt ?? null,
-          });
+          };
+          latestSupportRef.current = next;
+          setSupportProfile(next);
         } else {
+          latestSupportRef.current = DEFAULT_SUPPORT;
           setSupportProfile(DEFAULT_SUPPORT);
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, `users/${user.uid}/wellbeing/profile`);
+        reportListenerError(error, OperationType.GET, `users/${uid}/wellbeing/profile`);
       }
     );
 
@@ -90,7 +129,7 @@ export function useWellbeing() {
         setHasPrefsDoc(snap.exists());
         if (snap.exists()) {
           const d = snap.data();
-          setPreferences({
+          const nextPrefs: WellbeingPreferences = {
             campusCounsellingName:
               typeof d.campusCounsellingName === 'string' ? d.campusCounsellingName : null,
             campusCounsellingContact:
@@ -99,13 +138,16 @@ export function useWellbeing() {
               typeof d.campusCounsellingHours === 'string' ? d.campusCounsellingHours : null,
             onboardingCompletedAt: d.onboardingCompletedAt ?? null,
             updatedAt: d.updatedAt ?? null,
-          });
+          };
+          latestPrefsRef.current = nextPrefs;
+          setPreferences(nextPrefs);
         } else {
+          latestPrefsRef.current = DEFAULT_PREFERENCES;
           setPreferences(DEFAULT_PREFERENCES);
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, `users/${user.uid}/wellbeing/preferences`);
+        reportListenerError(error, OperationType.GET, `users/${uid}/wellbeing/preferences`);
       }
     );
 
@@ -113,91 +155,102 @@ export function useWellbeing() {
       unsubProfile();
       unsubPrefs();
     };
-  }, [user, canAccess]);
+  }, [uid, canAccess]);
 
   const markOnboardingSeen = useCallback(async () => {
-    if (!user) return;
+    if (!uid) return;
     setLocallyDismissed(true);
     try {
-      window.localStorage.setItem(onboardingDismissKey(user.uid), '1');
+      window.localStorage.setItem(onboardingDismissKey(uid), '1');
     } catch {
       // ignore storage errors
     }
-    const prefsRef = doc(db, 'users', user.uid, 'wellbeing', 'preferences');
+    const prefs = latestPrefsRef.current;
+    const prefsRef = doc(db, 'users', uid, 'wellbeing', 'preferences');
     try {
       await setDoc(prefsRef, {
-        campusCounsellingName: preferences.campusCounsellingName ?? null,
-        campusCounsellingContact: preferences.campusCounsellingContact ?? null,
-        campusCounsellingHours: preferences.campusCounsellingHours ?? null,
-        onboardingCompletedAt: preferences.onboardingCompletedAt ?? serverTimestamp(),
+        campusCounsellingName: prefs.campusCounsellingName ?? null,
+        campusCounsellingContact: prefs.campusCounsellingContact ?? null,
+        campusCounsellingHours: prefs.campusCounsellingHours ?? null,
+        onboardingCompletedAt: prefs.onboardingCompletedAt ?? serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/wellbeing/preferences`);
+      handleFirestoreError(error, OperationType.WRITE, `users/${uid}/wellbeing/preferences`);
     }
-  }, [user, preferences]);
+  }, [uid]);
 
   const saveSupportProfile = useCallback(
     async (next: Pick<WellbeingSupportProfile, WellbeingSupportKey>) => {
-      if (!user) return;
+      if (!uid) return;
       if (!canAccess) {
-        notifyBlocked(isEmailVerified, profile?.ageBand);
+        notifyBlocked(isEmailVerified, ageBand);
         return;
       }
-      const profileRef = doc(db, 'users', user.uid, 'wellbeing', 'profile');
-      try {
-        await setDoc(profileRef, {
-          sleep: Boolean(next.sleep),
-          learning: Boolean(next.learning),
-          focus: Boolean(next.focus),
-          social: Boolean(next.social),
-          toughTime: Boolean(next.toughTime),
-          lowMood: Boolean(next.lowMood),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/wellbeing/profile`);
-      }
+      const prev = latestSupportRef.current;
+      const cleanNext: Pick<WellbeingSupportProfile, WellbeingSupportKey> = {
+        sleep: Boolean(next.sleep),
+        learning: Boolean(next.learning),
+        focus: Boolean(next.focus),
+        social: Boolean(next.social),
+        toughTime: Boolean(next.toughTime),
+        lowMood: Boolean(next.lowMood),
+      };
+      const prevPick: Pick<WellbeingSupportProfile, WellbeingSupportKey> = {
+        sleep: prev.sleep,
+        learning: prev.learning,
+        focus: prev.focus,
+        social: prev.social,
+        toughTime: prev.toughTime,
+        lowMood: prev.lowMood,
+      };
+      if (shallowEqualRecord(prevPick, cleanNext)) return;
+      const optimistic: WellbeingSupportProfile = { ...prev, ...cleanNext };
+      latestSupportRef.current = optimistic;
+      setSupportProfile(optimistic);
+      supportWriterRef.current.schedule({ targetUid: uid, payload: cleanNext });
     },
-    [user, canAccess, isEmailVerified, profile?.ageBand]
+    [uid, canAccess, isEmailVerified, ageBand]
   );
 
   const toggleSupportKey = useCallback(
     async (key: WellbeingSupportKey) => {
+      const current = latestSupportRef.current;
       await saveSupportProfile({
-        sleep: supportProfile.sleep,
-        learning: supportProfile.learning,
-        focus: supportProfile.focus,
-        social: supportProfile.social,
-        toughTime: supportProfile.toughTime,
-        lowMood: supportProfile.lowMood,
-        [key]: !supportProfile[key],
+        sleep: current.sleep,
+        learning: current.learning,
+        focus: current.focus,
+        social: current.social,
+        toughTime: current.toughTime,
+        lowMood: current.lowMood,
+        [key]: !current[key],
       });
     },
-    [supportProfile, saveSupportProfile]
+    [saveSupportProfile]
   );
 
   const saveCampusCounselling = useCallback(
     async (input: { name: string; contact: string; hours: string }) => {
-      if (!user) return;
+      if (!uid) return;
       const clean = (v: string, max: number) => {
         const trimmed = v.trim().slice(0, max);
         return trimmed ? trimmed : null;
       };
-      const prefsRef = doc(db, 'users', user.uid, 'wellbeing', 'preferences');
+      const prefs = latestPrefsRef.current;
+      const prefsRef = doc(db, 'users', uid, 'wellbeing', 'preferences');
       try {
         await setDoc(prefsRef, {
           campusCounsellingName: clean(input.name, 120),
           campusCounsellingContact: clean(input.contact, 160),
           campusCounsellingHours: clean(input.hours, 120),
-          onboardingCompletedAt: preferences.onboardingCompletedAt ?? serverTimestamp(),
+          onboardingCompletedAt: prefs.onboardingCompletedAt ?? serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
       } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/wellbeing/preferences`);
+        handleFirestoreError(error, OperationType.WRITE, `users/${uid}/wellbeing/preferences`);
       }
     },
-    [user, preferences.onboardingCompletedAt]
+    [uid]
   );
 
   const shouldShowOnboarding =

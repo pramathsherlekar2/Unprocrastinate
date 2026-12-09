@@ -11,11 +11,11 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { useAuth } from '../auth/AuthContext';
 import type { ExamPlan, ExamPlanSession, ExamSubjectInput } from '../../types';
 
-export function useExamPlans() {
+export function useExamPlans(enabled = true) {
   const { user, authReady } = useAuth();
   const uid = user?.uid ?? null;
   const [plans, setPlans] = useState<ExamPlan[]>([]);
@@ -24,6 +24,10 @@ export function useExamPlans() {
   useEffect(() => {
     if (!authReady || !uid) {
       setPlans([]);
+      setLoading(false);
+      return;
+    }
+    if (!enabled) {
       setLoading(false);
       return;
     }
@@ -56,12 +60,12 @@ export function useExamPlans() {
       },
       (err) => {
         setLoading(false);
-        handleFirestoreError(err, OperationType.LIST, path);
+        reportListenerError(err, OperationType.LIST, path);
       }
     );
 
     return unsubscribe;
-  }, [authReady, uid]);
+  }, [authReady, uid, enabled]);
 
   const savePlan = useCallback(
     async (

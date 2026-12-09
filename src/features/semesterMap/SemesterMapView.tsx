@@ -13,6 +13,8 @@ import type {
   TaskItem,
 } from '../../types';
 import type { TaskInput } from '../todos/useTasks';
+import { usePetContext } from '../pets/PetContext';
+import { PetSvg } from '../pets/PetSvg';
 import { buildWorlds, MAP_THEMES, type MapBoss, type MapLevel, type MapWorld } from './semesterMapUtils';
 import type { SemesterMapApi } from './useSemesterMap';
 
@@ -65,11 +67,13 @@ const WorldColumn: React.FC<{
   onPickLevel: (w: MapWorld, l: MapLevel) => void;
   onPickBoss: (w: MapWorld, b: MapBoss) => void;
 }> = ({ world, theme, gentle, onPickLevel, onPickBoss }) => {
+  const petCtx = usePetContext();
   const t = MAP_THEMES[theme];
   const dark = theme === 'space';
   const hereIdx = world.levels.findIndex((l) => l.status !== 'done');
   const levels = gentle && world.nextLevel ? [world.nextLevel] : world.levels;
   const bosses = gentle ? [] : world.bosses;
+  const hasUpcomingBoss = !gentle && world.bosses.some((b) => !b.defeated && b.daysLeft >= 0);
 
   return (
     <div className="neo-card p-4 w-full md:w-[320px] shrink-0 space-y-3" style={{ background: t.bg, color: dark ? '#FFFDD0' : '#3F292B' }}>
@@ -126,9 +130,26 @@ const WorldColumn: React.FC<{
                 >
                   {l.status === 'done' ? '✓' : l.status === 'weak' ? '!' : world.levels.indexOf(l) + 1}
                   {isHere && (
-                    <span className="absolute -top-6 left-1/2 -translate-x-1/2 text-[1.125rem] motion-safe:animate-bounce" aria-label="you are here">
-                      📍
-                    </span>
+                    petCtx?.activePet && petCtx.settings.enabled ? (
+                      <span
+                        className="absolute -top-9 left-1/2 -translate-x-1/2 pointer-events-none"
+                        aria-label={hasUpcomingBoss ? `${petCtx.activePet.name} ready for exam boss` : 'you are here'}
+                      >
+                        <PetSvg
+                          species={petCtx.activePet.species}
+                          accessory={petCtx.activePet.activeAccessory}
+                          evolution={petCtx.activeEvolution}
+                          pose={hasUpcomingBoss ? 'idle' : 'wave'}
+                          prop={hasUpcomingBoss ? 'armour' : 'none'}
+                          animate={petCtx.animationsEnabled}
+                          size={44}
+                        />
+                      </span>
+                    ) : (
+                      <span className="absolute -top-6 left-1/2 -translate-x-1/2 text-[1.125rem] motion-safe:animate-bounce" aria-label="you are here">
+                        📍
+                      </span>
+                    )
                   )}
                 </button>
                 <span className="absolute left-[calc(50%+30px)] top-1/2 -translate-y-1/2 text-[0.6875rem] font-bold max-w-[110px] truncate opacity-85">

@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
 import { collection, doc, limit, onSnapshot, query, serverTimestamp, setDoc } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { newDocId } from '../../lib/dateKeys';
 import type { MapBossRecord, MapTheme, StudyUnit } from '../../types';
 import { useAuth } from '../auth/AuthContext';
 
-export function useSemesterMap() {
-  const { user, awardXp } = useAuth();
+export function useSemesterMap(enabled = true) {
+  const { user, authReady, awardXp } = useAuth();
   const uid = user?.uid ?? null;
   const [theme, setTheme] = useState<MapTheme>('sticker');
   const [clearedSubjectIds, setClearedSubjectIds] = useState<string[]>([]);
   const [bosses, setBosses] = useState<MapBossRecord[]>([]);
 
   useEffect(() => {
-    if (!uid) {
+    if (!authReady || !uid) {
       setBosses([]);
       setClearedSubjectIds([]);
       return;
     }
+    if (!enabled) return;
     const unsubSettings = onSnapshot(
       doc(db, 'users', uid, 'mapSettings', 'main'),
       (snap) => {
@@ -25,10 +26,10 @@ export function useSemesterMap() {
         setTheme(d?.theme === 'pixel' || d?.theme === 'ocean' || d?.theme === 'space' ? d.theme : 'sticker');
         setClearedSubjectIds(Array.isArray(d?.clearedSubjectIds) ? d!.clearedSubjectIds.map(String) : []);
       },
-      (err) => handleFirestoreError(err, OperationType.GET, `users/${uid}/mapSettings/main`)
+      (err) => reportListenerError(err, OperationType.GET, `users/${uid}/mapSettings/main`)
     );
     const unsubBosses = onSnapshot(
-      query(collection(db, 'users', uid, 'mapBosses'), limit(200)),
+      query(collection(db, 'users', uid, 'mapBosses'), limit(100)),
       (snap) =>
         setBosses(
           snap.docs.map((d) => {
@@ -41,13 +42,13 @@ export function useSemesterMap() {
             };
           })
         ),
-      (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/mapBosses`)
+      (err) => reportListenerError(err, OperationType.LIST, `users/${uid}/mapBosses`)
     );
     return () => {
       unsubSettings();
       unsubBosses();
     };
-  }, [uid]);
+  }, [authReady, uid, enabled]);
 
   const saveSettings = useCallback(
     async (next: { theme?: MapTheme; clearedSubjectIds?: string[] }) => {

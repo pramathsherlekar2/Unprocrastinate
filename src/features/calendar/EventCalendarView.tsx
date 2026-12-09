@@ -96,6 +96,8 @@ interface EventCalendarViewProps {
   onCreateTasks: (tasks: TaskInput[]) => Promise<void>;
   sleepQuietWindow?: SleepQuietWindow | null;
   ttsRate?: number;
+  hasMoreEvents?: boolean;
+  onLoadMoreEvents?: () => void;
 }
 
 const WEEKDAY_HEADERS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -139,6 +141,8 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
   onCreateTasks,
   sleepQuietWindow,
   ttsRate = 1,
+  hasMoreEvents = false,
+  onLoadMoreEvents,
 }) => {
   const [workspaceTab, setWorkspaceTab] = useState<CalendarWorkspaceTab>('events');
   const [viewMode, setViewMode] = useState<EventViewMode>('month');
@@ -859,6 +863,16 @@ export const EventCalendarView: React.FC<EventCalendarViewProps> = ({
                     </h3>
                     <div className="space-y-4">{pastEvents.slice(0, 2).map(renderEventCard)}</div>
                   </div>
+                )}
+
+                {hasMoreEvents && onLoadMoreEvents && (
+                  <button
+                    type="button"
+                    onClick={onLoadMoreEvents}
+                    className="w-full py-2.5 rounded-[14px] border-2 border-[#3F292B] bg-white hover:bg-[#FEFFAF] font-mono-label text-[0.8125rem] font-bold text-[#3F292B] cursor-pointer"
+                  >
+                    load more events
+                  </button>
                 )}
               </div>
             </aside>

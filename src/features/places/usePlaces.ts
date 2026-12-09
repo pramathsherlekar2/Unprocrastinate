@@ -10,7 +10,7 @@ import {
   serverTimestamp,
   setDoc,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { newDocId } from '../../lib/dateKeys';
 import type { Place } from '../../types';
 import { useAuth } from '../auth/AuthContext';
@@ -46,7 +46,7 @@ function getPosition(): Promise<{ lat: number; lng: number }> {
 }
 
 export function usePlaces() {
-  const { user } = useAuth();
+  const { user, authReady } = useAuth();
   const uid = user?.uid ?? null;
   const [places, setPlaces] = useState<Place[]>([]);
   const [activePlaceId, setActivePlaceId] = useState<string | null>(null);
@@ -61,7 +61,7 @@ export function usePlaces() {
   const [locationError, setLocationError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!uid) {
+    if (!authReady || !uid) {
       setPlaces([]);
       return;
     }
@@ -83,9 +83,9 @@ export function usePlaces() {
             };
           })
         ),
-      (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/places`)
+      (err) => reportListenerError(err, OperationType.LIST, `users/${uid}/places`)
     );
-  }, [uid]);
+  }, [authReady, uid]);
 
   const addPlace = useCallback(
     async (name: string, emoji: string, withLocation: boolean): Promise<string | null> => {

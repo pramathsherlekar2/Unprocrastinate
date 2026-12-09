@@ -769,6 +769,7 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
           onCta={() => setFilterMode('all')}
         />
       ) : (
+        <>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
           {filteredQuotes.map((q) => {
             const fontCss =
@@ -960,6 +961,18 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
             );
           })}
         </div>
+        {hypeWall.hasMoreQuotes && (
+          <div className="flex justify-center pt-2">
+            <button
+              type="button"
+              onClick={hypeWall.loadMoreQuotes}
+              className="neo-pill bg-white hover:bg-[#FEFFAF] text-[#3F292B] px-5 py-2 font-mono-label text-[0.8125rem] font-bold cursor-pointer"
+            >
+              load more quotes
+            </button>
+          </div>
+        )}
+        </>
       )}
       </>
       )}

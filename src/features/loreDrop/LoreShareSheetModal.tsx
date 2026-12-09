@@ -9,6 +9,7 @@ import {
   openWhatsAppCaptionFallback,
   renderLoreSlideImage,
   triggerBlobDownload,
+  type LoreSharePetInfo,
   type LoreShareSlideId,
 } from './shareCard';
 
@@ -25,6 +26,7 @@ interface LoreShareSheetModalProps {
   includeWellbeingInLore: boolean;
   loreFrame?: LoreFrameDef | null;
   activeBadge?: string | null;
+  pet?: LoreSharePetInfo | null;
 }
 
 export const LoreShareSheetModal: React.FC<LoreShareSheetModalProps> = ({
@@ -38,6 +40,7 @@ export const LoreShareSheetModal: React.FC<LoreShareSheetModalProps> = ({
   includeWellbeingInLore,
   loreFrame = null,
   activeBadge = null,
+  pet = null,
 }) => {
   const [selectedSlide, setSelectedSlide] = useState<LoreShareSlideId>(initialSlideId);
   const [blob, setBlob] = useState<Blob | null>(null);
@@ -79,6 +82,7 @@ export const LoreShareSheetModal: React.FC<LoreShareSheetModalProps> = ({
       includeWellbeingInLore,
       loreFrame,
       activeBadge,
+      pet,
     })
       .then((rendered) => {
         if (cancelled) return;
@@ -100,7 +104,7 @@ export const LoreShareSheetModal: React.FC<LoreShareSheetModalProps> = ({
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [isOpen, selectedSlide, stats, displayName, rest, includeWellbeingInLore, loreFrame, activeBadge]);
+  }, [isOpen, selectedSlide, stats, displayName, rest, includeWellbeingInLore, loreFrame, activeBadge, pet]);
 
   const fileName = useMemo(
     () => `lore-drop-${stats.monthKey}-${selectedSlide}.png`,
@@ -198,6 +202,7 @@ export const LoreShareSheetModal: React.FC<LoreShareSheetModalProps> = ({
           includeWellbeingInLore,
           loreFrame,
           activeBadge,
+          pet,
         });
         const name = `lore-drop-${stats.monthKey}-${slideId}.png`;
         files.push({
@@ -236,7 +241,7 @@ export const LoreShareSheetModal: React.FC<LoreShareSheetModalProps> = ({
     } finally {
       setBusyAction(null);
     }
-  }, [mainShareSlideIds, stats, displayName, rest, includeWellbeingInLore, caption]);
+  }, [mainShareSlideIds, stats, displayName, rest, includeWellbeingInLore, loreFrame, activeBadge, pet, caption]);
 
   if (!isOpen) return null;
 

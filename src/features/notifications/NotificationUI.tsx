@@ -1,6 +1,8 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
+import { usePetContext } from '../pets/PetContext';
+import { PetSvg } from '../pets/PetSvg';
 import type { NotificationSettings, NotificationTone, SmartAlert } from './useSmartNotifications';
 
 /* ---------------- In-app sticker banner with quick actions ---------------- */
@@ -33,6 +35,7 @@ export const NotificationBanner: React.FC<NotificationBannerProps> = ({
   onFocus,
   onOpenSection,
 }) => {
+  const petCtx = usePetContext();
   if (!alerts.length) return null;
   const alert = alerts[0];
   const pill = 'neo-pill px-3.5 py-1.5 cursor-pointer inline-flex items-center gap-1.5 min-h-[36px]';
@@ -44,8 +47,23 @@ export const NotificationBanner: React.FC<NotificationBannerProps> = ({
       className="mb-5 rounded-[24px] border-2 border-[#3F292B] shadow-[4px_4px_0_#3F292B] px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3"
       style={{ background: alert.urgent ? '#670626' : BANNER_BG[alert.kind], color: alert.urgent ? '#FFFDD0' : '#3F292B' }}
     >
-      <div className="flex items-start gap-2.5 min-w-0 flex-1">
-        <Emoji emoji={alert.emoji} size={24} />
+      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+        {petCtx?.activePet && petCtx.settings.enabled ? (
+          <div className="w-12 h-12 rounded-[14px] border-2 border-[#3F292B] bg-[#FFFDD0] flex items-center justify-center shrink-0">
+            <PetSvg
+              species={petCtx.activePet.species}
+              accessory={petCtx.activePet.activeAccessory}
+              evolution={petCtx.activeEvolution}
+              pose="wave"
+              prop="sign"
+              signText={alert.kind}
+              animate={petCtx.animationsEnabled}
+              size={46}
+            />
+          </div>
+        ) : (
+          <Emoji emoji={alert.emoji} size={24} />
+        )}
         <div className="min-w-0">
           <p className="font-bold text-[0.9375rem] leading-snug break-words">{alert.title}</p>
           <p className="text-[0.875rem] opacity-85">{alert.body}</p>

@@ -5,6 +5,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { SkeletonCard } from '../../components/Skeleton';
 import { triggerTaskConfetti } from '../../lib/confetti';
 import type { Habit, HabitLog } from '../../types';
+import { usePetContext } from '../pets/PetContext';
 import { HabitModal } from './HabitModal';
 import { HabitReport } from './HabitReport';
 import {
@@ -33,6 +34,8 @@ interface HabitTrackerViewProps {
   onToggleArchiveHabit: (habit: Habit) => Promise<void>;
   onDeleteHabit: (habitId: string) => Promise<void>;
   onToggleHabitLog: (habitId: string, dateKey: string) => Promise<void>;
+  hasMoreLogs?: boolean;
+  onLoadMoreLogs?: () => void;
 }
 
 export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
@@ -50,7 +53,10 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
   onToggleArchiveHabit,
   onDeleteHabit,
   onToggleHabitLog,
+  hasMoreLogs = false,
+  onLoadMoreLogs,
 }) => {
+  const petCtx = usePetContext();
   const [period, setPeriod] = useState<ReportPeriod>('weekly');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
@@ -255,7 +261,10 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
                       <button
                         type="button"
                         onClick={(e) => {
-                          if (!done) triggerTaskConfetti(e.currentTarget);
+                          if (!done) {
+                            triggerTaskConfetti(e.currentTarget);
+                            petCtx?.triggerHabitWatered(habit.name);
+                          }
                           void onToggleHabitLog(habit.id, zonedNow.dateKey);
                         }}
                         aria-label={
@@ -303,6 +312,24 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
+                      {/* Gentle habit sprout: blooms when watered today, rests calmly when waiting (never withers) */}
+                      <span
+                        title={
+                          done
+                            ? `${petCtx?.activePet?.name ?? 'pet'} watered this sprout today`
+                            : 'resting sprout — ready whenever you are'
+                        }
+                        aria-label={done ? 'watered habit sprout' : 'resting habit sprout'}
+                        className="w-7 h-7 rounded-full border border-[#3F292B]/30 bg-white/80 flex items-center justify-center shrink-0"
+                      >
+                        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M 6 17 L 18 17 L 16.5 21.5 L 7.5 21.5 Z" fill="#D8633A" stroke="#3F292B" strokeWidth="1.6" strokeLinejoin="round" />
+                          <line x1="12" y1="17" x2="12" y2={done ? '7' : '11'} stroke="#355E3B" strokeWidth="2" strokeLinecap="round" />
+                          <ellipse cx="9" cy={done ? '11' : '13'} rx="3.2" ry="2" transform="rotate(-25 9 12)" fill="#CAD183" stroke="#3F292B" strokeWidth="1.3" />
+                          <ellipse cx="15" cy={done ? '11' : '13'} rx="3.2" ry="2" transform="rotate(25 15 12)" fill="#93B85A" stroke="#3F292B" strokeWidth="1.3" />
+                          {done && <circle cx="12" cy="5.5" r="2.6" fill="#FFBDC5" stroke="#3F292B" strokeWidth="1.3" />}
+                        </svg>
+                      </span>
                       <span
                         title={`current streak: ${streaks.currentStreak} · best: ${streaks.bestStreak}`}
                         className="neo-pill bg-[#FFBDC5] text-[#3F292B] px-2.5 py-1 inline-flex items-center gap-1 tabular-nums"
@@ -382,13 +409,22 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
         </section>
 
         {/* Right: Report */}
-        <div className="lg:col-span-7">
+        <div className="lg:col-span-7 space-y-3">
           <HabitReport
             period={period}
             onPeriodChange={setPeriod}
             report={report}
             hasActiveHabits={activeHabits.length > 0}
           />
+          {hasMoreLogs && onLoadMoreLogs && (
+            <button
+              type="button"
+              onClick={onLoadMoreLogs}
+              className="w-full py-2.5 rounded-[14px] border-2 border-[#3F292B] bg-white hover:bg-[#FEFFAF] font-mono-label text-[0.8125rem] font-bold text-[#3F292B] cursor-pointer"
+            >
+              load older habit history
+            </button>
+          )}
         </div>
       </div>
 

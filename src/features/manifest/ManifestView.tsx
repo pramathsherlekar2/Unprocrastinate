@@ -194,6 +194,8 @@ export const ManifestView: React.FC<ManifestViewProps> = ({
               onAddItem={manifest.addVisionItem}
               onMoveItem={manifest.moveVisionItem}
               onDeleteItem={manifest.deleteVisionItem}
+              hasMoreVision={manifest.hasMoreVision}
+              onLoadMoreVision={manifest.loadMoreVision}
             />
           )}
 
@@ -227,6 +229,8 @@ export const ManifestView: React.FC<ManifestViewProps> = ({
               goals={manifest.goals}
               onAddScript={manifest.addScriptingEntry}
               onDeleteScript={manifest.deleteScriptingEntry}
+              hasMoreScripts={manifest.hasMoreScripts}
+              onLoadMoreScripts={manifest.loadMoreScripts}
             />
           )}
 

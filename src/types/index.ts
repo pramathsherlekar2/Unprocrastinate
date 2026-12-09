@@ -130,6 +130,7 @@ export interface UserProfile {
   goals?: string | null;
   ageBand?: AgeBand;
   ageConfirmedAt?: Timestamp | null;
+  petSettings?: PetSettings | null;
 }
 
 export type WellbeingSupportKey =
@@ -1431,16 +1432,66 @@ export type PetAccessoryId =
   | 'headband'
   | 'bow_tie'
   | 'wizard_hat'
-  | 'sun_shades';
+  | 'sun_shades'
+  | 'headphones'
+  | 'exam_armour';
+
+export type PetEvolutionStage = 'baby' | 'teen' | 'grown_up';
+
+export type PetTrickId = 'wave' | 'spin' | 'moonwalk' | 'backflip';
+
+export type PetRoomItemId = 'desk' | 'plant' | 'posters' | 'beanbag' | 'lamp' | 'rug';
+
+export type PetSize = 'sm' | 'md' | 'lg';
+
+export interface PetSettings {
+  enabled: boolean;
+  size: PetSize;
+  stayStill: boolean;
+  hideDuringFocus: boolean;
+}
+
+export type PetPose =
+  | 'idle'
+  | 'walk'
+  | 'sit'
+  | 'sleep'
+  | 'jump'
+  | 'wave'
+  | 'dance'
+  | 'backflip'
+  | 'moonwalk'
+  | 'spin'
+  | 'wiggle'
+  | 'stretch';
+
+export type PetProp =
+  | 'none'
+  | 'coffee'
+  | 'desk_book'
+  | 'water'
+  | 'envelope'
+  | 'done_basket'
+  | 'watering_can'
+  | 'sign'
+  | 'umbrella'
+  | 'heart'
+  | 'armour'
+  | 'lamp_bed';
 
 export interface PetCompanion {
   id: string;
   species: PetSpeciesId;
   name: string;
   level: number;
+  evolutionStage?: PetEvolutionStage;
   accessories: PetAccessoryId[];
   activeAccessory: PetAccessoryId;
+  unlockedTricks?: PetTrickId[];
+  roomItems?: PetRoomItemId[];
+  placedRoomItems?: PetRoomItemId[];
   unlockedAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
+
 

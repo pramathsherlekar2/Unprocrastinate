@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   deleteUser,
@@ -41,13 +41,17 @@ import {
 } from '../../lib/ageGate';
 import { trackEvent } from '../../lib/analytics';
 import { getDeviceTimezone } from '../../lib/date';
+import { createDebouncedWriter } from '../../lib/debounce';
 import { compressImageToDataUrl, saveUserFile } from '../../lib/fileStore';
 import {
   auth,
   db,
   googleProvider,
   handleFirestoreError,
+  isQuotaExceededError,
   OperationType,
+  QUOTA_EXCEEDED_MESSAGE,
+  reportListenerError,
 } from '../../lib/firebase';
 import { validatePasswordPolicy } from '../../lib/passwordPolicy';
 import {
@@ -56,6 +60,7 @@ import {
 } from '../rewards/levelSystem';
 import {
   type AgeBand,
+  type PetSettings,
   type ProfileDetailsInput,
   type ThemeId,
   type UnlockedRewardsSummary,
@@ -128,6 +133,8 @@ interface AuthContextValue {
   user: User | null;
   profile: UserProfile | null;
   profileLoaded: boolean;
+  profileError: string | null;
+  retryProfileLoad: () => void;
   authReady: boolean;
   isEmailVerified: boolean;
   needsAgeGate: boolean;
@@ -159,6 +166,7 @@ interface AuthContextValue {
   syncStreak: (streak: number) => Promise<void>;
   selectReward: (theme: ThemeId, sticker: string) => Promise<void>;
   equipRewards: (patch: EquipRewardsPatch) => Promise<void>;
+  updatePetSettings: (petSettings: PetSettings) => Promise<void>;
   setMemoryEnabled: (enabled: boolean) => Promise<void>;
   updateProfileDetails: (input: ProfileDetailsInput) => Promise<void>;
   uploadAvatar: (image: Blob) => Promise<void>;
@@ -303,6 +311,19 @@ function buildUserProfile(firebaseUser: User, data: Record<string, unknown>): Us
     goals: typeof data.goals === 'string' ? data.goals : null,
     ageBand,
     ageConfirmedAt: (data.ageConfirmedAt as UserProfile['ageConfirmedAt']) ?? null,
+    petSettings:
+      data.petSettings && typeof data.petSettings === 'object'
+        ? {
+            enabled: (data.petSettings as Partial<PetSettings>).enabled !== false,
+            size:
+              (data.petSettings as Partial<PetSettings>).size === 'sm' ||
+              (data.petSettings as Partial<PetSettings>).size === 'lg'
+                ? (data.petSettings as Partial<PetSettings>).size!
+                : 'md',
+            stayStill: Boolean((data.petSettings as Partial<PetSettings>).stayStill),
+            hideDuringFocus: Boolean((data.petSettings as Partial<PetSettings>).hideDuringFocus),
+          }
+        : null,
   };
 }
 
@@ -318,14 +339,17 @@ async function createUserDocFromMeta(
   firebaseUser: User,
   opts: {
     explicitName?: string;
+    knownMissing?: boolean;
   }
-): Promise<boolean> {
-  if (!checkUserEmailVerified(firebaseUser)) return false;
+): Promise<{ created: boolean; localData?: Record<string, unknown> }> {
+  if (!checkUserEmailVerified(firebaseUser)) return { created: false };
   const userRef = doc(db, 'users', firebaseUser.uid);
   const path = `users/${firebaseUser.uid}`;
   try {
-    const snap = await getDoc(userRef);
-    if (snap.exists()) return true;
+    if (!opts.knownMissing) {
+      const snap = await getDoc(userRef);
+      if (snap.exists()) return { created: true, localData: snap.data() };
+    }
 
     const displayName =
       opts.explicitName?.trim() ||
@@ -333,7 +357,7 @@ async function createUserDocFromMeta(
       firebaseUser.email?.split('@')[0] ||
       'Student';
 
-    await setDoc(userRef, {
+    const localData: Record<string, unknown> = {
       name: displayName.slice(0, 120),
       email: (firebaseUser.email || '').slice(0, 254),
       photoURL: firebaseUser.photoURL || null,
@@ -341,22 +365,36 @@ async function createUserDocFromMeta(
       xp: 0,
       level: 0,
       currentStreak: 0,
-      createdAt: serverTimestamp(),
+      createdAt: null,
       ageBand: '18+',
+      ageConfirmedAt: null,
+    };
+
+    await setDoc(userRef, {
+      ...localData,
+      createdAt: serverTimestamp(),
       ageConfirmedAt: serverTimestamp(),
     });
     void trackEvent('sign_up');
-    return true;
+    return { created: true, localData };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
-    return false;
+    return { created: false };
   }
+}
+
+function toProfileReadErrorMessage(err: unknown): string {
+  return isQuotaExceededError(err)
+    ? QUOTA_EXCEEDED_MESSAGE
+    : 'could not load your profile right now — please check your connection and try again.';
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileReloadKey, setProfileReloadKey] = useState(0);
   const [needsAgeGate, setNeedsAgeGate] = useState(false);
   const [isBlockedUnder18Account, setIsBlockedUnder18Account] = useState(false);
   const [under18Notice, setUnder18Notice] = useState(false);
@@ -366,6 +404,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // In-memory only (never persisted to localStorage/sessionStorage)
   const [calendarAccessToken, setCalendarAccessToken] = useState<string | null>(null);
   const [levelUpEvent, setLevelUpEvent] = useState<LevelUpEvent | null>(null);
+  const lastSyncedLevelKeyRef = useRef<string | null>(null);
+  const userUid = user?.uid ?? null;
 
   const dismissUnder18Notice = useCallback(() => {
     setUnder18Notice(false);
@@ -373,6 +413,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const dismissLevelUp = useCallback(() => {
     setLevelUpEvent(null);
+  }, []);
+
+  const retryProfileLoad = useCallback(() => {
+    setProfileError(null);
+    setProfileReloadKey((k) => k + 1);
   }, []);
 
   useEffect(() => {
@@ -395,6 +440,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setCalendarAccessToken(null);
           setProfile(null);
           setProfileLoaded(false);
+          setProfileError(null);
           setNeedsAgeGate(false);
           setIsBlockedUnder18Account(false);
           setUser(null);
@@ -411,6 +457,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       setProfile(null);
       setProfileLoaded(false);
+      setProfileError(null);
       setNeedsAgeGate(false);
       setIsBlockedUnder18Account(false);
       setUser(firebaseUser);
@@ -422,7 +469,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // 30-day inactivity timeout watcher
   useEffect(() => {
-    if (!user) return;
+    if (!userUid) return;
     let lastWritten = Date.now();
     writeLastActiveMs(lastWritten);
 
@@ -454,7 +501,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.removeEventListener('focus', checkInactivity);
       window.clearInterval(intervalId);
     };
-  }, [user]);
+  }, [userUid]);
 
   const isEmailVerified = useMemo(() => {
     void verificationVersion;
@@ -475,6 +522,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearPendingSignupMeta();
         const data = snap.data();
         const gateState = classifyUserAgeGate(data);
+        setProfileError(null);
         setProfile(buildUserProfile(firebaseUser, data));
         setIsBlockedUnder18Account(gateState === 'blocked_under_18');
         setNeedsAgeGate(gateState === 'needs_age_gate');
@@ -485,6 +533,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Never rely on localStorage/sessionStorage pending signup data for Google users.
       const pendingMeta = !isGoogle ? readPendingSignupMeta(firebaseUser.uid) : null;
       if (!pendingMeta) {
+        setProfileError(null);
         setProfile(null);
         setIsBlockedUnder18Account(false);
         setNeedsAgeGate(true);
@@ -492,80 +541,87 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      const created = await createUserDocFromMeta(firebaseUser, {
+      const result = await createUserDocFromMeta(firebaseUser, {
         explicitName: firebaseUser.displayName ?? undefined,
+        knownMissing: true,
       });
-      if (created) {
+      if (result.created && result.localData) {
         clearPendingSignupMeta();
-        const freshSnap = await getDoc(userRef);
-        if (freshSnap.exists()) {
-          const data = freshSnap.data();
-          const gateState = classifyUserAgeGate(data);
-          setProfile(buildUserProfile(firebaseUser, data));
-          setIsBlockedUnder18Account(gateState === 'blocked_under_18');
-          setNeedsAgeGate(gateState === 'needs_age_gate');
-          setProfileLoaded(true);
-          return;
-        }
+        const gateState = classifyUserAgeGate(result.localData);
+        setProfileError(null);
+        setProfile(buildUserProfile(firebaseUser, result.localData));
+        setIsBlockedUnder18Account(gateState === 'blocked_under_18');
+        setNeedsAgeGate(gateState === 'needs_age_gate');
+        setProfileLoaded(true);
+        return;
       }
 
+      setProfileError(null);
       setProfile(null);
       setIsBlockedUnder18Account(false);
       setNeedsAgeGate(true);
       setProfileLoaded(true);
     } catch (err) {
       console.error('[auth] profile bootstrap check failed:', err);
+      // Never open the 18+ gate when reading the profile failed (e.g. quota exceeded or offline).
       setProfile(null);
       setIsBlockedUnder18Account(false);
-      setNeedsAgeGate(true);
+      setNeedsAgeGate(false);
+      setProfileError(toProfileReadErrorMessage(err));
       setProfileLoaded(true);
     }
   }, []);
 
   useEffect(() => {
-    if (!authReady || !user || !isEmailVerified) {
+    const activeUser = auth.currentUser ?? user;
+    if (!authReady || !userUid || !activeUser || !isEmailVerified) {
       setProfile(null);
       setProfileLoaded(false);
+      setProfileError(null);
       setCustomAvatar(null);
       setNeedsAgeGate(false);
       setIsBlockedUnder18Account(false);
       return;
     }
 
-    const uid = user.uid;
-    const path = `users/${uid}`;
-    const userRef = doc(db, 'users', uid);
-    const isGoogle = isGoogleAuthUser(user);
+    const path = `users/${userUid}`;
+    const userRef = doc(db, 'users', userUid);
+    const isGoogle = isGoogleAuthUser(activeUser);
     if (isGoogle) {
       clearPendingSignupMeta();
     }
-    const pendingMeta = !isGoogle ? readPendingSignupMeta(uid) : null;
+    const pendingMeta = !isGoogle ? readPendingSignupMeta(userUid) : null;
 
     setProfile(null);
     setProfileLoaded(false);
+    setProfileError(null);
     setNeedsAgeGate(false);
     setIsBlockedUnder18Account(false);
 
     let cancelled = false;
     let awaitingBootstrap = Boolean(pendingMeta);
     let resolvedFromSnapshot = false;
+    let bootstrapFailed = false;
 
     const unsubscribe = onSnapshot(
       userRef,
       (snapshot) => {
         if (cancelled) return;
+        const currentUser = auth.currentUser ?? activeUser;
         if (snapshot.exists()) {
           awaitingBootstrap = false;
           resolvedFromSnapshot = true;
           clearPendingSignupMeta();
           const data = snapshot.data();
           const gateState = classifyUserAgeGate(data);
+          setProfileError(null);
           setIsBlockedUnder18Account(gateState === 'blocked_under_18');
           setNeedsAgeGate(gateState === 'needs_age_gate');
-          setProfile(buildUserProfile(user, data));
+          setProfile(buildUserProfile(currentUser, data));
           setProfileLoaded(true);
-        } else if (!awaitingBootstrap) {
+        } else if (!awaitingBootstrap && !snapshot.metadata.fromCache) {
           resolvedFromSnapshot = true;
+          setProfileError(null);
           setProfile(null);
           setIsBlockedUnder18Account(false);
           setNeedsAgeGate(true);
@@ -576,11 +632,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (cancelled) return;
         awaitingBootstrap = false;
         resolvedFromSnapshot = true;
+        // Never show the 18+ screen when reading the profile fails.
         setProfile(null);
         setIsBlockedUnder18Account(false);
-        setNeedsAgeGate(true);
+        setNeedsAgeGate(false);
+        setProfileError(toProfileReadErrorMessage(error));
         setProfileLoaded(true);
-        handleFirestoreError(error, OperationType.GET, path);
+        reportListenerError(error, OperationType.GET, path);
       }
     );
 
@@ -589,31 +647,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
           const snap = await getDoc(userRef);
           if (cancelled) return;
+          const currentUser = auth.currentUser ?? activeUser;
           if (!snap.exists()) {
-            const created = await createUserDocFromMeta(user, {
-              explicitName: user.displayName ?? undefined,
+            const result = await createUserDocFromMeta(currentUser, {
+              explicitName: currentUser.displayName ?? undefined,
+              knownMissing: true,
             });
             if (cancelled) return;
-            if (created) {
+            if (result.created && result.localData) {
               clearPendingSignupMeta();
-              const freshSnap = await getDoc(userRef);
-              if (cancelled) return;
-              if (freshSnap.exists()) {
-                resolvedFromSnapshot = true;
-                const data = freshSnap.data();
-                const gateState = classifyUserAgeGate(data);
-                setIsBlockedUnder18Account(gateState === 'blocked_under_18');
-                setNeedsAgeGate(gateState === 'needs_age_gate');
-                setProfile(buildUserProfile(user, data));
-                setProfileLoaded(true);
-              }
+              resolvedFromSnapshot = true;
+              const gateState = classifyUserAgeGate(result.localData);
+              setProfileError(null);
+              setIsBlockedUnder18Account(gateState === 'blocked_under_18');
+              setNeedsAgeGate(gateState === 'needs_age_gate');
+              setProfile(buildUserProfile(currentUser, result.localData));
+              setProfileLoaded(true);
             }
           }
         } catch (err) {
+          bootstrapFailed = true;
           console.error('[auth] email signup profile bootstrap failed:', err);
+          if (!cancelled) {
+            setProfile(null);
+            setIsBlockedUnder18Account(false);
+            setNeedsAgeGate(false);
+            setProfileError(toProfileReadErrorMessage(err));
+            setProfileLoaded(true);
+          }
         } finally {
           awaitingBootstrap = false;
-          if (!cancelled && !resolvedFromSnapshot) {
+          if (!cancelled && !resolvedFromSnapshot && !bootstrapFailed) {
+            setProfileError(null);
             setProfile(null);
             setIsBlockedUnder18Account(false);
             setNeedsAgeGate(true);
@@ -627,20 +692,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       cancelled = true;
       unsubscribe();
     };
-  }, [authReady, user, isEmailVerified]);
+  }, [authReady, userUid, isEmailVerified, profileReloadKey]);
 
   const hasAdultProfile = Boolean(
-    authReady && user && isEmailVerified && profile?.ageBand === '18+'
+    authReady && userUid && isEmailVerified && profile?.ageBand === '18+'
   );
 
   // Sync existing users onto the infinite curve without ever lowering stored level
+  const profileXp = profile?.xp ?? 0;
+  const profileLevel = profile?.level ?? 0;
+  const unlockedHighest = profile?.unlockedRewards?.highestLevel ?? -1;
+
   useEffect(() => {
-    if (!hasAdultProfile || !user || !profile) return;
-    const computedLevel = computeLevelFromXp(profile.xp, profile.level);
-    const shouldRaiseLevel = computedLevel > profile.level;
-    const missingUnlockedSummary =
-      computedLevel > 0 && (!profile.unlockedRewards || profile.unlockedRewards.highestLevel < computedLevel);
+    if (!hasAdultProfile || !userUid) return;
+    const computedLevel = computeLevelFromXp(profileXp, profileLevel);
+    const shouldRaiseLevel = computedLevel > profileLevel;
+    const missingUnlockedSummary = computedLevel > 0 && unlockedHighest < computedLevel;
     if (!shouldRaiseLevel && !missingUnlockedSummary) return;
+
+    const syncKey = `${userUid}:${computedLevel}:${profileLevel}:${unlockedHighest}`;
+    if (lastSyncedLevelKeyRef.current === syncKey) return;
+    lastSyncedLevelKeyRef.current = syncKey;
 
     const patch: Record<string, unknown> = {
       unlockedRewards: buildUnlockedRewardsSummary(computedLevel),
@@ -648,19 +720,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (shouldRaiseLevel) {
       patch.level = computedLevel;
     }
-    void updateDoc(doc(db, 'users', user.uid), patch).catch((err) => {
+    void updateDoc(doc(db, 'users', userUid), patch).catch((err) => {
+      lastSyncedLevelKeyRef.current = null;
       console.warn('[auth] could not sync infinite level metadata:', err);
     });
-  }, [hasAdultProfile, user, profile]);
+  }, [hasAdultProfile, userUid, profileXp, profileLevel, unlockedHighest]);
 
   useEffect(() => {
-    if (!hasAdultProfile || !user) {
+    if (!hasAdultProfile || !userUid) {
       setCustomAvatar(null);
       return;
     }
 
     const unsubscribeAvatar = onSnapshot(
-      doc(db, 'users', user.uid, 'files', AVATAR_FILE_ID),
+      doc(db, 'users', userUid, 'files', AVATAR_FILE_ID),
       (snap) => {
         const dataUrl = snap.exists() ? snap.data().dataUrl : null;
         setCustomAvatar(
@@ -676,7 +749,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubscribeAvatar();
       setCustomAvatar(null);
     };
-  }, [hasAdultProfile, user]);
+  }, [hasAdultProfile, userUid]);
 
   const effectiveProfile = useMemo<UserProfile | null>(
     () => (profile ? { ...profile, photoURL: customAvatar ?? profile.photoURL } : null),
@@ -753,10 +826,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const userRef = doc(db, 'users', current.uid);
+    let nextProfile: UserProfile | null = null;
     const snap = await getDoc(userRef);
 
     if (snap.exists()) {
-      const gateState = classifyUserAgeGate(snap.data());
+      const data = snap.data();
+      const gateState = classifyUserAgeGate(data);
       if (gateState === 'blocked_under_18') {
         setIsBlockedUnder18Account(true);
         setNeedsAgeGate(false);
@@ -770,32 +845,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           });
         } catch (err) {
           console.error('[auth] failed to save age confirmation:', err);
-          throw new Error('Could not save your 18+ confirmation right now. Please try again.');
+          throw new Error(
+            isQuotaExceededError(err)
+              ? QUOTA_EXCEEDED_MESSAGE
+              : 'Could not save your 18+ confirmation right now. Please try again.'
+          );
         }
       }
+      nextProfile = buildUserProfile(current, { ...data, ageBand: '18+' });
     } else {
-      let created = false;
       try {
-        created = await createUserDocFromMeta(current, {
+        const result = await createUserDocFromMeta(current, {
           explicitName: current.displayName ?? undefined,
+          knownMissing: true,
         });
+        if (!result.created || !result.localData) {
+          throw new Error('Could not finish creating your profile.');
+        }
+        nextProfile = buildUserProfile(current, result.localData);
       } catch (err) {
         console.error('[auth] failed to create profile after age confirmation:', err);
-        throw new Error('Could not finish creating your profile. Please try again.');
+        throw new Error(
+          isQuotaExceededError(err)
+            ? QUOTA_EXCEEDED_MESSAGE
+            : 'Could not finish creating your profile. Please try again.'
+        );
       }
-      if (!created) throw new Error('Could not finish creating your profile.');
     }
 
     clearPendingSignupMeta();
-    const freshSnap = await getDoc(userRef);
-    if (!freshSnap.exists()) {
-      throw new Error('Could not load your profile after confirming age.');
-    }
-    const nextProfile = buildUserProfile(current, freshSnap.data());
-    if (nextProfile.ageBand !== '18+') {
-      throw new Error('Age confirmation did not finish saving. Please try again.');
-    }
-
+    setProfileError(null);
     setProfile(nextProfile);
     setProfileLoaded(true);
     setIsBlockedUnder18Account(false);
@@ -809,14 +888,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (current) {
       let docExists = Boolean(profile);
-      try {
-        const snap = await getDoc(doc(db, 'users', current.uid));
-        docExists = snap.exists();
-      } catch {
-        // Safely sign out without deleting Auth user if profile lookup fails
-        setUnder18Notice(true);
-        await signOut(auth).catch(() => undefined);
-        return;
+      if (!profileLoaded) {
+        try {
+          const snap = await getDoc(doc(db, 'users', current.uid));
+          docExists = snap.exists();
+        } catch {
+          // Safely sign out without deleting Auth user if profile lookup fails
+          setUnder18Notice(true);
+          await signOut(auth).catch(() => undefined);
+          return;
+        }
       }
 
       if (docExists) {
@@ -857,6 +938,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     clearLastActiveMs();
     clearPendingSignupMeta();
     setCalendarAccessToken(null);
+    setProfileError(null);
     setNeedsAgeGate(false);
     setIsBlockedUnder18Account(false);
     await signOut(auth);
@@ -1008,18 +1090,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const syncStreak = async (streak: number) => {
-    if (!user || !profile) return;
-    if (profile.currentStreak === streak) return;
-    const path = `users/${user.uid}`;
-    try {
-      await updateDoc(doc(db, 'users', user.uid), {
-        currentStreak: Math.max(0, streak),
-      });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, path);
-    }
-  };
+  const lastSyncedStreakRef = useRef<number | null>(null);
+  const streakWriterRef = useRef(
+    createDebouncedWriter<{ uid: string; streak: number }>(async ({ uid, streak }) => {
+      const path = `users/${uid}`;
+      try {
+        await updateDoc(doc(db, 'users', uid), {
+          currentStreak: Math.max(0, streak),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
+    }, 600)
+  );
+
+  useEffect(() => {
+    lastSyncedStreakRef.current = profile?.currentStreak ?? null;
+  }, [userUid, profile?.currentStreak]);
+
+  useEffect(() => {
+    const writer = streakWriterRef.current;
+    return () => {
+      writer.cancel();
+    };
+  }, [userUid]);
+
+  const syncStreak = useCallback(
+    async (streak: number) => {
+      if (!userUid || !profile) return;
+      const clamped = Math.max(0, streak);
+      if (profile.currentStreak === clamped || lastSyncedStreakRef.current === clamped) {
+        return;
+      }
+      lastSyncedStreakRef.current = clamped;
+      streakWriterRef.current.schedule({ uid: userUid, streak: clamped });
+    },
+    [userUid, profile]
+  );
 
   const selectReward = async (theme: ThemeId, sticker: string) => {
     if (!user) return;
@@ -1047,6 +1154,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const path = `users/${user.uid}`;
     try {
       await updateDoc(doc(db, 'users', user.uid), payload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  };
+
+  const updatePetSettings = async (petSettings: PetSettings) => {
+    if (!user) return;
+    const path = `users/${user.uid}`;
+    try {
+      await updateDoc(doc(db, 'users', user.uid), { petSettings });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
     }
@@ -1310,6 +1427,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         profile: effectiveProfile,
         profileLoaded,
+        profileError,
+        retryProfileLoad,
         authReady,
         isEmailVerified,
         needsAgeGate,
@@ -1336,6 +1455,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         syncStreak,
         selectReward,
         equipRewards,
+        updatePetSettings,
         setMemoryEnabled,
         updateProfileDetails,
         uploadAvatar,

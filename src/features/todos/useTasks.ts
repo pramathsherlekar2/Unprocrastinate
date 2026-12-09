@@ -14,7 +14,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { trackEvent } from '../../lib/analytics';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { useAuth } from '../auth/AuthContext';
 import {
   TASK_XP_BY_QUADRANT,
@@ -100,6 +100,7 @@ export function useTasks() {
   const uid = user?.uid ?? null;
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [tasksLimit, setTasksLimit] = useState<number>(150);
 
   useEffect(() => {
     if (!authReady || !uid) {
@@ -110,7 +111,7 @@ export function useTasks() {
 
     setLoading(true);
     const path = `users/${uid}/tasks`;
-    const q = query(collection(db, path), orderBy('order', 'asc'), limit(200));
+    const q = query(collection(db, path), orderBy('order', 'asc'), limit(tasksLimit));
 
     const unsubscribe = onSnapshot(
       q,
@@ -143,12 +144,16 @@ export function useTasks() {
       },
       (error) => {
         setLoading(false);
-        handleFirestoreError(error, OperationType.LIST, path);
+        reportListenerError(error, OperationType.LIST, path);
       }
     );
 
     return unsubscribe;
-  }, [authReady, uid]);
+  }, [authReady, uid, tasksLimit]);
+
+  const loadMoreTasks = useCallback(() => {
+    setTasksLimit((n) => n + 100);
+  }, []);
 
   const addTask = useCallback(
     async (input: TaskInput): Promise<string | null> => {
@@ -480,6 +485,8 @@ export function useTasks() {
   return {
     tasks,
     loading,
+    hasMoreTasks: tasks.length >= tasksLimit,
+    loadMoreTasks,
     addTask,
     rescheduleTask,
     setTaskPlace,

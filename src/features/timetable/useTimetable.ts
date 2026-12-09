@@ -10,7 +10,7 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { useAuth } from '../auth/AuthContext';
 import type { TimetableColor, TimetableSlot } from '../../types';
 
@@ -38,7 +38,7 @@ export function useTimetable() {
 
     setLoading(true);
     const path = `users/${uid}/timetable`;
-    const q = query(collection(db, path), limit(200));
+    const q = query(collection(db, path), limit(100));
 
     const unsubscribe = onSnapshot(
       q,
@@ -63,7 +63,7 @@ export function useTimetable() {
       },
       (err) => {
         setLoading(false);
-        handleFirestoreError(err, OperationType.LIST, path);
+        reportListenerError(err, OperationType.LIST, path);
       }
     );
 

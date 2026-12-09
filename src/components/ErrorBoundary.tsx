@@ -1,4 +1,5 @@
 import React from 'react';
+import { isQuotaExceededError, QUOTA_EXCEEDED_MESSAGE } from '../lib/firebase';
 import { Emoji } from './Emoji';
 
 interface State {
@@ -24,6 +25,9 @@ export class ErrorBoundary extends React.Component<
       }
     } catch {
       // keep raw message
+    }
+    if (isQuotaExceededError(display) || isQuotaExceededError(error)) {
+      display = QUOTA_EXCEEDED_MESSAGE;
     }
     return { hasError: true, message: display };
   }

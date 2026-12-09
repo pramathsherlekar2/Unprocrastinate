@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   collection,
   deleteDoc,
@@ -12,7 +12,8 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { createDebouncedWriter, shallowEqualRecord } from '../../lib/debounce';
+import { auth, db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { notifyBlocked } from './blockedNotice';
 import type {
   ToughTimeSupportConfig,
@@ -52,43 +53,88 @@ export function buildContactLink(contact: TrustedContact, message: string): stri
   return `sms:${contact.value}?&body=${text}`;
 }
 
-export function useToughTimeSupport(supportToughTimeEnabled: boolean) {
+export function useToughTimeSupport(
+  supportToughTimeEnabled: boolean,
+  options?: { needJournal?: boolean; needContacts?: boolean }
+) {
+  const needJournal = options?.needJournal ?? true;
+  const needContacts = options?.needContacts ?? true;
+
   const { user, isEmailVerified, profile } = useAuth();
-  const canAccess = Boolean(user && isEmailVerified && profile?.ageBand === '18+');
   const uid = user?.uid ?? null;
+  const ageBand = profile?.ageBand;
+  const canAccess = Boolean(uid && isEmailVerified && ageBand === '18+');
 
   const [config, setConfig] = useState<ToughTimeSupportConfig>(DEFAULT_CONFIG);
   const [journal, setJournal] = useState<WellbeingJournalEntry[]>([]);
+  const [journalLimit, setJournalLimit] = useState(30);
   const [contacts, setContacts] = useState<TrustedContact[]>([]);
+  const latestConfigRef = useRef<ToughTimeSupportConfig>(DEFAULT_CONFIG);
 
   const toughTimeEnabled = canAccess && (supportToughTimeEnabled || config.manualEnabled);
 
+  const configWriterRef = useRef(
+    createDebouncedWriter<{ targetUid: string; next: ToughTimeSupportConfig }>(
+      async ({ targetUid, next }) => {
+        const path = `users/${targetUid}/wellbeing/toughTimeConfig`;
+        try {
+          await setDoc(doc(db, 'users', targetUid, 'wellbeing', 'toughTimeConfig'), {
+            manualEnabled: Boolean(next.manualEnabled),
+            calmInterface: Boolean(next.calmInterface),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          handleFirestoreError(err, OperationType.WRITE, path);
+        }
+      },
+      400
+    )
+  );
+
+  useEffect(() => {
+    return () => {
+      void configWriterRef.current.flush();
+    };
+  }, []);
+
   useEffect(() => {
     if (!uid || !canAccess) {
+      configWriterRef.current.cancel();
+      latestConfigRef.current = DEFAULT_CONFIG;
       setConfig(DEFAULT_CONFIG);
       setJournal([]);
       setContacts([]);
       return;
     }
     const cfgPath = `users/${uid}/wellbeing/toughTimeConfig`;
-    const unsubCfg = onSnapshot(
+    return onSnapshot(
       doc(db, 'users', uid, 'wellbeing', 'toughTimeConfig'),
       (snap) => {
         const d = snap.data();
-        setConfig({
+        const next: ToughTimeSupportConfig = {
           manualEnabled: Boolean(d?.manualEnabled),
           calmInterface: Boolean(d?.calmInterface),
-        });
+        };
+        latestConfigRef.current = next;
+        setConfig(next);
       },
-      (err) => handleFirestoreError(err, OperationType.GET, cfgPath)
+      (err) => reportListenerError(err, OperationType.GET, cfgPath)
     );
+  }, [uid, canAccess]);
+
+  useEffect(() => {
+    if (!uid || !canAccess) {
+      setJournal([]);
+      return;
+    }
+    if (!toughTimeEnabled || !needJournal) return;
 
     const journalPath = `users/${uid}/wellbeing/toughTime/journal`;
-    const unsubJournal = onSnapshot(
+    return onSnapshot(
       query(
         collection(db, 'users', uid, 'wellbeing', 'toughTime', 'journal'),
         orderBy('createdAt', 'desc'),
-        limit(60)
+        limit(journalLimit)
       ),
       (snap) => {
         setJournal(
@@ -105,11 +151,23 @@ export function useToughTimeSupport(supportToughTimeEnabled: boolean) {
           })
         );
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, journalPath)
+      (err) => reportListenerError(err, OperationType.LIST, journalPath)
     );
+  }, [uid, canAccess, toughTimeEnabled, needJournal, journalLimit]);
+
+  const loadMoreJournal = useCallback(() => {
+    setJournalLimit((n) => n + 30);
+  }, []);
+
+  useEffect(() => {
+    if (!uid || !canAccess) {
+      setContacts([]);
+      return;
+    }
+    if (!needContacts) return;
 
     const contactsPath = `users/${uid}/wellbeing/toughTime/contacts`;
-    const unsubContacts = onSnapshot(
+    return onSnapshot(
       query(
         collection(db, 'users', uid, 'wellbeing', 'toughTime', 'contacts'),
         orderBy('createdAt', 'asc'),
@@ -132,35 +190,24 @@ export function useToughTimeSupport(supportToughTimeEnabled: boolean) {
           })
         );
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, contactsPath)
+      (err) => reportListenerError(err, OperationType.LIST, contactsPath)
     );
-
-    return () => {
-      unsubCfg();
-      unsubJournal();
-      unsubContacts();
-    };
-  }, [uid, canAccess]);
+  }, [uid, canAccess, needContacts]);
 
   const saveConfig = useCallback(
     async (patch: Partial<Omit<ToughTimeSupportConfig, 'updatedAt'>>) => {
       if (!uid || !canAccess) {
-        notifyBlocked(isEmailVerified, profile?.ageBand);
+        notifyBlocked(isEmailVerified, ageBand);
         return;
       }
-      const next = { ...config, ...patch };
-      const path = `users/${uid}/wellbeing/toughTimeConfig`;
-      try {
-        await setDoc(doc(db, 'users', uid, 'wellbeing', 'toughTimeConfig'), {
-          manualEnabled: Boolean(next.manualEnabled),
-          calmInterface: Boolean(next.calmInterface),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, path);
-      }
+      const prev = latestConfigRef.current;
+      const next: ToughTimeSupportConfig = { ...prev, ...patch };
+      if (shallowEqualRecord(prev, next)) return;
+      latestConfigRef.current = next;
+      setConfig(next);
+      configWriterRef.current.schedule({ targetUid: uid, next });
     },
-    [uid, canAccess, config]
+    [uid, canAccess, isEmailVerified, ageBand]
   );
 
   const saveJournalEntry = useCallback(
@@ -254,8 +301,9 @@ export function useToughTimeSupport(supportToughTimeEnabled: boolean) {
 
   const reflectOnEntry = useCallback(
     async (entry: { body: string; prompt: string | null; moodEmoji: string | null }) => {
-      if (!user) throw new Error('Please sign in first.');
-      const token = await user.getIdToken();
+      const currentUser = auth.currentUser;
+      if (!uid || !currentUser) throw new Error('Please sign in first.');
+      const token = await currentUser.getIdToken();
       const resp = await fetch('/api/wellbeing/journal-reflect', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -275,7 +323,7 @@ export function useToughTimeSupport(supportToughTimeEnabled: boolean) {
       }
       return { reflection: data.reflection, suggestHelpNow: Boolean(data.suggestHelpNow) };
     },
-    [user]
+    [uid]
   );
 
   return {
@@ -283,6 +331,8 @@ export function useToughTimeSupport(supportToughTimeEnabled: boolean) {
     config,
     saveConfig,
     journal,
+    hasMoreJournal: journal.length >= journalLimit,
+    loadMoreJournal,
     saveJournalEntry,
     deleteJournalEntry,
     contacts,

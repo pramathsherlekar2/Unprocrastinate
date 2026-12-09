@@ -73,6 +73,8 @@ interface FlashcardsPanelProps {
   onAskSidekick: (prompt: string) => void;
   ttsRate?: number;
   audioFlashcardsAutoPlay?: boolean;
+  hasMoreCards?: boolean;
+  onLoadMoreCards?: () => void;
 }
 
 export const FlashcardsPanel: React.FC<FlashcardsPanelProps> = ({
@@ -89,6 +91,8 @@ export const FlashcardsPanel: React.FC<FlashcardsPanelProps> = ({
   onAskSidekick,
   ttsRate = 1,
   audioFlashcardsAutoPlay = false,
+  hasMoreCards,
+  onLoadMoreCards,
 }) => {
   const [flipped, setFlipped] = useState(false);
   const [audioMode, setAudioMode] = useState(audioFlashcardsAutoPlay);
@@ -381,6 +385,17 @@ export const FlashcardsPanel: React.FC<FlashcardsPanelProps> = ({
               </span>
             </button>
           </div>
+        </div>
+      )}
+      {hasMoreCards && onLoadMoreCards && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={onLoadMoreCards}
+            className="neo-pill bg-white hover:bg-[#FEFFAF] text-[#3F292B] px-5 py-2 font-mono-label text-[0.8125rem] font-bold cursor-pointer"
+          >
+            load more flashcards
+          </button>
         </div>
       )}
     </div>

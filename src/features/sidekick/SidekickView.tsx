@@ -368,6 +368,15 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
               {renderChatGroup('today', groupedChats.today)}
               {renderChatGroup('this week', groupedChats.thisWeek)}
               {renderChatGroup('earlier', groupedChats.earlier)}
+              {sidekick.hasMoreChats && (
+                <button
+                  type="button"
+                  onClick={sidekick.loadMoreChats}
+                  className="w-full py-2 rounded-[12px] border-2 border-[#3F292B] bg-white hover:bg-[#FEFFAF] font-mono-label text-[0.75rem] font-bold text-[#3F292B] cursor-pointer"
+                >
+                  load older chats
+                </button>
+              )}
             </>
           )}
         </div>
@@ -579,6 +588,17 @@ export const SidekickView: React.FC<SidekickViewProps> = ({
               </div>
             ) : (
               <>
+                {sidekick.hasMoreMessages && (
+                  <div className="flex justify-center">
+                    <button
+                      type="button"
+                      onClick={sidekick.loadMoreMessages}
+                      className="neo-pill bg-white hover:bg-[#FEFFAF] text-[#3F292B] px-4 py-1.5 font-mono-label text-[0.75rem] font-bold cursor-pointer"
+                    >
+                      load earlier messages
+                    </button>
+                  </div>
+                )}
                 {sidekick.messages.map((msg) => {
                   if (msg.role === 'user') {
                     return (

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { RefreshCw, Unplug, X } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
-import type { GmailInboxItem, GoogleIntegrationState } from '../../types';
+import type { GmailInboxItem, GoogleIntegrationState, PetSize } from '../../types';
+import { usePetContext } from '../pets/PetContext';
 import { GmailReviewPanel } from './GmailReviewPanel';
 
 interface SettingsModalProps {
@@ -25,6 +26,8 @@ interface SettingsModalProps {
   onAcceptAsTask: (item: GmailInboxItem) => Promise<void>;
   onAcceptAsEvent: (item: GmailInboxItem) => Promise<void>;
   onDismissGmail: (item: GmailInboxItem) => Promise<void>;
+  hasMoreInbox?: boolean;
+  onLoadMoreInbox?: () => void;
 }
 
 function formatLastSynced(integration: GoogleIntegrationState | null): string {
@@ -61,7 +64,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onAcceptAsTask,
   onAcceptAsEvent,
   onDismissGmail,
+  hasMoreInbox,
+  onLoadMoreInbox,
 }) => {
+  const petCtx = usePetContext();
   const [confirmDisconnectOpen, setConfirmDisconnectOpen] = useState(false);
   const [disconnectPw, setDisconnectPw] = useState('');
 
@@ -283,6 +289,92 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </p>
         </div>
 
+        {petCtx && (
+          <div className="neo-card-sm bg-white p-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-[1.125rem] font-bold text-[#3F292B] inline-flex items-center gap-2">
+                  <Emoji emoji="🐾" size={21} />
+                  <span>study pet companion</span>
+                </h3>
+                <p className="text-[0.8125rem] font-medium text-[#3F292B]/75 mt-0.5">
+                  pauses automatically in calm interface, gentle mode &amp; reduced motion.
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2 font-bold text-[0.875rem] text-[#3F292B] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={petCtx.settings.enabled}
+                  onChange={(e) => void petCtx.updateSettings({ enabled: e.target.checked })}
+                  className="w-5 h-5 accent-[#670626]"
+                />
+                <span>{petCtx.settings.enabled ? 'on' : 'off'}</span>
+              </label>
+            </div>
+
+            {petCtx.settings.enabled && (
+              <>
+                <div className="space-y-1.5">
+                  <p className="font-mono-label text-[0.75rem] text-[#3F292B]/80">companion size</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: 'sm', label: 'small (S)' },
+                        { id: 'md', label: 'medium (M)' },
+                        { id: 'lg', label: 'large (L)' },
+                      ] as { id: PetSize; label: string }[]
+                    ).map((opt) => {
+                      const active = petCtx.settings.size === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => void petCtx.updateSettings({ size: opt.id })}
+                          className={`min-h-[42px] rounded-[12px] border-2 border-[#3F292B] font-bold text-[0.8125rem] cursor-pointer ${
+                            active
+                              ? 'bg-[#3F292B] text-[#FFFDD0]'
+                              : 'bg-[#FFFDD0]/70 text-[#3F292B] hover:bg-[#FEFFAF]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="flex items-center justify-between gap-3 min-h-[44px] px-3 rounded-[14px] border-2 border-[#3F292B] cursor-pointer hover:bg-[#FFFDD0]">
+                    <span className="font-bold text-[0.875rem] text-[#3F292B]">
+                      stay still (no autonomous roaming)
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={petCtx.settings.stayStill}
+                      onChange={(e) => void petCtx.updateSettings({ stayStill: e.target.checked })}
+                      className="w-5 h-5 accent-[#670626]"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between gap-3 min-h-[44px] px-3 rounded-[14px] border-2 border-[#3F292B] cursor-pointer hover:bg-[#FFFDD0]">
+                    <span className="font-bold text-[0.875rem] text-[#3F292B]">
+                      hide pet during focus timer
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={petCtx.settings.hideDuringFocus}
+                      onChange={(e) =>
+                        void petCtx.updateSettings({ hideDuringFocus: e.target.checked })
+                      }
+                      className="w-5 h-5 accent-[#670626]"
+                    />
+                  </label>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
         {isConnected && (
           <GmailReviewPanel
             items={pendingGmailItems}
@@ -295,6 +387,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onDismiss={onDismissGmail}
             onSyncNow={onSyncNow}
             onOpenSettings={() => undefined}
+            hasMoreInbox={hasMoreInbox}
+            onLoadMoreInbox={onLoadMoreInbox}
           />
         )}
       </div>

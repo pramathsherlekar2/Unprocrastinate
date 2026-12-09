@@ -41,15 +41,56 @@ function FullscreenLoader({ label = 'loading your workspace...' }: { label?: str
   );
 }
 
+function ProfileLoadErrorScreen({
+  message,
+  onRetry,
+  onSignOut,
+}: {
+  message: string;
+  onRetry: () => void;
+  onSignOut: () => Promise<void>;
+}) {
+  return (
+    <div className="min-h-screen bg-[#FFFDD0] bg-cream-dots text-[#3F292B] flex items-center justify-center p-6">
+      <div className="neo-card max-w-md w-full p-7 text-center space-y-4">
+        <LogoIcon className="w-12 h-12 mx-auto" />
+        <h1 className="font-display text-[1.375rem] font-extrabold">
+          couldn&apos;t open your workspace
+        </h1>
+        <p className="text-[0.9375rem] font-medium text-[#3F292B]/85 break-words">{message}</p>
+        <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={onRetry}
+            className="neo-btn bg-[#670626] text-[#FFFDD0] px-5 py-2.5 font-extrabold text-[0.875rem] cursor-pointer flex-1"
+          >
+            try again
+          </button>
+          <button
+            type="button"
+            onClick={() => void onSignOut()}
+            className="neo-btn bg-white text-[#3F292B] px-5 py-2.5 font-extrabold text-[0.875rem] cursor-pointer"
+          >
+            sign out
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function RootRouter() {
   const {
     user,
     profile,
     profileLoaded,
+    profileError,
+    retryProfileLoad,
     authReady,
     isEmailVerified,
     needsAgeGate,
     isBlockedUnder18Account,
+    signOutUser,
   } = useAuth();
   const pathname = usePathname();
   const meta = applyRouteMeta(pathname);
@@ -94,9 +135,15 @@ function RootRouter() {
         <VerifyEmailScreen />
       ) : !profileLoaded ? (
         <FullscreenLoader />
+      ) : profileError && !profile ? (
+        <ProfileLoadErrorScreen
+          message={profileError}
+          onRetry={retryProfileLoad}
+          onSignOut={signOutUser}
+        />
       ) : isBlockedUnder18Account ? (
         <Under18BlockedScreen />
-      ) : needsAgeGate || profile?.ageBand !== '18+' ? (
+      ) : needsAgeGate || (profile !== null && profile.ageBand !== '18+') ? (
         <GoogleAgeGateScreen />
       ) : (
         <AppShell />

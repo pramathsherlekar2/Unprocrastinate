@@ -1,3 +1,5 @@
+import { isQuotaExceededError, QUOTA_EXCEEDED_MESSAGE } from './firebase';
+
 export const OFFLINE_AI_KEY_MESSAGE = '🤖 sidekick is offline: AI key not configured';
 export const SETUP_ISSUE_MESSAGE = '🤖 sidekick setup issue';
 export const BUSY_AI_MESSAGE = '🤖 sidekick is a bit busy right now, try again in a minute';
@@ -34,6 +36,10 @@ export function sanitizeAiErrorMessage(
       : '';
 
   if (!raw) return fallback;
+
+  if (raw === QUOTA_EXCEEDED_MESSAGE || isQuotaExceededError(raw)) {
+    return QUOTA_EXCEEDED_MESSAGE;
+  }
 
   if (raw === RATE_LIMIT_MESSAGE || /slow down/i.test(raw)) {
     return RATE_LIMIT_MESSAGE;

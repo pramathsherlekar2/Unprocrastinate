@@ -1,7 +1,16 @@
 import { waitForFontsReady } from '../../lib/fontLoader';
+import type { PetAccessoryId, PetEvolutionStage, PetSpeciesId } from '../../types';
+import { getPetSpeciesMeta } from '../pets/petCatalog';
 import type { LoreFrameDef } from '../rewards/levelSystem';
 import type { LoreRestStats, LoreStats } from './loreUtils';
 import { formatHours, formatHoursShort } from './loreUtils';
+
+export interface LoreSharePetInfo {
+  name: string;
+  species: PetSpeciesId;
+  accessory?: PetAccessoryId;
+  evolution?: PetEvolutionStage;
+}
 
 export type LoreShareSlideId =
   | 'intro'
@@ -172,7 +181,81 @@ function drawSlideChrome(ctx: CanvasRenderingContext2D, stats: LoreStats, fg: st
   ctx.restore();
 }
 
-function drawIntroSlide(ctx: CanvasRenderingContext2D, stats: LoreStats, displayName: string) {
+function drawPetCanvasSticker(
+  ctx: CanvasRenderingContext2D,
+  pet: LoreSharePetInfo,
+  cx: number,
+  cy: number,
+  radius = 86
+) {
+  const meta = getPetSpeciesMeta(pet.species);
+  ctx.save();
+  // Sticker badge backing
+  stickerBox(ctx, cx - radius, cy - radius, radius * 2, radius * 2, meta.cardBgHex, 34, 10);
+
+  // Cute stylized full-body mascot silhouette using species palette
+  ctx.lineWidth = 4.5;
+  ctx.strokeStyle = INK;
+
+  // Ears
+  ctx.fillStyle = meta.primaryHex;
+  ctx.beginPath();
+  ctx.arc(cx - radius * 0.34, cy - radius * 0.42, radius * 0.16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx + radius * 0.34, cy - radius * 0.42, radius * 0.16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Body
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + radius * 0.28, radius * 0.34, radius * 0.28, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Head
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - radius * 0.12, radius * 0.44, radius * 0.36, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Blush cheeks
+  ctx.fillStyle = '#F4A2D0';
+  ctx.beginPath();
+  ctx.ellipse(cx - radius * 0.25, cy - radius * 0.03, radius * 0.09, radius * 0.055, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(cx + radius * 0.25, cy - radius * 0.03, radius * 0.09, radius * 0.055, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eyes & smile
+  ctx.fillStyle = INK;
+  ctx.beginPath();
+  ctx.arc(cx - radius * 0.17, cy - radius * 0.14, 5.5, 0, Math.PI * 2);
+  ctx.arc(cx + radius * 0.17, cy - radius * 0.14, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy - radius * 0.04, 10, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // Pet name tag underneath
+  ctx.fillStyle = INK;
+  ctx.font = "700 22px 'DM Mono', ui-monospace, monospace";
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText(`🐾 ${pet.name.slice(0, 12)}`, cx, cy + radius + 16);
+  ctx.restore();
+}
+
+function drawIntroSlide(
+  ctx: CanvasRenderingContext2D,
+  stats: LoreStats,
+  displayName: string,
+  pet?: LoreSharePetInfo | null
+) {
   drawFloorGrid(ctx, '#66023C', 'rgba(255,189,197,0.3)');
   drawSlideChrome(ctx, stats, CREAM);
 
@@ -238,6 +321,10 @@ function drawIntroSlide(ctx: CanvasRenderingContext2D, stats: LoreStats, display
     y += 72;
   }
   ctx.restore();
+
+  if (pet) {
+    drawPetCanvasSticker(ctx, pet, W - 210, 1570, 92);
+  }
 }
 
 function drawTasksSlide(ctx: CanvasRenderingContext2D, stats: LoreStats) {
@@ -627,7 +714,12 @@ function drawRestSlide(
   ctx.restore();
 }
 
-function drawSummarySlide(ctx: CanvasRenderingContext2D, stats: LoreStats, displayName: string) {
+function drawSummarySlide(
+  ctx: CanvasRenderingContext2D,
+  stats: LoreStats,
+  displayName: string,
+  pet?: LoreSharePetInfo | null
+) {
   // Background + dotted pattern
   ctx.fillStyle = '#CDBDFF';
   ctx.fillRect(0, 0, W, H);
@@ -705,6 +797,10 @@ function drawSummarySlide(ctx: CanvasRenderingContext2D, stats: LoreStats, displ
   ctx.fillText('Unprocrastinate', 90, 1650);
   ctx.font = "500 34px 'DM Mono', ui-monospace, monospace";
   ctx.fillText('stop scrolling. start doing.', 90, 1715);
+
+  if (pet) {
+    drawPetCanvasSticker(ctx, pet, W - 210, 1650, 82);
+  }
 }
 
 function drawEquippedLoreFrame(
@@ -752,6 +848,7 @@ export async function renderLoreSlideImage(params: {
   includeWellbeingInLore?: boolean;
   loreFrame?: LoreFrameDef | null;
   activeBadge?: string | null;
+  pet?: LoreSharePetInfo | null;
 }): Promise<Blob> {
   const {
     slideId,
@@ -761,6 +858,7 @@ export async function renderLoreSlideImage(params: {
     includeWellbeingInLore = false,
     loreFrame = null,
     activeBadge = null,
+    pet = null,
   } = params;
 
   await waitForFontsReady(['Caveat']);
@@ -776,7 +874,7 @@ export async function renderLoreSlideImage(params: {
 
   switch (slideId) {
     case 'intro':
-      drawIntroSlide(ctx, stats, displayName);
+      drawIntroSlide(ctx, stats, displayName, pet);
       break;
     case 'tasks':
       drawTasksSlide(ctx, stats);
@@ -797,12 +895,12 @@ export async function renderLoreSlideImage(params: {
       if (rest) {
         drawRestSlide(ctx, stats, rest, includeWellbeingInLore);
       } else {
-        drawSummarySlide(ctx, stats, displayName);
+        drawSummarySlide(ctx, stats, displayName, pet);
       }
       break;
     case 'summary':
     default:
-      drawSummarySlide(ctx, stats, displayName);
+      drawSummarySlide(ctx, stats, displayName, pet);
       break;
   }
 

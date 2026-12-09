@@ -289,6 +289,8 @@ interface ScriptingJournalPanelProps {
     emoji: string;
   }) => Promise<string | null>;
   onDeleteScript: (id: string) => Promise<void>;
+  hasMoreScripts?: boolean;
+  onLoadMoreScripts?: () => void;
 }
 
 export const ScriptingJournalPanel: React.FC<ScriptingJournalPanelProps> = ({
@@ -296,6 +298,8 @@ export const ScriptingJournalPanel: React.FC<ScriptingJournalPanelProps> = ({
   goals,
   onAddScript,
   onDeleteScript,
+  hasMoreScripts,
+  onLoadMoreScripts,
 }) => {
   const [selectedPromptIdx, setSelectedPromptIdx] = useState(0);
   const [goalId, setGoalId] = useState('');
@@ -458,6 +462,17 @@ export const ScriptingJournalPanel: React.FC<ScriptingJournalPanelProps> = ({
               </p>
             </article>
           ))}
+          {hasMoreScripts && onLoadMoreScripts && (
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={onLoadMoreScripts}
+                className="neo-pill bg-white hover:bg-[#FEFFAF] text-[#3F292B] px-5 py-2 font-mono-label text-[0.8125rem] font-bold cursor-pointer"
+              >
+                load older entries
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

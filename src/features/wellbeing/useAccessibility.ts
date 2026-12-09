@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import { useAuth } from '../auth/AuthContext';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { createDebouncedWriter, shallowEqualRecord } from '../../lib/debounce';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { notifyBlocked } from './blockedNotice';
 import { DEFAULT_ACCESSIBILITY_SETTINGS, applyAccessibilityToDom } from '../../lib/accessibility';
 import type { AccessibilitySettings } from '../../types';
@@ -11,17 +12,58 @@ export function useAccessibility(
   windDownActive: boolean
 ) {
   const { user, isEmailVerified, profile } = useAuth();
+  const uid = user?.uid ?? null;
+  const ageBand = profile?.ageBand;
   const [settings, setSettings] = useState<AccessibilitySettings>(DEFAULT_ACCESSIBILITY_SETTINGS);
+  const latestRef = useRef<AccessibilitySettings>(DEFAULT_ACCESSIBILITY_SETTINGS);
 
-  const canAccess = Boolean(user && isEmailVerified && profile?.ageBand === '18+');
+  const canAccess = Boolean(uid && isEmailVerified && ageBand === '18+');
+
+  const writerRef = useRef(
+    createDebouncedWriter<{ targetUid: string; merged: AccessibilitySettings }>(
+      async ({ targetUid, merged }) => {
+        const ref = doc(db, 'users', targetUid, 'wellbeing', 'accessibility');
+        try {
+          await setDoc(ref, {
+            manualEnabled: Boolean(merged.manualEnabled),
+            font: merged.font,
+            textScale: Math.max(100, Math.min(150, Math.round(merged.textScale))),
+            letterSpacing: merged.letterSpacing,
+            lineSpacing: merged.lineSpacing,
+            tint: merged.tint,
+            readingRuler: Boolean(merged.readingRuler),
+            extraTimePercent: merged.extraTimePercent,
+            ttsRate: Number(merged.ttsRate),
+            audioFlashcardsAutoPlay: Boolean(merged.audioFlashcardsAutoPlay),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(
+            error,
+            OperationType.WRITE,
+            `users/${targetUid}/wellbeing/accessibility`
+          );
+        }
+      },
+      700
+    )
+  );
 
   useEffect(() => {
-    if (!user || !canAccess) {
+    return () => {
+      void writerRef.current.flush();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!uid || !canAccess) {
+      writerRef.current.cancel();
+      latestRef.current = DEFAULT_ACCESSIBILITY_SETTINGS;
       setSettings(DEFAULT_ACCESSIBILITY_SETTINGS);
       return;
     }
 
-    const ref = doc(db, 'users', user.uid, 'wellbeing', 'accessibility');
+    const ref = doc(db, 'users', uid, 'wellbeing', 'accessibility');
     const unsub = onSnapshot(
       ref,
       (snap) => {
@@ -46,7 +88,7 @@ export function useAccessibility(
           const extraTimePercent =
             d.extraTimePercent === 25 || d.extraTimePercent === 50 ? d.extraTimePercent : 0;
 
-          setSettings({
+          const next: AccessibilitySettings = {
             manualEnabled: Boolean(d.manualEnabled),
             font,
             textScale:
@@ -64,18 +106,21 @@ export function useAccessibility(
                 : 1,
             audioFlashcardsAutoPlay: Boolean(d.audioFlashcardsAutoPlay),
             updatedAt: d.updatedAt ?? null,
-          });
+          };
+          latestRef.current = next;
+          setSettings(next);
         } else {
+          latestRef.current = DEFAULT_ACCESSIBILITY_SETTINGS;
           setSettings(DEFAULT_ACCESSIBILITY_SETTINGS);
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, `users/${user.uid}/wellbeing/accessibility`);
+        reportListenerError(error, OperationType.GET, `users/${uid}/wellbeing/accessibility`);
       }
     );
 
     return () => unsub();
-  }, [user, canAccess]);
+  }, [uid, canAccess]);
 
   const readingToolsEnabled = supportLearningEnabled || settings.manualEnabled;
 
@@ -86,37 +131,19 @@ export function useAccessibility(
 
   const saveAccessibility = useCallback(
     async (partial: Partial<Omit<AccessibilitySettings, 'updatedAt'>>) => {
-      if (!user) return;
+      if (!uid) return;
       if (!canAccess) {
-        notifyBlocked(isEmailVerified, profile?.ageBand);
+        notifyBlocked(isEmailVerified, ageBand);
         return;
       }
-      const merged: AccessibilitySettings = { ...settings, ...partial };
+      const prev = latestRef.current;
+      const merged: AccessibilitySettings = { ...prev, ...partial };
+      if (shallowEqualRecord(prev, merged)) return;
+      latestRef.current = merged;
       setSettings(merged);
-      const ref = doc(db, 'users', user.uid, 'wellbeing', 'accessibility');
-      try {
-        await setDoc(ref, {
-          manualEnabled: Boolean(merged.manualEnabled),
-          font: merged.font,
-          textScale: Math.max(100, Math.min(150, Math.round(merged.textScale))),
-          letterSpacing: merged.letterSpacing,
-          lineSpacing: merged.lineSpacing,
-          tint: merged.tint,
-          readingRuler: Boolean(merged.readingRuler),
-          extraTimePercent: merged.extraTimePercent,
-          ttsRate: Number(merged.ttsRate),
-          audioFlashcardsAutoPlay: Boolean(merged.audioFlashcardsAutoPlay),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        handleFirestoreError(
-          error,
-          OperationType.WRITE,
-          `users/${user.uid}/wellbeing/accessibility`
-        );
-      }
+      writerRef.current.schedule({ targetUid: uid, merged });
     },
-    [user, settings, canAccess, isEmailVerified, profile?.ageBand]
+    [uid, canAccess, isEmailVerified, ageBand]
   );
 
   return {

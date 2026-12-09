@@ -1,8 +1,12 @@
 import type {
   PetAccessoryId,
+  PetEvolutionStage,
   PetMood,
   PetRarity,
+  PetRoomItemId,
+  PetSettings,
   PetSpeciesId,
+  PetTrickId,
   SleepQuietWindow,
 } from '../../types';
 import { getNowInTimezone } from '../habits/habitUtils';
@@ -18,6 +22,13 @@ export interface PetSpeciesMeta {
   secondaryHex: string;
   accentHex: string;
 }
+
+export const DEFAULT_PET_SETTINGS: PetSettings = {
+  enabled: true,
+  size: 'md',
+  stayStill: false,
+  hideDuringFocus: false,
+};
 
 export const PET_CATALOG: PetSpeciesMeta[] = [
   {
@@ -210,19 +221,172 @@ export interface AccessoryMeta {
   label: string;
   emoji: string;
   requiredLevel: number;
+  unlockHint: string;
 }
 
 export const PET_ACCESSORIES: AccessoryMeta[] = [
-  { id: 'none', label: 'no accessory', emoji: '✨', requiredLevel: 0 },
-  { id: 'tiny_grad_cap', label: 'tiny grad cap', emoji: '🎓', requiredLevel: 3 },
-  { id: 'cozy_scarf', label: 'cozy scarf', emoji: '🧣', requiredLevel: 5 },
-  { id: 'round_glasses', label: 'scholar glasses', emoji: '🤓', requiredLevel: 10 },
-  { id: 'headband', label: 'focus headband', emoji: '🎀', requiredLevel: 15 },
-  { id: 'bow_tie', label: 'dapper bow tie', emoji: '🎗️', requiredLevel: 20 },
-  { id: 'star_crown', label: 'starlight crown', emoji: '👑', requiredLevel: 30 },
-  { id: 'wizard_hat', label: 'study wizard hat', emoji: '🪄', requiredLevel: 40 },
-  { id: 'sun_shades', label: 'cool shades', emoji: '😎', requiredLevel: 50 },
+  { id: 'none', label: 'no accessory', emoji: '✨', requiredLevel: 0, unlockHint: 'always available' },
+  { id: 'tiny_grad_cap', label: 'tiny grad cap', emoji: '🎓', requiredLevel: 3, unlockHint: 'level 3 or defeat 1 exam boss' },
+  { id: 'cozy_scarf', label: 'cozy scarf', emoji: '🧣', requiredLevel: 5, unlockHint: 'level 5 or 7-day streak' },
+  { id: 'headphones', label: 'lofi headphones', emoji: '🎧', requiredLevel: 8, unlockHint: 'level 8 or 10h total focus' },
+  { id: 'round_glasses', label: 'scholar glasses', emoji: '🤓', requiredLevel: 10, unlockHint: 'level 10 or 15 tasks done' },
+  { id: 'exam_armour', label: 'exam knight crest', emoji: '🛡️', requiredLevel: 12, unlockHint: 'level 12 or defeat an exam boss' },
+  { id: 'headband', label: 'focus headband', emoji: '🎀', requiredLevel: 15, unlockHint: 'level 15' },
+  { id: 'bow_tie', label: 'dapper bow tie', emoji: '🎗️', requiredLevel: 20, unlockHint: 'level 20' },
+  { id: 'star_crown', label: 'starlight crown', emoji: '👑', requiredLevel: 30, unlockHint: 'level 30' },
+  { id: 'wizard_hat', label: 'study wizard hat', emoji: '🪄', requiredLevel: 40, unlockHint: 'level 40' },
+  { id: 'sun_shades', label: 'cool shades', emoji: '😎', requiredLevel: 50, unlockHint: 'level 50' },
 ];
+
+export interface PetEvolutionMeta {
+  stage: PetEvolutionStage;
+  label: string;
+  emoji: string;
+  minLevel: number;
+  maxLevel: number | null;
+  scale: number;
+  description: string;
+}
+
+export const PET_EVOLUTIONS: PetEvolutionMeta[] = [
+  {
+    stage: 'baby',
+    label: 'baby',
+    emoji: '🌱',
+    minLevel: 1,
+    maxLevel: 4,
+    scale: 0.9,
+    description: 'smol bean learning the ropes beside your desk.',
+  },
+  {
+    stage: 'teen',
+    label: 'teen',
+    emoji: '⚡',
+    minLevel: 5,
+    maxLevel: 14,
+    scale: 1,
+    description: 'curious study pal with a tiny sprout & extra bounce.',
+  },
+  {
+    stage: 'grown_up',
+    label: 'grown-up',
+    emoji: '🌟',
+    minLevel: 15,
+    maxLevel: null,
+    scale: 1.08,
+    description: 'seasoned semester sidekick with a golden star crest.',
+  },
+];
+
+export function getEvolutionStage(level: number): PetEvolutionStage {
+  if (level >= 15) return 'grown_up';
+  if (level >= 5) return 'teen';
+  return 'baby';
+}
+
+export function getEvolutionMeta(stage: PetEvolutionStage): PetEvolutionMeta {
+  return PET_EVOLUTIONS.find((e) => e.stage === stage) ?? PET_EVOLUTIONS[0];
+}
+
+export interface PetTrickMeta {
+  id: PetTrickId;
+  label: string;
+  emoji: string;
+  requiredLevel: number;
+  caption: string;
+}
+
+export const PET_TRICKS: PetTrickMeta[] = [
+  { id: 'wave', label: 'friendly wave', emoji: '👋', requiredLevel: 1, caption: 'hiii!' },
+  { id: 'spin', label: 'happy spin', emoji: '🌀', requiredLevel: 3, caption: 'wheee~' },
+  { id: 'moonwalk', label: 'moonwalk', emoji: '🪩', requiredLevel: 5, caption: 'smooth moves!' },
+  { id: 'backflip', label: 'backflip', emoji: '🤸', requiredLevel: 10, caption: 'nailed the landing!' },
+];
+
+export interface PetRoomItemMeta {
+  id: PetRoomItemId;
+  label: string;
+  emoji: string;
+  unlockHint: string;
+  bgHex: string;
+}
+
+export const PET_ROOM_ITEMS: PetRoomItemMeta[] = [
+  { id: 'rug', label: 'checker rug', emoji: '🧶', unlockHint: 'level 1 starter', bgHex: '#FFBDC5' },
+  { id: 'desk', label: 'tiny oak desk', emoji: '🪑', unlockHint: 'level 2 or 3 tasks done', bgHex: '#FFE8EE' },
+  { id: 'plant', label: 'sunny pothos', emoji: '🪴', unlockHint: 'level 3 or 5 habit check-ins', bgHex: '#CAD183' },
+  { id: 'lamp', label: 'mushroom lamp', emoji: '🛋️', unlockHint: 'level 5 or 10 focus sessions', bgHex: '#FEFFAF' },
+  { id: 'posters', label: 'pinboard posters', emoji: '🖼️', unlockHint: 'level 7 or 10 tasks done', bgHex: '#CDBDFF' },
+  { id: 'beanbag', label: 'cloud beanbag', emoji: '☁️', unlockHint: 'level 10 or 5h total focus', bgHex: '#9ABCD7' },
+];
+
+export interface PetUnlocksInput {
+  userLevel: number;
+  streak?: number;
+  totalFocusSeconds?: number;
+  bossesDefeated?: number;
+  completedTasksCount?: number;
+  totalHabitLogsCount?: number;
+  focusSessionsCount?: number;
+}
+
+export interface PetUnlocksResult {
+  accessories: PetAccessoryId[];
+  tricks: PetTrickId[];
+  roomItems: PetRoomItemId[];
+  achievementBadges: string[];
+}
+
+export function computePetUnlocks(input: PetUnlocksInput): PetUnlocksResult {
+  const {
+    userLevel,
+    streak = 0,
+    totalFocusSeconds = 0,
+    bossesDefeated = 0,
+    completedTasksCount = 0,
+    totalHabitLogsCount = 0,
+    focusSessionsCount = 0,
+  } = input;
+
+  const accessories = new Set<PetAccessoryId>();
+  const achievementBadges: string[] = [];
+
+  if (userLevel >= 3 || bossesDefeated >= 1) accessories.add('tiny_grad_cap');
+  if (userLevel >= 5 || streak >= 7) accessories.add('cozy_scarf');
+  if (userLevel >= 8 || totalFocusSeconds >= 36000) {
+    accessories.add('headphones');
+    if (totalFocusSeconds >= 36000) achievementBadges.push('10h deep focus');
+  }
+  if (userLevel >= 10 || completedTasksCount >= 15) accessories.add('round_glasses');
+  if (userLevel >= 12 || bossesDefeated >= 1) {
+    accessories.add('exam_armour');
+    if (bossesDefeated >= 1) achievementBadges.push('exam boss victor');
+  }
+  if (userLevel >= 15) accessories.add('headband');
+  if (userLevel >= 20) accessories.add('bow_tie');
+  if (userLevel >= 30) accessories.add('star_crown');
+  if (userLevel >= 40) accessories.add('wizard_hat');
+  if (userLevel >= 50) accessories.add('sun_shades');
+
+  if (streak >= 7) achievementBadges.push('7-day gentle streak');
+  if (completedTasksCount >= 15) achievementBadges.push('15 tasks shipped');
+
+  const tricks: PetTrickId[] = PET_TRICKS.filter((t) => userLevel >= t.requiredLevel).map((t) => t.id);
+
+  const roomItems = new Set<PetRoomItemId>(['rug']);
+  if (userLevel >= 2 || completedTasksCount >= 3) roomItems.add('desk');
+  if (userLevel >= 3 || totalHabitLogsCount >= 5) roomItems.add('plant');
+  if (userLevel >= 5 || focusSessionsCount >= 10) roomItems.add('lamp');
+  if (userLevel >= 7 || completedTasksCount >= 10) roomItems.add('posters');
+  if (userLevel >= 10 || totalFocusSeconds >= 18000) roomItems.add('beanbag');
+
+  return {
+    accessories: Array.from(accessories),
+    tricks: tricks.length > 0 ? tricks : ['wave'],
+    roomItems: Array.from(roomItems),
+    achievementBadges,
+  };
+}
 
 export function getPetSpeciesMeta(species: PetSpeciesId): PetSpeciesMeta {
   return PET_CATALOG.find((p) => p.species === species) ?? PET_CATALOG[0];
@@ -380,5 +544,122 @@ export function computePetReaction(params: {
     moodEmoji: '✨',
     moodLabel: 'cozy',
     line: meta.personality,
+  };
+}
+
+export interface PetDailyJournalEntry {
+  dateLabel: string;
+  headline: string;
+  opener: string;
+  notes: string[];
+  signOff: string;
+}
+
+/**
+ * Generates a short deterministic daily journal entry in the pet's voice
+ * using strictly real user activity from today (no AI calls, no Firestore writes).
+ */
+export function generatePetJournalEntry(params: {
+  petName: string;
+  species: PetSpeciesId;
+  evolutionStage: PetEvolutionStage;
+  tasksCompletedToday: number;
+  openTasksCount: number;
+  focusMinutesToday: number;
+  focusSessionsToday: number;
+  habitsDoneToday: number;
+  habitsDueToday: number;
+  streak: number;
+  lowMoodActive: boolean;
+  timezone: string;
+  now?: Date;
+}): PetDailyJournalEntry {
+  const {
+    petName,
+    species,
+    evolutionStage,
+    tasksCompletedToday,
+    openTasksCount,
+    focusMinutesToday,
+    focusSessionsToday,
+    habitsDoneToday,
+    habitsDueToday,
+    streak,
+    lowMoodActive,
+    timezone,
+    now = new Date(),
+  } = params;
+
+  const meta = getPetSpeciesMeta(species);
+  const zoned = getNowInTimezone(timezone, now);
+  const zonedHour = Number(zoned.hhmm.slice(0, 2));
+  const dateLabel = now.toLocaleDateString('en-US', {
+    timeZone: timezone || undefined,
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  }).toLowerCase();
+
+  let headline = `dear diary, hanging out with my human`;
+  if (lowMoodActive) {
+    headline = `dear diary, keeping today soft & quiet`;
+  } else if (tasksCompletedToday >= 3 || focusMinutesToday >= 45) {
+    headline = `dear diary, we were unstoppable today!`;
+  } else if (tasksCompletedToday > 0 || focusMinutesToday > 0 || habitsDoneToday > 0) {
+    headline = `dear diary, steady little steps today`;
+  } else if (zonedHour < 11) {
+    headline = `dear diary, morning stretch by the desk`;
+  }
+
+  const opener = lowMoodActive
+    ? `${petName} (${meta.speciesLabel.toLowerCase()}) sat right next to your teacup today. showing up softly is plenty.`
+    : zonedHour >= 22
+    ? `${petName} tucked into the corner rug while the evening wound down.`
+    : `${petName} kept watch as a ${evolutionStage.replace('_', '-')} ${meta.speciesLabel.toLowerCase()}.`;
+
+  const notes: string[] = [];
+
+  if (tasksCompletedToday > 0) {
+    notes.push(
+      `stamped "done ✅" on ${tasksCompletedToday} task${tasksCompletedToday === 1 ? '' : 's'} and tossed ${tasksCompletedToday === 1 ? 'it' : 'them'} into my basket.`
+    );
+  } else if (openTasksCount > 0) {
+    notes.push(
+      `guarded ${openTasksCount} open task${openTasksCount === 1 ? '' : 's'} — whenever you want one tiny step, i've got my courier satchel ready.`
+    );
+  } else {
+    notes.push(`our task basket is wide open for whatever matters most next.`);
+  }
+
+  if (focusMinutesToday > 0) {
+    notes.push(
+      `sat at my tiny desk for ${focusMinutesToday} min${focusSessionsToday > 1 ? ` across ${focusSessionsToday} sessions` : ''}. great focus energy!`
+    );
+  } else {
+    notes.push(`kept a mug warm by the focus timer in case you feel like a 10-minute sprint.`);
+  }
+
+  if (habitsDueToday > 0) {
+    if (habitsDoneToday > 0) {
+      notes.push(
+        `watered ${habitsDoneToday} of ${habitsDueToday} habit sprout${habitsDueToday === 1 ? '' : 's'} — every drop helps them glow.`
+      );
+    } else {
+      notes.push(
+        `${habitsDueToday} gentle habit sprout${habitsDueToday === 1 ? '' : 's'} resting calmly until you check in.`
+      );
+    }
+  }
+
+  if (streak >= 2 && !lowMoodActive) {
+    notes.push(`cheered quietly for our ${streak}-day rhythm without rushing.`);
+  }
+
+  return {
+    dateLabel,
+    headline,
+    opener,
+    notes,
+    signOff: `paw-signed, ${petName} 🐾`,
   };
 }

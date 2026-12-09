@@ -16,8 +16,10 @@ import {
   type LoreStats,
 } from './loreUtils';
 import { resolveLoreFrameById, type LoreFrameDef } from '../rewards/levelSystem';
+import { usePetContext } from '../pets/PetContext';
+import { PetSvg } from '../pets/PetSvg';
 import { LoreShareSheetModal } from './LoreShareSheetModal';
-import type { LoreShareSlideId } from './shareCard';
+import type { LoreSharePetInfo, LoreShareSlideId } from './shareCard';
 import { useLoreMonthData } from './useLoreMonthData';
 
 interface LoreDropViewProps {
@@ -94,7 +96,8 @@ function buildSlides(
   displayName: string,
   onShareSlide: (slideId: LoreShareSlideId) => void,
   rest: LoreRestStats | null = null,
-  loreFrame: LoreFrameDef | null = null
+  loreFrame: LoreFrameDef | null = null,
+  petHost: { info: LoreSharePetInfo; animationsEnabled: boolean } | null = null
 ): SlideDef[] {
   const slides: SlideDef[] = [];
   const cubeFaces = [
@@ -117,7 +120,7 @@ function buildSlides(
     fg: '#FFFDD0',
     grid: 'rgba(255,189,197,0.35)',
     render: () => (
-      <div className="flex-1 flex flex-col justify-center gap-7">
+      <div className="flex-1 flex flex-col justify-center gap-6">
         <div className="h-[210px] flex items-center justify-center" style={{ perspective: 700 }}>
           <div className="relative w-[130px] h-[130px] preserve-3d ld-spin">
             {cubeFaces.map((f, i) => (
@@ -139,6 +142,22 @@ function buildSlides(
           <p className="font-hand text-[1.75rem] leading-tight">
             {displayName}, let’s see how much you didn’t procrastinate in {stats.monthName} ✨
           </p>
+          {petHost && (
+            <div className="inline-flex items-center gap-3 rounded-[20px] border-2 border-[#3F292B] bg-[#FFFDD0] text-[#3F292B] px-3.5 py-2 shadow-[4px_4px_0_#3F292B]">
+              <PetSvg
+                species={petHost.info.species}
+                accessory={petHost.info.accessory}
+                evolution={petHost.info.evolution}
+                pose="wave"
+                mood="happy"
+                animate={petHost.animationsEnabled}
+                size={58}
+              />
+              <p className="font-bold text-[0.875rem] leading-snug">
+                {petHost.info.name}: &ldquo;pulling up {stats.monthName}&apos;s highlights!&rdquo;
+              </p>
+            </div>
+          )}
         </div>
       </div>
     ),
@@ -665,9 +684,30 @@ export const LoreDropView: React.FC<LoreDropViewProps> = ({
     });
   }, [monthKey, tasks, monthData.focusSessions, bedtimeHhmm, wellbeingAllowed, wellbeingLore, mapBosses]);
 
+  const petCtx = usePetContext();
+  const petShareInfo = useMemo<LoreSharePetInfo | null>(() => {
+    if (!petCtx?.activePet || !petCtx.settings.enabled) return null;
+    return {
+      name: petCtx.activePet.name,
+      species: petCtx.activePet.species,
+      accessory: petCtx.activePet.activeAccessory,
+      evolution: petCtx.activeEvolution,
+    };
+  }, [petCtx?.activePet, petCtx?.settings.enabled, petCtx?.activeEvolution]);
+
   const slides = useMemo(
-    () => buildSlides(stats, name, openShareSheet, rest, loreFrame),
-    [stats, name, openShareSheet, rest, loreFrame]
+    () =>
+      buildSlides(
+        stats,
+        name,
+        openShareSheet,
+        rest,
+        loreFrame,
+        petShareInfo && petCtx
+          ? { info: petShareInfo, animationsEnabled: petCtx.animationsEnabled }
+          : null
+      ),
+    [stats, name, openShareSheet, rest, loreFrame, petShareInfo, petCtx]
   );
   const availableSlideIds = useMemo(() => slides.map((s) => s.id), [slides]);
 
@@ -821,6 +861,7 @@ export const LoreDropView: React.FC<LoreDropViewProps> = ({
           includeWellbeingInLore={wellbeingAllowed}
           loreFrame={loreFrame}
           activeBadge={activeBadge}
+          pet={petShareInfo}
         />
       )}
     </div>

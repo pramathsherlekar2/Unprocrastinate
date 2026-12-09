@@ -12,7 +12,7 @@ import {
   Timestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { FILE_REF_PREFIX, prepareFileForStore, saveUserFile } from '../../lib/fileStore';
 import { useAuth } from '../auth/AuthContext';
 import type {
@@ -41,6 +41,7 @@ export function useEvents() {
   const uid = user?.uid ?? null;
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [eventsLimit, setEventsLimit] = useState(120);
 
   useEffect(() => {
     if (!authReady || !uid) {
@@ -51,7 +52,7 @@ export function useEvents() {
 
     setLoading(true);
     const path = `users/${uid}/events`;
-    const q = query(collection(db, path), orderBy('startAt', 'asc'), limit(200));
+    const q = query(collection(db, path), orderBy('startAt', 'asc'), limit(eventsLimit));
 
     const unsubscribe = onSnapshot(
       q,
@@ -94,12 +95,16 @@ export function useEvents() {
       },
       (err) => {
         setLoading(false);
-        handleFirestoreError(err, OperationType.LIST, path);
+        reportListenerError(err, OperationType.LIST, path);
       }
     );
 
     return unsubscribe;
-  }, [authReady, uid]);
+  }, [authReady, uid, eventsLimit]);
+
+  const loadMoreEvents = useCallback(() => {
+    setEventsLimit((n) => n + 100);
+  }, []);
 
   const addEvent = useCallback(
     async (input: CalendarEventInput): Promise<string | null> => {
@@ -304,6 +309,8 @@ export function useEvents() {
   return {
     events,
     loading,
+    hasMoreEvents: events.length >= eventsLimit,
+    loadMoreEvents,
     addEvent,
     updateEvent,
     deleteEvent,

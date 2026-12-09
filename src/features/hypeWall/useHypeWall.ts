@@ -4,6 +4,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -11,7 +12,7 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
 import type {
   CalendarEvent,
@@ -35,14 +36,25 @@ export function useHypeWall(params: {
   firstName: string;
   goals: ManifestGoal[];
   sleepQuietWindow?: SleepQuietWindow | null;
+  quotesEnabled?: boolean;
 }) {
-  const { timezone, events, streak, firstName, goals, sleepQuietWindow } = params;
-  const { user } = useAuth();
+  const {
+    timezone,
+    events,
+    streak,
+    firstName,
+    goals,
+    sleepQuietWindow,
+    quotesEnabled = true,
+  } = params;
+  const { user, authReady } = useAuth();
   const uid = user?.uid ?? null;
 
   const [quotes, setQuotes] = useState<HypeQuote[]>([]);
+  const [quotesLimit, setQuotesLimit] = useState(60);
   const [settings, setSettings] = useState<HypeWallSettings | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [quotesLoading, setQuotesLoading] = useState(false);
   const [generatingAi, setGeneratingAi] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeHypeBanner, setActiveHypeBanner] = useState<HypeQuote | null>(null);
@@ -60,42 +72,16 @@ export function useHypeWall(params: {
   }, [timezone]);
 
   useEffect(() => {
-    if (!uid) {
-      setQuotes([]);
+    if (!authReady || !uid) {
       setSettings(null);
-      setLoading(false);
+      setSettingsLoading(false);
       return;
     }
 
-    setLoading(true);
-    let pending = 2;
-    const markDone = () => {
-      pending -= 1;
-      if (pending <= 0) setLoading(false);
-    };
-
-    const unsubQuotes = onSnapshot(
-      query(
-        collection(db, 'users', uid, 'hypeWall', 'main', 'quotes'),
-        orderBy('createdAt', 'desc')
-      ),
-      (snap) => {
-        setQuotes(
-          snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<HypeQuote, 'id'>),
-          }))
-        );
-        markDone();
-      },
-      (err) => {
-        markDone();
-        handleFirestoreError(err, OperationType.LIST, `users/${uid}/hypeWall/main/quotes`);
-      }
-    );
-
-    const unsubSettings = onSnapshot(
-      doc(db, 'users', uid, 'hypeWall', 'main', 'settings', 'config'),
+    setSettingsLoading(true);
+    const path = `users/${uid}/hypeWall/main/settings/config`;
+    return onSnapshot(
+      doc(db, path),
       (snap) => {
         if (snap.exists()) {
           setSettings({
@@ -105,23 +91,52 @@ export function useHypeWall(params: {
         } else {
           setSettings(null);
         }
-        markDone();
+        setSettingsLoading(false);
       },
       (err) => {
-        markDone();
-        handleFirestoreError(
-          err,
-          OperationType.GET,
-          `users/${uid}/hypeWall/main/settings/config`
-        );
+        setSettingsLoading(false);
+        reportListenerError(err, OperationType.GET, path);
       }
     );
+  }, [authReady, uid]);
 
-    return () => {
-      unsubQuotes();
-      unsubSettings();
-    };
-  }, [uid]);
+  const shouldLoadQuotes = Boolean(quotesEnabled || settings?.notificationsEnabled);
+
+  useEffect(() => {
+    if (!authReady || !uid) {
+      setQuotes([]);
+      setQuotesLoading(false);
+      return;
+    }
+    if (!shouldLoadQuotes) {
+      setQuotesLoading(false);
+      return;
+    }
+
+    setQuotesLoading(true);
+    const path = `users/${uid}/hypeWall/main/quotes`;
+    return onSnapshot(
+      query(collection(db, path), orderBy('createdAt', 'desc'), limit(quotesLimit)),
+      (snap) => {
+        setQuotes(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<HypeQuote, 'id'>),
+          }))
+        );
+        setQuotesLoading(false);
+      },
+      (err) => {
+        setQuotesLoading(false);
+        reportListenerError(err, OperationType.LIST, path);
+      }
+    );
+  }, [authReady, uid, shouldLoadQuotes, quotesLimit]);
+
+  const loading = settingsLoading || quotesLoading;
+  const loadMoreQuotes = useCallback(() => {
+    setQuotesLimit((n) => n + 60);
+  }, []);
 
   const homeQuotePick = useMemo(
     () =>
@@ -162,10 +177,13 @@ export function useHypeWall(params: {
     [quotes, events, streak, nowInTz.dateKey, seedOffset]
   );
 
+  const notificationsEnabled = Boolean(settings?.notificationsEnabled);
+  const reminderTimes = settings?.reminderTimes;
+
   // Scheduled Hype Wall notifications at user's chosen times
   useEffect(() => {
-    if (!settings?.notificationsEnabled) return;
-    if (!settings.reminderTimes?.length) return;
+    if (!notificationsEnabled) return;
+    if (!reminderTimes?.length) return;
     if (quotes.length === 0) return;
     if (
       sleepQuietWindow &&
@@ -174,7 +192,7 @@ export function useHypeWall(params: {
       return;
     }
 
-    if (!settings.reminderTimes.includes(nowInTz.hhmm)) return;
+    if (!reminderTimes.includes(nowInTz.hhmm)) return;
     const slotKey = `${nowInTz.dateKey}_${nowInTz.hhmm}`;
     if (notifiedSlotsRef.current.has(slotKey)) return;
     notifiedSlotsRef.current.add(slotKey);
@@ -204,7 +222,7 @@ export function useHypeWall(params: {
         // Ignore browser notification errors
       }
     }
-  }, [settings, quotes, events, streak, nowInTz.dateKey, nowInTz.hhmm, sleepQuietWindow]);
+  }, [notificationsEnabled, reminderTimes, quotes, events, streak, nowInTz.dateKey, nowInTz.hhmm, sleepQuietWindow]);
 
   const addQuote = useCallback(
     async (input: {
@@ -402,6 +420,8 @@ export function useHypeWall(params: {
 
   return {
     quotes,
+    hasMoreQuotes: quotes.length >= quotesLimit,
+    loadMoreQuotes,
     settings,
     loading,
     generatingAi,

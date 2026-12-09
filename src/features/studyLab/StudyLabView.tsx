@@ -318,6 +318,8 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
                     onRateCard={studyLab.rateFlashcard}
                     onDeleteCard={studyLab.deleteFlashcard}
                     onAskSidekick={onAskSidekick}
+                    hasMoreCards={studyLab.hasMoreFlashcards}
+                    onLoadMoreCards={studyLab.loadMoreFlashcards}
                   />
                 )}
 

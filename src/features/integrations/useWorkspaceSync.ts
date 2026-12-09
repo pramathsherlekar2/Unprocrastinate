@@ -11,7 +11,7 @@ import {
   Timestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { auth, db, OperationType, reportListenerError } from '../../lib/firebase';
 import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
 import { getDeviceTimezone } from '../../lib/date';
 import { useAuth } from '../auth/AuthContext';
@@ -95,6 +95,7 @@ export function useWorkspaceSync({
   const [integrationLoading, setIntegrationLoading] = useState(true);
   const [gmailInbox, setGmailInbox] = useState<GmailInboxItem[]>([]);
   const [inboxLoading, setInboxLoading] = useState(true);
+  const [inboxLimit, setInboxLimit] = useState(60);
 
   const [hasServerToken, setHasServerToken] = useState<boolean | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -142,16 +143,16 @@ export function useWorkspaceSync({
       },
       (err) => {
         setIntegrationLoading(false);
-        handleFirestoreError(err, OperationType.GET, path);
+        reportListenerError(err, OperationType.GET, path);
       }
     );
 
     return unsubscribe;
   }, [authReady, uid]);
 
-  // Listen to users/{uid}/gmailInbox
+  // Listen to users/{uid}/gmailInbox only when Google Workspace is connected
   useEffect(() => {
-    if (!authReady || !uid) {
+    if (!authReady || !uid || !integration?.connected) {
       setGmailInbox([]);
       setInboxLoading(false);
       return;
@@ -159,7 +160,7 @@ export function useWorkspaceSync({
 
     setInboxLoading(true);
     const path = `users/${uid}/gmailInbox`;
-    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(200));
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(inboxLimit));
 
     const unsubscribe = onSnapshot(
       q,
@@ -194,21 +195,26 @@ export function useWorkspaceSync({
       },
       (err) => {
         setInboxLoading(false);
-        handleFirestoreError(err, OperationType.LIST, path);
+        reportListenerError(err, OperationType.LIST, path);
       }
     );
 
     return unsubscribe;
-  }, [authReady, uid]);
+  }, [authReady, uid, integration?.connected, inboxLimit]);
+
+  const loadMoreInbox = useCallback(() => {
+    setInboxLimit((n) => n + 60);
+  }, []);
 
   // Verify whether server holds a live encrypted token for this user
   const refreshServerTokenStatus = useCallback(async () => {
-    if (!user) {
+    const currentUser = auth.currentUser;
+    if (!uid || !currentUser) {
       setHasServerToken(null);
       return false;
     }
     try {
-      const idToken = await user.getIdToken();
+      const idToken = await currentUser.getIdToken();
       const res = await fetch('/api/integrations/google/status', {
         headers: { Authorization: `Bearer ${idToken}` },
       });
@@ -224,16 +230,16 @@ export function useWorkspaceSync({
       setHasServerToken(false);
       return false;
     }
-  }, [user]);
+  }, [uid]);
 
   useEffect(() => {
-    if (!authReady || !user) return;
+    if (!authReady || !uid) return;
     if (integration?.connected) {
       void refreshServerTokenStatus();
     } else {
       setHasServerToken(false);
     }
-  }, [authReady, user, integration?.connected, refreshServerTokenStatus]);
+  }, [authReady, uid, integration?.connected, refreshServerTokenStatus]);
 
   const syncNow = useCallback(async (): Promise<string | null> => {
     if (!user || !uid || syncingRef.current) return null;
@@ -570,6 +576,8 @@ export function useWorkspaceSync({
     integration,
     integrationLoading,
     pendingGmailItems,
+    hasMoreInbox: gmailInbox.length >= inboxLimit,
+    loadMoreInbox,
     inboxLoading,
     hasServerToken,
     needsReconnect,

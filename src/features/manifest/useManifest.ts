@@ -4,6 +4,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -11,7 +12,7 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import type {
   AffirmationPackId,
   DailyAffirmation,
@@ -78,9 +79,21 @@ export function useManifest(params: {
   habits: Habit[];
   habitLogs: HabitLog[];
   focusSessions: FocusSession[];
+  manifestOpen?: boolean;
+  goalsEnabled?: boolean;
+  homeSummaryEnabled?: boolean;
 }) {
-  const { timezone, tasks, habits, habitLogs, focusSessions } = params;
-  const { user } = useAuth();
+  const {
+    timezone,
+    tasks,
+    habits,
+    habitLogs,
+    focusSessions,
+    manifestOpen = true,
+    goalsEnabled = true,
+    homeSummaryEnabled = true,
+  } = params;
+  const { user, authReady } = useAuth();
   const uid = user?.uid ?? null;
 
   const [goals, setGoals] = useState<ManifestGoal[]>([]);
@@ -89,7 +102,15 @@ export function useManifest(params: {
   const [scripts, setScripts] = useState<ScriptingEntry[]>([]);
   const [affirmations, setAffirmations] = useState<DailyAffirmation[]>([]);
   const [resets, setResets] = useState<MonthlyResetRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+
+  const [visionLimit, setVisionLimit] = useState(40);
+  const [scriptsLimit, setScriptsLimit] = useState(20);
+  const [goalsLoading, setGoalsLoading] = useState(false);
+  const [visionLoading, setVisionLoading] = useState(false);
+  const [lettersLoading, setLettersLoading] = useState(false);
+  const [scriptsLoading, setScriptsLoading] = useState(false);
+  const [affirmationsLoading, setAffirmationsLoading] = useState(false);
+  const [resetsLoading, setResetsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [nowInTz, setNowInTz] = useState(() => getNowInTimezone(timezone));
@@ -107,71 +128,50 @@ export function useManifest(params: {
   const currentMonthKey = todayKey.slice(0, 7);
   const isFirstOfMonth = todayKey.endsWith('-01');
 
+  const shouldLoadGoals = Boolean(manifestOpen || goalsEnabled);
+  const shouldLoadSummary = Boolean(manifestOpen || homeSummaryEnabled);
+
   useEffect(() => {
-    if (!uid) {
+    if (!authReady || !uid) {
       setGoals([]);
-      setVisionItems([]);
-      setLetters([]);
-      setScripts([]);
-      setAffirmations([]);
-      setResets([]);
-      setLoading(false);
+      setGoalsLoading(false);
       return;
     }
-
-    setLoading(true);
-    let pending = 6;
-    const markDone = () => {
-      pending -= 1;
-      if (pending <= 0) setLoading(false);
-    };
-
-    const unsubGoals = onSnapshot(
-      query(
-        collection(db, 'users', uid, 'manifest', 'main', 'goals'),
-        orderBy('createdAt', 'desc')
-      ),
+    if (!shouldLoadGoals) {
+      setGoalsLoading(false);
+      return;
+    }
+    setGoalsLoading(true);
+    const path = `users/${uid}/manifest/main/goals`;
+    return onSnapshot(
+      query(collection(db, path), orderBy('createdAt', 'desc'), limit(30)),
       (snap) => {
         setGoals(
           snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ManifestGoal, 'id'>) }))
         );
-        markDone();
+        setGoalsLoading(false);
       },
       (err) => {
-        markDone();
-        handleFirestoreError(err, OperationType.LIST, `users/${uid}/manifest/main/goals`);
+        setGoalsLoading(false);
+        reportListenerError(err, OperationType.LIST, path);
       }
     );
+  }, [authReady, uid, shouldLoadGoals]);
 
-    const unsubVision = onSnapshot(
-      query(
-        collection(db, 'users', uid, 'manifest', 'main', 'visionItems'),
-        orderBy('order', 'asc')
-      ),
-      (snap) => {
-        setVisionItems(
-          snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<VisionBoardItem, 'id'>),
-          }))
-        );
-        markDone();
-      },
-      (err) => {
-        markDone();
-        handleFirestoreError(
-          err,
-          OperationType.LIST,
-          `users/${uid}/manifest/main/visionItems`
-        );
-      }
-    );
-
-    const unsubLetters = onSnapshot(
-      query(
-        collection(db, 'users', uid, 'manifest', 'main', 'letters'),
-        orderBy('unlockDate', 'asc')
-      ),
+  useEffect(() => {
+    if (!authReady || !uid) {
+      setLetters([]);
+      setLettersLoading(false);
+      return;
+    }
+    if (!shouldLoadSummary) {
+      setLettersLoading(false);
+      return;
+    }
+    setLettersLoading(true);
+    const path = `users/${uid}/manifest/main/letters`;
+    return onSnapshot(
+      query(collection(db, path), orderBy('unlockDate', 'asc'), limit(20)),
       (snap) => {
         setLetters(
           snap.docs.map((d) => ({
@@ -179,39 +179,29 @@ export function useManifest(params: {
             ...(d.data() as Omit<FutureSelfLetter, 'id'>),
           }))
         );
-        markDone();
+        setLettersLoading(false);
       },
       (err) => {
-        markDone();
-        handleFirestoreError(err, OperationType.LIST, `users/${uid}/manifest/main/letters`);
+        setLettersLoading(false);
+        reportListenerError(err, OperationType.LIST, path);
       }
     );
+  }, [authReady, uid, shouldLoadSummary]);
 
-    const unsubScripts = onSnapshot(
-      query(
-        collection(db, 'users', uid, 'manifest', 'main', 'scripts'),
-        orderBy('createdAt', 'desc')
-      ),
-      (snap) => {
-        setScripts(
-          snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<ScriptingEntry, 'id'>),
-          }))
-        );
-        markDone();
-      },
-      (err) => {
-        markDone();
-        handleFirestoreError(err, OperationType.LIST, `users/${uid}/manifest/main/scripts`);
-      }
-    );
-
-    const unsubAffirmations = onSnapshot(
-      query(
-        collection(db, 'users', uid, 'manifest', 'main', 'affirmations'),
-        orderBy('createdAt', 'desc')
-      ),
+  useEffect(() => {
+    if (!authReady || !uid) {
+      setAffirmations([]);
+      setAffirmationsLoading(false);
+      return;
+    }
+    if (!shouldLoadSummary) {
+      setAffirmationsLoading(false);
+      return;
+    }
+    setAffirmationsLoading(true);
+    const path = `users/${uid}/manifest/main/affirmations`;
+    return onSnapshot(
+      query(collection(db, path), orderBy('createdAt', 'desc'), limit(30)),
       (snap) => {
         setAffirmations(
           snap.docs.map((d) => ({
@@ -219,23 +209,89 @@ export function useManifest(params: {
             ...(d.data() as Omit<DailyAffirmation, 'id'>),
           }))
         );
-        markDone();
+        setAffirmationsLoading(false);
       },
       (err) => {
-        markDone();
-        handleFirestoreError(
-          err,
-          OperationType.LIST,
-          `users/${uid}/manifest/main/affirmations`
-        );
+        setAffirmationsLoading(false);
+        reportListenerError(err, OperationType.LIST, path);
       }
     );
+  }, [authReady, uid, shouldLoadSummary]);
 
-    const unsubResets = onSnapshot(
-      query(
-        collection(db, 'users', uid, 'manifest', 'main', 'resets'),
-        orderBy('monthKey', 'desc')
-      ),
+  useEffect(() => {
+    if (!authReady || !uid) {
+      setVisionItems([]);
+      setVisionLoading(false);
+      return;
+    }
+    if (!manifestOpen) {
+      setVisionLoading(false);
+      return;
+    }
+    setVisionLoading(true);
+    const path = `users/${uid}/manifest/main/visionItems`;
+    return onSnapshot(
+      query(collection(db, path), orderBy('order', 'asc'), limit(visionLimit)),
+      (snap) => {
+        setVisionItems(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<VisionBoardItem, 'id'>),
+          }))
+        );
+        setVisionLoading(false);
+      },
+      (err) => {
+        setVisionLoading(false);
+        reportListenerError(err, OperationType.LIST, path);
+      }
+    );
+  }, [authReady, uid, manifestOpen, visionLimit]);
+
+  useEffect(() => {
+    if (!authReady || !uid) {
+      setScripts([]);
+      setScriptsLoading(false);
+      return;
+    }
+    if (!manifestOpen) {
+      setScriptsLoading(false);
+      return;
+    }
+    setScriptsLoading(true);
+    const path = `users/${uid}/manifest/main/scripts`;
+    return onSnapshot(
+      query(collection(db, path), orderBy('createdAt', 'desc'), limit(scriptsLimit)),
+      (snap) => {
+        setScripts(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<ScriptingEntry, 'id'>),
+          }))
+        );
+        setScriptsLoading(false);
+      },
+      (err) => {
+        setScriptsLoading(false);
+        reportListenerError(err, OperationType.LIST, path);
+      }
+    );
+  }, [authReady, uid, manifestOpen, scriptsLimit]);
+
+  useEffect(() => {
+    if (!authReady || !uid) {
+      setResets([]);
+      setResetsLoading(false);
+      return;
+    }
+    if (!manifestOpen) {
+      setResetsLoading(false);
+      return;
+    }
+    setResetsLoading(true);
+    const path = `users/${uid}/manifest/main/resets`;
+    return onSnapshot(
+      query(collection(db, path), orderBy('monthKey', 'desc'), limit(12)),
       (snap) => {
         setResets(
           snap.docs.map((d) => ({
@@ -243,23 +299,30 @@ export function useManifest(params: {
             ...(d.data() as Omit<MonthlyResetRecord, 'id'>),
           }))
         );
-        markDone();
+        setResetsLoading(false);
       },
       (err) => {
-        markDone();
-        handleFirestoreError(err, OperationType.LIST, `users/${uid}/manifest/main/resets`);
+        setResetsLoading(false);
+        reportListenerError(err, OperationType.LIST, path);
       }
     );
+  }, [authReady, uid, manifestOpen]);
 
-    return () => {
-      unsubGoals();
-      unsubVision();
-      unsubLetters();
-      unsubScripts();
-      unsubAffirmations();
-      unsubResets();
-    };
-  }, [uid]);
+  const loading =
+    goalsLoading ||
+    visionLoading ||
+    lettersLoading ||
+    scriptsLoading ||
+    affirmationsLoading ||
+    resetsLoading;
+
+  const loadMoreVision = useCallback(() => {
+    setVisionLimit((n) => n + 40);
+  }, []);
+
+  const loadMoreScripts = useCallback(() => {
+    setScriptsLimit((n) => n + 20);
+  }, []);
 
   // Unlocked letters waiting for notification/view
   const newlyUnlockedLetters = useMemo(
@@ -689,8 +752,12 @@ export function useManifest(params: {
   return {
     goals,
     visionItems,
+    hasMoreVision: visionItems.length >= visionLimit,
+    loadMoreVision,
     letters,
     scripts,
+    hasMoreScripts: scripts.length >= scriptsLimit,
+    loadMoreScripts,
     affirmations,
     resets,
     loading,

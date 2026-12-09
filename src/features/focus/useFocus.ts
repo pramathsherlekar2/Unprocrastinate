@@ -12,7 +12,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { trackEvent } from '../../lib/analytics';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { useAuth } from '../auth/AuthContext';
 import type {
   DistractionItem,
@@ -57,6 +57,7 @@ export function useFocus(extraTimePercent: ExtraTimePercent = 0) {
   const uid = user?.uid ?? null;
 
   const [sessions, setSessions] = useState<FocusSession[]>([]);
+  const [sessionsLimit, setSessionsLimit] = useState<number>(30);
   const [distractions, setDistractions] = useState<DistractionItem[]>([]);
 
   // Timer configuration & state
@@ -77,7 +78,6 @@ export function useFocus(extraTimePercent: ExtraTimePercent = 0) {
   useEffect(() => {
     if (!authReady || !uid) {
       setSessions([]);
-      setDistractions([]);
       return;
     }
 
@@ -85,9 +85,9 @@ export function useFocus(extraTimePercent: ExtraTimePercent = 0) {
     const sessionsQ = query(
       collection(db, sessionsPath),
       orderBy('endedAt', 'desc'),
-      limit(50)
+      limit(sessionsLimit)
     );
-    const unsubSessions = onSnapshot(
+    return onSnapshot(
       sessionsQ,
       (snap) => {
         setSessions(
@@ -105,16 +105,23 @@ export function useFocus(extraTimePercent: ExtraTimePercent = 0) {
           })
         );
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, sessionsPath)
+      (err) => reportListenerError(err, OperationType.LIST, sessionsPath)
     );
+  }, [authReady, uid, sessionsLimit]);
+
+  useEffect(() => {
+    if (!authReady || !uid || !fullscreenOpen) {
+      if (!authReady || !uid) setDistractions([]);
+      return;
+    }
 
     const distPath = `users/${uid}/distractions`;
     const distQ = query(
       collection(db, distPath),
       orderBy('createdAt', 'asc'),
-      limit(50)
+      limit(30)
     );
-    const unsubDist = onSnapshot(
+    return onSnapshot(
       distQ,
       (snap) => {
         setDistractions(
@@ -128,14 +135,13 @@ export function useFocus(extraTimePercent: ExtraTimePercent = 0) {
           })
         );
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, distPath)
+      (err) => reportListenerError(err, OperationType.LIST, distPath)
     );
+  }, [authReady, uid, fullscreenOpen]);
 
-    return () => {
-      unsubSessions();
-      unsubDist();
-    };
-  }, [authReady, uid]);
+  const loadMoreSessions = useCallback(() => {
+    setSessionsLimit((n) => n + 30);
+  }, []);
 
   const persistSession = useCallback(
     async (
@@ -348,6 +354,8 @@ export function useFocus(extraTimePercent: ExtraTimePercent = 0) {
 
   return {
     sessions,
+    hasMoreSessions: sessions.length >= sessionsLimit,
+    loadMoreSessions,
     distractions,
     mode,
     setMode,

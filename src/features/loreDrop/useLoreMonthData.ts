@@ -7,8 +7,9 @@ import {
   Timestamp,
   where,
 } from 'firebase/firestore';
-import { auth, db } from '../../lib/firebase';
+import { db, isQuotaExceededError, QUOTA_EXCEEDED_MESSAGE } from '../../lib/firebase';
 import type { FocusSession, SnoozeLog } from '../../types';
+import { useAuth } from '../auth/AuthContext';
 import { monthQueryRange } from './loreUtils';
 
 interface LoreMonthData {
@@ -24,6 +25,8 @@ interface LoreMonthData {
  * Firestore (the app's live hooks only keep the most recent items).
  */
 export function useLoreMonthData(monthKey: string, enabled: boolean): LoreMonthData {
+  const { user, authReady } = useAuth();
+  const uid = user?.uid ?? null;
   const [focusSessions, setFocusSessions] = useState<FocusSession[]>([]);
   const [snoozes, setSnoozes] = useState<SnoozeLog[]>([]);
   const [loading, setLoading] = useState(false);
@@ -33,8 +36,7 @@ export function useLoreMonthData(monthKey: string, enabled: boolean): LoreMonthD
   const reload = useCallback(() => setNonce((n) => n + 1), []);
 
   useEffect(() => {
-    const uid = auth.currentUser?.uid;
-    if (!enabled || !uid) return;
+    if (!authReady || !enabled || !uid) return;
     let cancelled = false;
     const { start, end } = monthQueryRange(monthKey);
     const startTs = Timestamp.fromDate(start);
@@ -90,7 +92,13 @@ export function useLoreMonthData(monthKey: string, enabled: boolean): LoreMonthD
       })
       .catch((err) => {
         console.error('[Lore Drop] could not load month data:', err);
-        if (!cancelled) setError('couldn’t load this month’s lore. check your connection and retry.');
+        if (!cancelled) {
+          setError(
+            isQuotaExceededError(err)
+              ? QUOTA_EXCEEDED_MESSAGE
+              : 'couldn’t load this month’s lore. check your connection and retry.'
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -99,7 +107,7 @@ export function useLoreMonthData(monthKey: string, enabled: boolean): LoreMonthD
     return () => {
       cancelled = true;
     };
-  }, [monthKey, enabled, nonce]);
+  }, [authReady, uid, monthKey, enabled, nonce]);
 
   return { focusSessions, snoozes, loading, error, reload };
 }

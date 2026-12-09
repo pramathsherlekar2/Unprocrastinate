@@ -4,9 +4,12 @@ import { Emoji } from '../../components/Emoji';
 import type { PetCompanion, SleepQuietWindow } from '../../types';
 import {
   computePetReaction,
+  getEvolutionMeta,
+  getEvolutionStage,
   getPetSpeciesMeta,
   PET_RARITY_META,
 } from './petCatalog';
+import { usePetContext } from './PetContext';
 import { PetSvg } from './PetSvg';
 
 interface PetCompanionCardProps {
@@ -21,7 +24,7 @@ interface PetCompanionCardProps {
   timezone: string;
   sleepQuietWindow?: SleepQuietWindow | null;
   compact?: boolean;
-  onOpenCollection: () => void;
+  onOpenCollection: (initialTab?: 'companions' | 'room' | 'journal') => void;
   onOpenUnlock: () => void;
 }
 
@@ -40,6 +43,8 @@ export const PetCompanionCard: React.FC<PetCompanionCardProps> = ({
   onOpenCollection,
   onOpenUnlock,
 }) => {
+  const petCtx = usePetContext();
+
   const reaction = useMemo(() => {
     if (!pet) return null;
     return computePetReaction({
@@ -67,7 +72,7 @@ export const PetCompanionCard: React.FC<PetCompanionCardProps> = ({
       return (
         <button
           type="button"
-          onClick={pendingUnlocks > 0 ? onOpenUnlock : onOpenCollection}
+          onClick={() => (pendingUnlocks > 0 ? onOpenUnlock() : onOpenCollection('companions'))}
           className="w-full rounded-[18px] border-2 border-[#3F292B] bg-[#FFFDD0] hover:bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B] px-3 py-2.5 flex items-center gap-2.5 text-left cursor-pointer transition-colors"
         >
           <span className="w-9 h-9 rounded-[12px] border-2 border-[#3F292B] bg-[#CDBDFF] flex items-center justify-center shrink-0">
@@ -122,7 +127,7 @@ export const PetCompanionCard: React.FC<PetCompanionCardProps> = ({
         ) : (
           <button
             type="button"
-            onClick={onOpenCollection}
+            onClick={() => onOpenCollection('companions')}
             className="neo-btn bg-white text-[#3F292B] px-4 py-2.5 font-bold text-[0.875rem] shrink-0 cursor-pointer"
           >
             preview 16 pets
@@ -134,12 +139,14 @@ export const PetCompanionCard: React.FC<PetCompanionCardProps> = ({
 
   const meta = getPetSpeciesMeta(pet.species);
   const rarityMeta = PET_RARITY_META[meta.rarity];
+  const stage = pet.evolutionStage ?? getEvolutionStage(Math.max(pet.level, userLevel, 1));
+  const evoMeta = getEvolutionMeta(stage);
 
   if (compact) {
     return (
       <button
         type="button"
-        onClick={pendingUnlocks > 0 ? onOpenUnlock : onOpenCollection}
+        onClick={() => (pendingUnlocks > 0 ? onOpenUnlock() : onOpenCollection('companions'))}
         className="w-full rounded-[18px] border-2 border-[#3F292B] bg-[#FFFDD0] hover:bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B] px-3 py-2 flex items-center gap-2.5 text-left cursor-pointer transition-colors"
       >
         <div
@@ -149,8 +156,10 @@ export const PetCompanionCard: React.FC<PetCompanionCardProps> = ({
           <PetSvg
             species={pet.species}
             accessory={pet.activeAccessory}
+            evolution={stage}
             mood={reaction?.mood ?? 'cozy'}
-            size={42}
+            animate={petCtx?.animationsEnabled ?? true}
+            size={44}
           />
         </div>
         <div className="min-w-0 flex-1">
@@ -163,7 +172,7 @@ export const PetCompanionCard: React.FC<PetCompanionCardProps> = ({
           <p className="font-mono-label text-[0.75rem] text-[#3F292B]/75 truncate">
             {pendingUnlocks > 0
               ? `🎁 ${pendingUnlocks} new pet unlock!`
-              : `lvl ${Math.max(pet.level, userLevel)} · ${reaction?.moodLabel ?? 'cozy'}`}
+              : `${evoMeta.label} · ${reaction?.moodLabel ?? 'cozy'}`}
           </p>
         </div>
       </button>
@@ -173,21 +182,28 @@ export const PetCompanionCard: React.FC<PetCompanionCardProps> = ({
   return (
     <section
       aria-label="your study pet companion"
+      data-pet-perch="true"
       className="neo-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
       style={{ backgroundColor: meta.cardBgHex }}
     >
       <div className="flex items-center gap-4 min-w-0">
         <button
           type="button"
-          onClick={onOpenCollection}
+          onClick={() => {
+            petCtx?.triggerTrick('wave');
+            onOpenCollection('companions');
+          }}
           aria-label={`open ${pet.name} companion settings`}
           className="w-20 h-20 rounded-[22px] border-2 border-[#3F292B] bg-white shadow-[4px_4px_0_#3F292B] flex items-center justify-center shrink-0 cursor-pointer hover:-translate-y-0.5 transition-transform"
         >
           <PetSvg
             species={pet.species}
             accessory={pet.activeAccessory}
+            evolution={stage}
             mood={reaction?.mood ?? 'cozy'}
-            size={76}
+            pose={petCtx?.transientEvent?.kind === 'trick' ? petCtx.transientEvent.pose : 'idle'}
+            animate={petCtx?.animationsEnabled ?? true}
+            size={78}
           />
         </button>
 
@@ -197,7 +213,7 @@ export const PetCompanionCard: React.FC<PetCompanionCardProps> = ({
               {pet.name}
             </h2>
             <span className="neo-pill bg-white text-[#3F292B] px-2.5 py-0.5">
-              lvl {Math.max(pet.level, userLevel)}
+              lvl {Math.max(pet.level, userLevel)} · {evoMeta.emoji} {evoMeta.label}
             </span>
             <span
               className="neo-pill px-2.5 py-0.5"
@@ -233,7 +249,21 @@ export const PetCompanionCard: React.FC<PetCompanionCardProps> = ({
         )}
         <button
           type="button"
-          onClick={onOpenCollection}
+          onClick={() => onOpenCollection('room')}
+          className="neo-btn bg-[#FEFFAF] text-[#3F292B] px-3.5 py-2 font-bold text-[0.875rem] cursor-pointer hover:bg-white"
+        >
+          room &amp; tricks
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenCollection('journal')}
+          className="neo-btn bg-white text-[#3F292B] px-3.5 py-2 font-bold text-[0.875rem] cursor-pointer hover:bg-[#FEFFAF]"
+        >
+          diary
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenCollection('companions')}
           className="neo-btn bg-white text-[#3F292B] px-3.5 py-2 font-bold text-[0.875rem] cursor-pointer hover:bg-[#FEFFAF]"
         >
           pets &amp; gear

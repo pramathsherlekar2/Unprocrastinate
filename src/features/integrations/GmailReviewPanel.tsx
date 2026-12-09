@@ -19,6 +19,8 @@ interface GmailReviewPanelProps {
   onDismiss: (item: GmailInboxItem) => Promise<void>;
   onSyncNow: () => Promise<string | null>;
   onOpenSettings: () => void;
+  hasMoreInbox?: boolean;
+  onLoadMoreInbox?: () => void;
 }
 
 const ITEM_TYPE_STYLES: Record<
@@ -62,6 +64,8 @@ export const GmailReviewPanel: React.FC<GmailReviewPanelProps> = ({
   onDismiss,
   onSyncNow,
   onOpenSettings,
+  hasMoreInbox,
+  onLoadMoreInbox,
 }) => {
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -267,6 +271,17 @@ export const GmailReviewPanel: React.FC<GmailReviewPanelProps> = ({
             );
           })}
         </ul>
+      )}
+      {hasMoreInbox && onLoadMoreInbox && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={onLoadMoreInbox}
+            className="neo-pill bg-white hover:bg-[#FEFFAF] text-[#3F292B] px-5 py-2 font-mono-label text-[0.8125rem] font-bold cursor-pointer"
+          >
+            load more gmail items
+          </button>
+        </div>
       )}
     </section>
   );

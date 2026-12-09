@@ -11,8 +11,9 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { auth, db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
+import { useAuth } from '../auth/AuthContext';
 import type {
   StudyCheatSheet,
   StudyDifficulty,
@@ -56,11 +57,13 @@ export function getWeakTopicsForSubject(subject: StudySubject | null): Array<{
     .sort((a, b) => a.accuracyPct - b.accuracyPct);
 }
 
-export function useStudyLab() {
-  const uid = auth.currentUser?.uid ?? null;
+export function useStudyLab(enabled = true) {
+  const { user, authReady } = useAuth();
+  const uid = user?.uid ?? null;
 
   const [subjects, setSubjects] = useState<StudySubject[]>([]);
   const [flashcards, setFlashcards] = useState<StudyFlashcard[]>([]);
+  const [flashcardsLimit, setFlashcardsLimit] = useState(80);
   const [quizzes, setQuizzes] = useState<StudyQuizSet[]>([]);
   const [practiceSets, setPracticeSets] = useState<StudyPracticeSet[]>([]);
   const [notes, setNotes] = useState<StudyCheatSheet[]>([]);
@@ -71,14 +74,17 @@ export function useStudyLab() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!uid) {
+    if (!authReady || !uid) {
       setSubjects([]);
-      setFlashcards([]);
       setQuizzes([]);
       setPracticeSets([]);
       setNotes([]);
       setMockTests([]);
       setPyqs([]);
+      setLoading(false);
+      return;
+    }
+    if (!enabled) {
       setLoading(false);
       return;
     }
@@ -116,49 +122,14 @@ export function useStudyLab() {
         },
         (err) => {
           setLoading(false);
-          handleFirestoreError(err, OperationType.LIST, `${base}/subjects`);
+          reportListenerError(err, OperationType.LIST, `${base}/subjects`);
         }
       )
     );
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, `${base}/flashcards`), orderBy('dueAtMs', 'asc'), limit(250)),
-        (snap) => {
-          setFlashcards(
-            snap.docs.map((d) => {
-              const data = d.data();
-              return {
-                id: d.id,
-                subjectId: String(data.subjectId || ''),
-                unitId: String(data.unitId || ''),
-                topicId: typeof data.topicId === 'string' ? data.topicId : null,
-                topicTitle: String(data.topicTitle || ''),
-                difficulty: (data.difficulty as StudyDifficulty) || 'medium',
-                front: String(data.front || ''),
-                back: String(data.back || ''),
-                ease: typeof data.ease === 'number' ? data.ease : 2.5,
-                intervalDays: typeof data.intervalDays === 'number' ? data.intervalDays : 0,
-                reps: typeof data.reps === 'number' ? data.reps : 0,
-                lapses: typeof data.lapses === 'number' ? data.lapses : 0,
-                dueAtMs: typeof data.dueAtMs === 'number' ? data.dueAtMs : Date.now(),
-                lastRated:
-                  data.lastRated === 'hard' || data.lastRated === 'good' || data.lastRated === 'easy'
-                    ? data.lastRated
-                    : null,
-                createdAt: data.createdAt ?? null,
-                updatedAt: data.updatedAt ?? null,
-              };
-            })
-          );
-        },
-        (err) => handleFirestoreError(err, OperationType.LIST, `${base}/flashcards`)
-      )
-    );
-
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, `${base}/quizzes`), orderBy('createdAt', 'desc'), limit(40)),
+        query(collection(db, `${base}/quizzes`), orderBy('createdAt', 'desc'), limit(20)),
         (snap) => {
           setQuizzes(
             snap.docs.map((d) => {
@@ -181,13 +152,13 @@ export function useStudyLab() {
             })
           );
         },
-        (err) => handleFirestoreError(err, OperationType.LIST, `${base}/quizzes`)
+        (err) => reportListenerError(err, OperationType.LIST, `${base}/quizzes`)
       )
     );
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, `${base}/practice`), orderBy('createdAt', 'desc'), limit(40)),
+        query(collection(db, `${base}/practice`), orderBy('createdAt', 'desc'), limit(20)),
         (snap) => {
           setPracticeSets(
             snap.docs.map((d) => {
@@ -206,13 +177,13 @@ export function useStudyLab() {
             })
           );
         },
-        (err) => handleFirestoreError(err, OperationType.LIST, `${base}/practice`)
+        (err) => reportListenerError(err, OperationType.LIST, `${base}/practice`)
       )
     );
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, `${base}/notes`), orderBy('createdAt', 'desc'), limit(40)),
+        query(collection(db, `${base}/notes`), orderBy('createdAt', 'desc'), limit(25)),
         (snap) => {
           setNotes(
             snap.docs.map((d) => {
@@ -234,13 +205,13 @@ export function useStudyLab() {
             })
           );
         },
-        (err) => handleFirestoreError(err, OperationType.LIST, `${base}/notes`)
+        (err) => reportListenerError(err, OperationType.LIST, `${base}/notes`)
       )
     );
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, `${base}/mockTests`), orderBy('createdAt', 'desc'), limit(30)),
+        query(collection(db, `${base}/mockTests`), orderBy('createdAt', 'desc'), limit(15)),
         (snap) => {
           setMockTests(
             snap.docs.map((d) => {
@@ -267,13 +238,13 @@ export function useStudyLab() {
             })
           );
         },
-        (err) => handleFirestoreError(err, OperationType.LIST, `${base}/mockTests`)
+        (err) => reportListenerError(err, OperationType.LIST, `${base}/mockTests`)
       )
     );
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, `${base}/pyqs`), orderBy('createdAt', 'desc'), limit(30)),
+        query(collection(db, `${base}/pyqs`), orderBy('createdAt', 'desc'), limit(15)),
         (snap) => {
           setPyqs(
             snap.docs.map((d) => {
@@ -292,14 +263,60 @@ export function useStudyLab() {
             })
           );
         },
-        (err) => handleFirestoreError(err, OperationType.LIST, `${base}/pyqs`)
+        (err) => reportListenerError(err, OperationType.LIST, `${base}/pyqs`)
       )
     );
 
     return () => {
       for (const u of unsubs) u();
     };
-  }, [uid]);
+  }, [authReady, uid, enabled]);
+
+  useEffect(() => {
+    if (!authReady || !uid) {
+      setFlashcards([]);
+      return;
+    }
+    if (!enabled) return;
+
+    const base = `users/${uid}/studyLab/main`;
+    return onSnapshot(
+      query(collection(db, `${base}/flashcards`), orderBy('dueAtMs', 'asc'), limit(flashcardsLimit)),
+      (snap) => {
+        setFlashcards(
+          snap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              subjectId: String(data.subjectId || ''),
+              unitId: String(data.unitId || ''),
+              topicId: typeof data.topicId === 'string' ? data.topicId : null,
+              topicTitle: String(data.topicTitle || ''),
+              difficulty: (data.difficulty as StudyDifficulty) || 'medium',
+              front: String(data.front || ''),
+              back: String(data.back || ''),
+              ease: typeof data.ease === 'number' ? data.ease : 2.5,
+              intervalDays: typeof data.intervalDays === 'number' ? data.intervalDays : 0,
+              reps: typeof data.reps === 'number' ? data.reps : 0,
+              lapses: typeof data.lapses === 'number' ? data.lapses : 0,
+              dueAtMs: typeof data.dueAtMs === 'number' ? data.dueAtMs : Date.now(),
+              lastRated:
+                data.lastRated === 'hard' || data.lastRated === 'good' || data.lastRated === 'easy'
+                  ? data.lastRated
+                  : null,
+              createdAt: data.createdAt ?? null,
+              updatedAt: data.updatedAt ?? null,
+            };
+          })
+        );
+      },
+      (err) => reportListenerError(err, OperationType.LIST, `${base}/flashcards`)
+    );
+  }, [authReady, uid, enabled, flashcardsLimit]);
+
+  const loadMoreFlashcards = useCallback(() => {
+    setFlashcardsLimit((n) => n + 80);
+  }, []);
 
   const uploadAndParseSyllabus = useCallback(
     async (params: {
@@ -884,6 +901,8 @@ export function useStudyLab() {
   return {
     subjects,
     flashcards,
+    hasMoreFlashcards: flashcards.length >= flashcardsLimit,
+    loadMoreFlashcards,
     quizzes,
     practiceSets,
     notes,

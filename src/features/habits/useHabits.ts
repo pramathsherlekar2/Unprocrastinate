@@ -12,7 +12,7 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { useAuth } from '../auth/AuthContext';
 import { HABIT_XP, type Habit, type HabitLog } from '../../types';
 
@@ -29,23 +29,18 @@ export function useHabits() {
 
   const [habits, setHabits] = useState<Habit[]>([]);
   const [logs, setLogs] = useState<HabitLog[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [habitsLoading, setHabitsLoading] = useState(true);
+  const [logsLoading, setLogsLoading] = useState(true);
+  const [logsLimit, setLogsLimit] = useState(180);
 
   useEffect(() => {
     if (!authReady || !uid) {
       setHabits([]);
-      setLogs([]);
-      setLoading(false);
+      setHabitsLoading(false);
       return;
     }
 
-    setLoading(true);
-    let habitsReady = false;
-    let logsReady = false;
-    const checkDone = () => {
-      if (habitsReady && logsReady) setLoading(false);
-    };
-
+    setHabitsLoading(true);
     const habitsPath = `users/${uid}/habits`;
     const habitsQ = query(
       collection(db, habitsPath),
@@ -53,7 +48,7 @@ export function useHabits() {
       limit(100)
     );
 
-    const unsubHabits = onSnapshot(
+    return onSnapshot(
       habitsQ,
       (snapshot) => {
         const list: Habit[] = snapshot.docs.map((docSnap) => {
@@ -71,20 +66,27 @@ export function useHabits() {
           };
         });
         setHabits(list);
-        habitsReady = true;
-        checkDone();
+        setHabitsLoading(false);
       },
       (error) => {
-        habitsReady = true;
-        checkDone();
-        handleFirestoreError(error, OperationType.LIST, habitsPath);
+        setHabitsLoading(false);
+        reportListenerError(error, OperationType.LIST, habitsPath);
       }
     );
+  }, [authReady, uid]);
 
+  useEffect(() => {
+    if (!authReady || !uid) {
+      setLogs([]);
+      setLogsLoading(false);
+      return;
+    }
+
+    setLogsLoading(true);
     const logsPath = `users/${uid}/habitLogs`;
-    const logsQ = query(collection(db, logsPath), limit(2000));
+    const logsQ = query(collection(db, logsPath), orderBy('date', 'desc'), limit(logsLimit));
 
-    const unsubLogs = onSnapshot(
+    return onSnapshot(
       logsQ,
       (snapshot) => {
         const list: HabitLog[] = snapshot.docs.map((docSnap) => {
@@ -97,21 +99,19 @@ export function useHabits() {
           };
         });
         setLogs(list);
-        logsReady = true;
-        checkDone();
+        setLogsLoading(false);
       },
       (error) => {
-        logsReady = true;
-        checkDone();
-        handleFirestoreError(error, OperationType.LIST, logsPath);
+        setLogsLoading(false);
+        reportListenerError(error, OperationType.LIST, logsPath);
       }
     );
+  }, [authReady, uid, logsLimit]);
 
-    return () => {
-      unsubHabits();
-      unsubLogs();
-    };
-  }, [authReady, uid]);
+  const loading = habitsLoading || logsLoading;
+  const loadMoreLogs = useCallback(() => {
+    setLogsLimit((n) => n + 180);
+  }, []);
 
   const addHabit = useCallback(
     async (input: HabitInput): Promise<string | null> => {
@@ -219,6 +219,8 @@ export function useHabits() {
     habits,
     logs,
     loading,
+    hasMoreLogs: logs.length >= logsLimit,
+    loadMoreLogs,
     addHabit,
     updateHabit,
     toggleArchiveHabit,

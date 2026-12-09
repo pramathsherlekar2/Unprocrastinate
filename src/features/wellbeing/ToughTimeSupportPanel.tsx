@@ -471,6 +471,17 @@ export const ToughTimeSupportPanel: React.FC<ToughTimeSupportPanelProps> = ({
                 })}
               </ul>
             )}
+            {toughTime.hasMoreJournal && (
+              <div className="flex justify-center pt-1">
+                <button
+                  type="button"
+                  onClick={toughTime.loadMoreJournal}
+                  className="neo-pill bg-white hover:bg-[#FEFFAF] text-[#3F292B] px-4 py-1.5 font-mono-label text-[0.75rem] font-bold cursor-pointer"
+                >
+                  load older journal entries
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>

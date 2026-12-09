@@ -221,6 +221,17 @@ export const LowMoodPanel: React.FC<LowMoodPanelProps> = ({
             <b>{lowMood.tagInsight.map((t) => `${t.tag} (${t.count})`).join(', ')}</b>. worth being extra gentle with those.
           </p>
         )}
+        {lowMood.hasMoreCheckIns && (
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={lowMood.loadMoreCheckIns}
+              className="neo-pill bg-white hover:bg-[#FEFFAF] text-[#3F292B] px-3.5 py-1.5 font-mono-label text-[0.75rem] font-bold cursor-pointer"
+            >
+              load older check-ins
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Gentle mode */}

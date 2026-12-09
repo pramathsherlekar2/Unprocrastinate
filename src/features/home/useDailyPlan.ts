@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { auth, db, OperationType, reportListenerError } from '../../lib/firebase';
 import { sanitizeAiErrorMessage } from '../../lib/aiErrors';
 import { formatDueTimestamp } from '../../lib/date';
+import { useAuth } from '../auth/AuthContext';
 import type {
   CalendarEvent,
   DailyPlan,
@@ -28,6 +29,7 @@ interface UseDailyPlanParams {
   timetableSlots: TimetableSlot[];
   timetableLoading: boolean;
   sleepQuietWindow?: SleepQuietWindow | null;
+  enabled?: boolean;
 }
 
 export function useDailyPlan(params: UseDailyPlanParams) {
@@ -43,9 +45,11 @@ export function useDailyPlan(params: UseDailyPlanParams) {
     timetableSlots,
     timetableLoading,
     sleepQuietWindow,
+    enabled = true,
   } = params;
 
-  const uid = auth.currentUser?.uid ?? null;
+  const { user, authReady } = useAuth();
+  const uid = user?.uid ?? null;
   const zoned = getNowInTimezone(timezone);
   const todayDateKey = zoned.dateKey;
 
@@ -57,8 +61,12 @@ export function useDailyPlan(params: UseDailyPlanParams) {
   const autoAttemptedDateRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!uid) {
+    if (!authReady || !uid) {
       setPlan(null);
+      setPlanChecked(true);
+      return;
+    }
+    if (!enabled) {
       setPlanChecked(true);
       return;
     }
@@ -85,11 +93,11 @@ export function useDailyPlan(params: UseDailyPlanParams) {
       },
       (err) => {
         setPlanChecked(true);
-        handleFirestoreError(err, OperationType.GET, path);
+        reportListenerError(err, OperationType.GET, path);
       }
     );
     return unsub;
-  }, [uid, todayDateKey]);
+  }, [authReady, uid, todayDateKey, enabled]);
 
   const openTasks = useMemo(() => tasks.filter((t) => !t.completed), [tasks]);
 
@@ -214,6 +222,7 @@ export function useDailyPlan(params: UseDailyPlanParams) {
 
   // Auto-generate each morning / first open of the day if real items exist and no plan doc exists yet
   useEffect(() => {
+    if (!enabled) return;
     const allLoaded =
       planChecked &&
       !tasksLoading &&
@@ -226,6 +235,7 @@ export function useDailyPlan(params: UseDailyPlanParams) {
     autoAttemptedDateRef.current = todayDateKey;
     void generateDailyPlan();
   }, [
+    enabled,
     planChecked,
     tasksLoading,
     habitsLoading,

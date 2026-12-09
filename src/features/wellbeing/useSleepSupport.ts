@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   addDoc,
   collection,
@@ -13,7 +13,8 @@ import {
   limit,
 } from 'firebase/firestore';
 import { useAuth } from '../auth/AuthContext';
-import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { createDebouncedWriter, shallowEqualRecord } from '../../lib/debounce';
+import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
 import { notifyBlocked } from './blockedNotice';
 import { toDateKey } from '../../lib/date';
 import {
@@ -33,17 +34,52 @@ import type {
 
 export function useSleepSupport(
   supportSleepEnabled: boolean,
-  focusSessions: FocusSession[]
+  focusSessions: FocusSession[],
+  needLogsAndWorries = false
 ) {
   const { user, isEmailVerified, profile } = useAuth();
+  const uid = user?.uid ?? null;
+  const ageBand = profile?.ageBand;
   const [settings, setSettings] = useState<SleepSettings>(DEFAULT_SLEEP_SETTINGS);
   const [logs, setLogs] = useState<SleepLogEntry[]>([]);
   const [worries, setWorries] = useState<WorryNote[]>([]);
   const [windDownActive, setWindDownActive] = useState(false);
   const [bannerDismissedDateKey, setBannerDismissedDateKey] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState<Date>(() => new Date());
+  const latestSettingsRef = useRef<SleepSettings>(DEFAULT_SLEEP_SETTINGS);
 
-  const canAccess = Boolean(user && isEmailVerified && profile?.ageBand === '18+');
+  const canAccess = Boolean(uid && isEmailVerified && ageBand === '18+');
+
+  const settingsWriterRef = useRef(
+    createDebouncedWriter<{ targetUid: string; merged: SleepSettings }>(
+      async ({ targetUid, merged }) => {
+        const ref = doc(db, 'users', targetUid, 'wellbeing', 'sleepSettings');
+        try {
+          await setDoc(ref, {
+            manualEnabled: Boolean(merged.manualEnabled),
+            wakeTime: merged.wakeTime,
+            targetHours: Number(merged.targetHours),
+            windDownEnabled: Boolean(merged.windDownEnabled),
+            windDownNotify: Boolean(merged.windDownNotify),
+            caffeineCurfewEnabled: Boolean(merged.caffeineCurfewEnabled),
+            caffeineHoursBefore: Math.round(Number(merged.caffeineHoursBefore)),
+            screenCurfewEnabled: Boolean(merged.screenCurfewEnabled),
+            screenMinsBefore: Math.round(Number(merged.screenMinsBefore)),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, `users/${targetUid}/wellbeing/sleepSettings`);
+        }
+      },
+      700
+    )
+  );
+
+  useEffect(() => {
+    return () => {
+      void settingsWriterRef.current.flush();
+    };
+  }, []);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowTick(new Date()), 30_000);
@@ -51,7 +87,9 @@ export function useSleepSupport(
   }, []);
 
   useEffect(() => {
-    if (!user || !canAccess) {
+    if (!uid || !canAccess) {
+      settingsWriterRef.current.cancel();
+      latestSettingsRef.current = DEFAULT_SLEEP_SETTINGS;
       setSettings(DEFAULT_SLEEP_SETTINGS);
       setLogs([]);
       setWorries([]);
@@ -59,13 +97,13 @@ export function useSleepSupport(
       return;
     }
 
-    const settingsRef = doc(db, 'users', user.uid, 'wellbeing', 'sleepSettings');
-    const unsubSettings = onSnapshot(
+    const settingsRef = doc(db, 'users', uid, 'wellbeing', 'sleepSettings');
+    return onSnapshot(
       settingsRef,
       (snap) => {
         if (snap.exists()) {
           const d = snap.data();
-          setSettings({
+          const next: SleepSettings = {
             manualEnabled: Boolean(d.manualEnabled),
             wakeTime: typeof d.wakeTime === 'string' ? d.wakeTime : DEFAULT_SLEEP_SETTINGS.wakeTime,
             targetHours:
@@ -80,18 +118,32 @@ export function useSleepSupport(
             screenMinsBefore:
               typeof d.screenMinsBefore === 'number' ? d.screenMinsBefore : 30,
             updatedAt: d.updatedAt ?? null,
-          });
+          };
+          latestSettingsRef.current = next;
+          setSettings(next);
         } else {
+          latestSettingsRef.current = DEFAULT_SLEEP_SETTINGS;
           setSettings(DEFAULT_SLEEP_SETTINGS);
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, `users/${user.uid}/wellbeing/sleepSettings`);
+        reportListenerError(error, OperationType.GET, `users/${uid}/wellbeing/sleepSettings`);
       }
     );
+  }, [uid, canAccess]);
+
+  const sleepEnabled = supportSleepEnabled || settings.manualEnabled;
+
+  useEffect(() => {
+    if (!uid || !canAccess) {
+      setLogs([]);
+      setWorries([]);
+      return;
+    }
+    if (!sleepEnabled || !needLogsAndWorries) return;
 
     const logsQuery = query(
-      collection(db, 'users', user.uid, 'wellbeing', 'sleep', 'logs'),
+      collection(db, 'users', uid, 'wellbeing', 'sleep', 'logs'),
       orderBy('dateKey', 'desc'),
       limit(30)
     );
@@ -116,12 +168,12 @@ export function useSleepSupport(
         );
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, `users/${user.uid}/wellbeing/sleep/logs`);
+        reportListenerError(error, OperationType.LIST, `users/${uid}/wellbeing/sleep/logs`);
       }
     );
 
     const worriesQuery = query(
-      collection(db, 'users', user.uid, 'wellbeing', 'sleep', 'worries'),
+      collection(db, 'users', uid, 'wellbeing', 'sleep', 'worries'),
       orderBy('createdAt', 'desc'),
       limit(30)
     );
@@ -143,18 +195,16 @@ export function useSleepSupport(
         );
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, `users/${user.uid}/wellbeing/sleep/worries`);
+        reportListenerError(error, OperationType.LIST, `users/${uid}/wellbeing/sleep/worries`);
       }
     );
 
     return () => {
-      unsubSettings();
       unsubLogs();
       unsubWorries();
     };
-  }, [user, canAccess]);
+  }, [uid, canAccess, sleepEnabled, needLogsAndWorries]);
 
-  const sleepEnabled = supportSleepEnabled || settings.manualEnabled;
   const derived = useMemo(() => deriveSleepSchedule(settings), [settings]);
 
   const sleepQuietWindow: SleepQuietWindow | null = useMemo(
@@ -204,31 +254,19 @@ export function useSleepSupport(
 
   const saveSleepSettings = useCallback(
     async (partial: Partial<Omit<SleepSettings, 'updatedAt'>>) => {
-      if (!user) return;
+      if (!uid) return;
       if (!canAccess) {
-        notifyBlocked(isEmailVerified, profile?.ageBand);
+        notifyBlocked(isEmailVerified, ageBand);
         return;
       }
-      const merged: SleepSettings = { ...settings, ...partial };
-      const ref = doc(db, 'users', user.uid, 'wellbeing', 'sleepSettings');
-      try {
-        await setDoc(ref, {
-          manualEnabled: Boolean(merged.manualEnabled),
-          wakeTime: merged.wakeTime,
-          targetHours: Number(merged.targetHours),
-          windDownEnabled: Boolean(merged.windDownEnabled),
-          windDownNotify: Boolean(merged.windDownNotify),
-          caffeineCurfewEnabled: Boolean(merged.caffeineCurfewEnabled),
-          caffeineHoursBefore: Math.round(Number(merged.caffeineHoursBefore)),
-          screenCurfewEnabled: Boolean(merged.screenCurfewEnabled),
-          screenMinsBefore: Math.round(Number(merged.screenMinsBefore)),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/wellbeing/sleepSettings`);
-      }
+      const prev = latestSettingsRef.current;
+      const merged: SleepSettings = { ...prev, ...partial };
+      if (shallowEqualRecord(prev, merged)) return;
+      latestSettingsRef.current = merged;
+      setSettings(merged);
+      settingsWriterRef.current.schedule({ targetUid: uid, merged });
     },
-    [user, settings, canAccess, isEmailVerified, profile?.ageBand]
+    [uid, canAccess, isEmailVerified, ageBand]
   );
 
   const logSleepCheckIn = useCallback(
@@ -238,10 +276,10 @@ export function useSleepSupport(
       hoursSlept?: number | null;
       note?: string | null;
     }) => {
-      if (!user) return;
+      if (!uid) return;
       const dateKey = input.dateKey ?? toDateKey(new Date());
       const existing = logs.find((l) => l.dateKey === dateKey);
-      const ref = doc(db, 'users', user.uid, 'wellbeing', 'sleep', 'logs', dateKey);
+      const ref = doc(db, 'users', uid, 'wellbeing', 'sleep', 'logs', dateKey);
       const cleanNote = input.note ? input.note.trim().slice(0, 400) || null : null;
       const cleanHours =
         typeof input.hoursSlept === 'number' && !Number.isNaN(input.hoursSlept)
@@ -260,23 +298,23 @@ export function useSleepSupport(
         handleFirestoreError(
           error,
           OperationType.WRITE,
-          `users/${user.uid}/wellbeing/sleep/logs/${dateKey}`
+          `users/${uid}/wellbeing/sleep/logs/${dateKey}`
         );
       }
     },
-    [user, logs]
+    [uid, logs]
   );
 
   const parkWorry = useCallback(
     async (rawText: string) => {
-      if (!user) return;
+      if (!uid) return;
       const clean = rawText.trim().slice(0, 500);
       if (!clean) return;
       const tomorrow = new Date();
       tomorrow.setDate(tomorrow.getDate() + 1);
       const targetDateKey = toDateKey(tomorrow);
       try {
-        await addDoc(collection(db, 'users', user.uid, 'wellbeing', 'sleep', 'worries'), {
+        await addDoc(collection(db, 'users', uid, 'wellbeing', 'sleep', 'worries'), {
           text: clean,
           targetDateKey,
           resolved: false,
@@ -284,17 +322,17 @@ export function useSleepSupport(
           updatedAt: serverTimestamp(),
         });
       } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, `users/${user.uid}/wellbeing/sleep/worries`);
+        handleFirestoreError(error, OperationType.CREATE, `users/${uid}/wellbeing/sleep/worries`);
       }
     },
-    [user]
+    [uid]
   );
 
   const resolveWorry = useCallback(
     async (worryId: string, resolved = true) => {
-      if (!user) return;
+      if (!uid) return;
       try {
-        await updateDoc(doc(db, 'users', user.uid, 'wellbeing', 'sleep', 'worries', worryId), {
+        await updateDoc(doc(db, 'users', uid, 'wellbeing', 'sleep', 'worries', worryId), {
           resolved,
           updatedAt: serverTimestamp(),
         });
@@ -302,34 +340,34 @@ export function useSleepSupport(
         handleFirestoreError(
           error,
           OperationType.UPDATE,
-          `users/${user.uid}/wellbeing/sleep/worries/${worryId}`
+          `users/${uid}/wellbeing/sleep/worries/${worryId}`
         );
       }
     },
-    [user]
+    [uid]
   );
 
   const deleteWorry = useCallback(
     async (worryId: string) => {
-      if (!user) return;
+      if (!uid) return;
       try {
-        await deleteDoc(doc(db, 'users', user.uid, 'wellbeing', 'sleep', 'worries', worryId));
+        await deleteDoc(doc(db, 'users', uid, 'wellbeing', 'sleep', 'worries', worryId));
       } catch (error) {
         handleFirestoreError(
           error,
           OperationType.DELETE,
-          `users/${user.uid}/wellbeing/sleep/worries/${worryId}`
+          `users/${uid}/wellbeing/sleep/worries/${worryId}`
         );
       }
     },
-    [user]
+    [uid]
   );
 
   // Gentle wind-down local browser notification once per day when enabled
   useEffect(() => {
     if (!inWindDownWindow || !settings.windDownNotify || typeof window === 'undefined') return;
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    const notifKey = `unp_winddown_notif_${user?.uid ?? 'anon'}_${todayKey}`;
+    const notifKey = `unp_winddown_notif_${uid ?? 'anon'}_${todayKey}`;
     try {
       if (window.localStorage.getItem(notifKey) === '1') return;
       window.localStorage.setItem(notifKey, '1');
@@ -344,7 +382,7 @@ export function useSleepSupport(
     } catch {
       // ignore storage/notification errors
     }
-  }, [inWindDownWindow, settings.windDownNotify, derived.windDownStart, todayKey, user?.uid]);
+  }, [inWindDownWindow, settings.windDownNotify, derived.windDownStart, todayKey, uid]);
 
   return {
     sleepEnabled,

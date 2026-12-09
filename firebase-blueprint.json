@@ -92,6 +92,10 @@
           "type": "string",
           "format": "date-time",
           "description": "Server timestamp when 18+ eligibility was confirmed."
+        },
+        "petSettings": {
+          "type": "object",
+          "description": "Study pet companion preferences (enabled, size, stayStill, hideDuringFocus)."
         }
       },
       "required": ["name", "email", "timezone", "xp", "level", "currentStreak", "createdAt", "ageBand", "ageConfirmedAt"]
@@ -923,11 +927,15 @@
         },
         "name": { "type": "string", "minLength": 1, "maxLength": 32 },
         "level": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "evolutionStage": { "type": "string", "enum": ["baby", "teen", "grown_up"] },
         "accessories": { "type": "array" },
         "activeAccessory": {
           "type": "string",
-          "enum": ["none", "tiny_grad_cap", "cozy_scarf", "round_glasses", "headband", "bow_tie", "star_crown", "wizard_hat", "sun_shades"]
+          "enum": ["none", "tiny_grad_cap", "cozy_scarf", "round_glasses", "headband", "bow_tie", "star_crown", "wizard_hat", "sun_shades", "headphones", "exam_armour"]
         },
+        "unlockedTricks": { "type": "array" },
+        "roomItems": { "type": "array" },
+        "placedRoomItems": { "type": "array" },
         "unlockedAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

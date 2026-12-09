@@ -111,7 +111,7 @@ export const PetUnlockModal: React.FC<PetUnlockModalProps> = ({
                 >
                   {rarity.label}
                 </span>
-                <PetSvg species={c.species} mood="happy" size={92} />
+                <PetSvg species={c.species} mood="happy" pose={active ? 'wave' : 'idle'} size={94} />
                 <div>
                   <p className="font-display text-[1.0625rem] font-bold text-[#3F292B]">
                     {c.speciesLabel}

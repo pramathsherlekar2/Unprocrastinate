@@ -21,11 +21,12 @@ service cloud.firestore {
       return isSignedIn() && isEmailVerified() && request.auth.uid == uid;
     }
 
+    // Single get() per rule evaluation (no redundant exists() + duplicate get() calls)
     function isAdultProfile(uid) {
-      let profilePath = /databases/$(database)/documents/users/$(uid);
-      return exists(profilePath)
-        && 'ageBand' in get(profilePath).data
-        && get(profilePath).data.ageBand == '18+';
+      let profileDoc = get(/databases/$(database)/documents/users/$(uid));
+      return profileDoc != null
+        && 'ageBand' in profileDoc.data
+        && profileDoc.data.ageBand == '18+';
     }
 
     function isOwner(uid) {
@@ -75,6 +76,15 @@ service cloud.firestore {
         && (!('username' in data) || data.username == null || (data.username is string && data.username.matches('^[a-z0-9_.]{3,24}$')))
         && (!('ageBand' in data) || data.ageBand == '18+')
         && (!('ageConfirmedAt' in data) || data.ageConfirmedAt == null || data.ageConfirmedAt is timestamp)
+        && (!('petSettings' in data) || data.petSettings == null || (
+          data.petSettings is map
+          && data.petSettings.keys().hasAll(['enabled', 'size', 'stayStill', 'hideDuringFocus'])
+          && data.petSettings.keys().hasOnly(['enabled', 'size', 'stayStill', 'hideDuringFocus'])
+          && data.petSettings.enabled is bool
+          && data.petSettings.size in ['sm', 'md', 'lg']
+          && data.petSettings.stayStill is bool
+          && data.petSettings.hideDuringFocus is bool
+        ))
         && isOptionalText(data, 'college', 120)
         && isOptionalText(data, 'branch', 120)
         && isOptionalText(data, 'year', 20)
@@ -87,7 +97,7 @@ service cloud.firestore {
         'name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'createdAt',
         'activeTheme', 'activeSticker', 'activeTitle', 'activeBadge', 'activeLoreFrame', 'unlockedRewards', 'activePetId',
         'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals',
-        'ageBand', 'ageConfirmedAt'
+        'ageBand', 'ageConfirmedAt', 'petSettings'
       ]);
     }
 
@@ -96,7 +106,7 @@ service cloud.firestore {
         'name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'createdAt',
         'activeTheme', 'activeSticker', 'activeTitle', 'activeBadge', 'activeLoreFrame', 'unlockedRewards', 'activePetId',
         'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals',
-        'ageBand', 'ageConfirmedAt',
+        'ageBand', 'ageConfirmedAt', 'petSettings',
         'consentStatus', 'parentEmailMasked', 'consentPolicyVersion', 'consentProof', 'consentRecordedAt', 'consentWithdrawnAt'
       ]);
     }
@@ -181,7 +191,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak',
               'activeTheme', 'activeSticker', 'activeTitle', 'activeBadge', 'activeLoreFrame', 'unlockedRewards', 'activePetId',
-              'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals'
+              'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals', 'petSettings'
             ]))
           || ((!('ageBand' in existing()) || existing().ageBand != '18+')
             && incoming().diff(existing()).affectedKeys().hasOnly(['ageBand', 'ageConfirmedAt'])
@@ -261,7 +271,10 @@ service cloud.firestore {
 
       function isValidPet(data) {
         return data.keys().hasAll(['species', 'name', 'level', 'accessories', 'activeAccessory', 'unlockedAt', 'updatedAt'])
-          && data.keys().hasOnly(['species', 'name', 'level', 'accessories', 'activeAccessory', 'unlockedAt', 'updatedAt'])
+          && data.keys().hasOnly([
+            'species', 'name', 'level', 'evolutionStage', 'accessories', 'activeAccessory',
+            'unlockedTricks', 'roomItems', 'placedRoomItems', 'unlockedAt', 'updatedAt'
+          ])
           && data.species in [
             'study_cat', 'sleepy_owl', 'axolotl', 'dumpling_dog',
             'headphone_frog', 'capybara', 'red_panda', 'penguin',
@@ -270,19 +283,37 @@ service cloud.firestore {
           ]
           && data.name is string && data.name.size() >= 1 && data.name.size() <= 32
           && data.level is int && data.level >= 1 && data.level <= 1000
+          && (!('evolutionStage' in data) || data.evolutionStage in ['baby', 'teen', 'grown_up'])
           && data.accessories is list
-          && data.accessories.size() <= 16
+          && data.accessories.size() <= 20
           && data.accessories.hasOnly([
             'tiny_grad_cap', 'cozy_scarf', 'round_glasses', 'headband',
-            'bow_tie', 'star_crown', 'wizard_hat', 'sun_shades'
+            'bow_tie', 'star_crown', 'wizard_hat', 'sun_shades',
+            'headphones', 'exam_armour'
           ])
           && (
             data.activeAccessory == null
             || data.activeAccessory in [
               'none', 'tiny_grad_cap', 'cozy_scarf', 'round_glasses', 'headband',
-              'bow_tie', 'star_crown', 'wizard_hat', 'sun_shades'
+              'bow_tie', 'star_crown', 'wizard_hat', 'sun_shades',
+              'headphones', 'exam_armour'
             ]
           )
+          && (!('unlockedTricks' in data) || (
+            data.unlockedTricks is list
+            && data.unlockedTricks.size() <= 10
+            && data.unlockedTricks.hasOnly(['wave', 'spin', 'moonwalk', 'backflip'])
+          ))
+          && (!('roomItems' in data) || (
+            data.roomItems is list
+            && data.roomItems.size() <= 16
+            && data.roomItems.hasOnly(['desk', 'plant', 'posters', 'beanbag', 'lamp', 'rug'])
+          ))
+          && (!('placedRoomItems' in data) || (
+            data.placedRoomItems is list
+            && data.placedRoomItems.size() <= 16
+            && data.placedRoomItems.hasOnly(['desk', 'plant', 'posters', 'beanbag', 'lamp', 'rug'])
+          ))
           && data.unlockedAt is timestamp
           && data.updatedAt is timestamp;
       }
@@ -303,7 +334,10 @@ service cloud.firestore {
           && incoming().unlockedAt == existing().unlockedAt
           && incoming().species == existing().species
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'level', 'accessories', 'activeAccessory', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'level', 'evolutionStage', 'accessories', 'activeAccessory',
+            'unlockedTricks', 'roomItems', 'placedRoomItems', 'updatedAt'
+          ]);
         allow delete: if isValidId(uid) && isValidId(petId) && isOwner(uid);
       }
 
@@ -391,8 +425,8 @@ service cloud.firestore {
         allow list: if isValidId(uid) && isOwner(uid);
         allow create: if isValidId(uid)
           && isValidId(logId)
-          && isOwner(uid)
           && isValidHabitLog(incoming(), logId)
+          && isOwner(uid)
           && exists(/databases/$(database)/documents/users/$(uid)/habits/$(incoming().habitId));
         allow update: if isValidId(uid)
           && isValidId(logId)
@@ -1833,19 +1867,19 @@ service cloud.firestore {
     }
 
     match /quietRooms/{roomId} {
-      allow get: if isSignedIn() && isEmailVerified() && isAdultProfile(request.auth.uid)
-        && isValidQuietRoomId(roomId)
+      allow get: if isValidQuietRoomId(roomId)
+        && isSignedIn() && isEmailVerified() && isAdultProfile(request.auth.uid)
         && (resource == null || resource.data.isPublic == true);
       allow list: if isSignedIn() && isEmailVerified() && isAdultProfile(request.auth.uid)
         && existing().isPublic == true;
-      allow create: if isSignedIn() && isEmailVerified() && isAdultProfile(request.auth.uid)
-        && isValidQuietRoomId(roomId)
+      allow create: if isValidQuietRoomId(roomId)
+        && isSignedIn() && isEmailVerified() && isAdultProfile(request.auth.uid)
         && isValidQuietRoom(incoming())
         && incoming().activeCount == 1
         && incoming().updatedAt == request.time
         && existsAfter(/databases/$(database)/documents/quietRooms/$(roomId)/sessions/$(request.auth.uid));
-      allow update: if isSignedIn() && isEmailVerified() && isAdultProfile(request.auth.uid)
-        && isValidQuietRoomId(roomId)
+      allow update: if isValidQuietRoomId(roomId)
+        && isSignedIn() && isEmailVerified() && isAdultProfile(request.auth.uid)
         && isValidQuietRoom(incoming())
         && incoming().isPublic == existing().isPublic
         && incoming().label == existing().label
