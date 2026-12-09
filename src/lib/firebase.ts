@@ -11,8 +11,7 @@ import {
 import {
   getFirestore,
   initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
+  memoryLocalCache,
 } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -22,12 +21,12 @@ const app = initializeApp(firebaseConfig);
 const databaseId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
 
 function createFirestoreInstance() {
+  // Memory cache only. The persistent multi-tab cache in Firestore 13.x can hit an internal
+  // SDK bug ("INTERNAL ASSERTION FAILED: Unexpected state (ID: b815) … isCorePipeline") when
+  // listeners start/stop quickly or several windows are open, which breaks every save until
+  // the page reloads. Memory cache avoids that code path entirely.
   try {
-    const settings = {
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager(),
-      }),
-    };
+    const settings = { localCache: memoryLocalCache() };
     return databaseId
       ? initializeFirestore(app, settings, databaseId)
       : initializeFirestore(app, settings);
@@ -185,8 +184,35 @@ export function handleFirestoreError(
 ): never {
   const errInfo = buildErrorInfo(error, operationType, path);
   console.error('Firestore Error:', JSON.stringify(errInfo));
+  if (typeof window !== 'undefined' && /INTERNAL ASSERTION FAILED/i.test(errInfo.error)) {
+    window.dispatchEvent(new ErrorEvent('error', { message: errInfo.error }));
+  }
   dispatchFirestoreUiError(errInfo, error, operationType, path);
   throw new Error(
     isQuotaExceededError(error) ? QUOTA_EXCEEDED_MESSAGE : JSON.stringify(errInfo)
+  );
+}
+
+/**
+ * If the Firestore SDK ever reaches a broken internal state, nothing can be saved until a
+ * reload. Reload once automatically (at most every 5 minutes) instead of showing raw errors.
+ */
+if (typeof window !== 'undefined') {
+  const RELOAD_KEY = 'unp_firestore_recover_at';
+  const maybeRecover = (message: string) => {
+    if (!/INTERNAL ASSERTION FAILED/i.test(message)) return;
+    try {
+      const last = Number(window.sessionStorage.getItem(RELOAD_KEY) || 0);
+      if (Date.now() - last < 5 * 60_000) return;
+      window.sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+    } catch {
+      return;
+    }
+    console.warn('[firestore] internal SDK error — reloading once to recover');
+    window.setTimeout(() => window.location.reload(), 300);
+  };
+  window.addEventListener('error', (e) => maybeRecover(String(e.message || e.error?.message || '')));
+  window.addEventListener('unhandledrejection', (e) =>
+    maybeRecover(String((e.reason as { message?: string } | undefined)?.message ?? e.reason ?? ''))
   );
 }
