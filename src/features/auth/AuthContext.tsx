@@ -656,7 +656,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           prevAuthUidRef.current = null;
         } else {
           const r = readSignOutReason();
-          if (r && !r.reason.startsWith('you signed out') && Date.now() - r.at < 24 * 3_600_000) {
+          if (r && !r.reason.startsWith('you signed out') && Date.now() - r.at < 5 * 60_000) {
             setSignOutNotice(r.reason);
           }
         }
