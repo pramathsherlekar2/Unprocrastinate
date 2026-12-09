@@ -37,12 +37,14 @@ function createFirestoreInstance() {
 }
 
 export const db = createFirestoreInstance();
-// Keep users signed in reliably: IndexedDB first, falling back to localStorage when
-// IndexedDB is blocked or cleared (some browsers, extensions and privacy modes).
+// Keep users signed in reliably. localStorage persistence first: it syncs between tabs
+// and the installed app window with 'storage' events instead of polling IndexedDB, which
+// can read an empty record when a window is in the background and wrongly sign users out.
+// IndexedDB stays as a fallback if localStorage is unavailable.
 function createAuthInstance(): Auth {
   try {
     return initializeAuth(app, {
-      persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+      persistence: [browserLocalPersistence, indexedDBLocalPersistence],
       popupRedirectResolver: browserPopupRedirectResolver,
     });
   } catch {
