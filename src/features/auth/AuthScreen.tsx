@@ -593,6 +593,8 @@ export const AuthScreen: React.FC = () => {
     sendResetEmail,
     under18Notice,
     dismissUnder18Notice,
+    signOutNotice,
+    dismissSignOutNotice,
   } = useAuth();
   const [mode, setMode] = useState<AuthMode>('signin');
   const [name, setName] = useState('');
@@ -851,6 +853,19 @@ export const AuthScreen: React.FC = () => {
           {mode === 'reset' && 'no stress. drop your email and we will send a reset link.'}
         </p>
       </div>
+
+      {signOutNotice && (
+        <div
+          role="status"
+          className="mb-5 p-4 rounded-[16px] border-2 border-[#3F292B] bg-[#FFBDC5] text-[#3F292B] text-[0.875rem] font-bold flex items-start gap-2.5"
+        >
+          <Emoji name="warning" size={20} />
+          <span className="flex-1">you were signed out: {signOutNotice}</span>
+          <button type="button" onClick={dismissSignOutNotice} aria-label="dismiss" className="font-extrabold cursor-pointer">
+            ×
+          </button>
+        </div>
+      )}
 
       {under18Notice && (
         <div
