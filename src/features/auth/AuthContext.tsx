@@ -89,6 +89,35 @@ function writeLastActiveMs(ms = Date.now()): void {
   }
 }
 
+const SIGNOUT_REASON_KEY = 'unp_signout_reason';
+
+/** Remembers why the user was signed out so the sign-in screen can explain it. */
+function recordSignOutReason(reason: string): void {
+  console.warn('[auth] signing out:', reason);
+  try {
+    window.localStorage.setItem(SIGNOUT_REASON_KEY, JSON.stringify({ reason, at: Date.now() }));
+  } catch {
+    // ignore
+  }
+}
+
+function readSignOutReason(): { reason: string; at: number } | null {
+  try {
+    const raw = window.localStorage.getItem(SIGNOUT_REASON_KEY);
+    return raw ? (JSON.parse(raw) as { reason: string; at: number }) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearSignOutReasonStorage(): void {
+  try {
+    window.localStorage.removeItem(SIGNOUT_REASON_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 function clearLastActiveMs(): void {
   try {
     window.localStorage.removeItem(LAST_ACTIVE_STORAGE_KEY);
@@ -140,6 +169,9 @@ interface AuthContextValue {
   needsAgeGate: boolean;
   isBlockedUnder18Account: boolean;
   under18Notice: boolean;
+  /** Why the user was signed out, when it wasn't their own choice. */
+  signOutNotice: string | null;
+  dismissSignOutNotice: () => void;
   dismissUnder18Notice: () => void;
   firstName: string;
   levelUpEvent: LevelUpEvent | null;
@@ -398,6 +430,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [needsAgeGate, setNeedsAgeGate] = useState(false);
   const [isBlockedUnder18Account, setIsBlockedUnder18Account] = useState(false);
   const [under18Notice, setUnder18Notice] = useState(false);
+  const [signOutNotice, setSignOutNotice] = useState<string | null>(null);
+  const prevAuthUidRef = React.useRef<string | null>(null);
   const [customAvatar, setCustomAvatar] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [verificationVersion, setVerificationVersion] = useState(0);
@@ -436,6 +470,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (firebaseUser) {
         const lastActive = readLastActiveMs();
         if (lastActive !== null && Date.now() - lastActive >= INACTIVITY_TIMEOUT_MS) {
+          recordSignOutReason('inactive for 30 days');
           clearLastActiveMs();
           setCalendarAccessToken(null);
           setProfile(null);
@@ -449,11 +484,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
         writeLastActiveMs();
+        prevAuthUidRef.current = firebaseUser.uid;
+        clearSignOutReasonStorage();
+        setSignOutNotice(null);
         if (isGoogleAuthUser(firebaseUser)) {
           clearPendingSignupMeta();
         }
       } else {
         setCalendarAccessToken(null);
+        if (prevAuthUidRef.current) {
+          // Signed out. If our own code didn't record why, Firebase ended the session.
+          const recorded = readSignOutReason();
+          const explained = recorded && Date.now() - recorded.at < 60_000;
+          if (!explained) {
+            recordSignOutReason(
+              'session ended unexpectedly (Firebase could not refresh your sign-in — often a blocked API key, browser storage being cleared, or a network issue)'
+            );
+          }
+          const r = readSignOutReason();
+          if (r && !r.reason.startsWith('you signed out')) setSignOutNotice(r.reason);
+          prevAuthUidRef.current = null;
+        } else {
+          const r = readSignOutReason();
+          if (r && !r.reason.startsWith('you signed out') && Date.now() - r.at < 24 * 3_600_000) {
+            setSignOutNotice(r.reason);
+          }
+        }
       }
       setProfile(null);
       setProfileLoaded(false);
@@ -484,6 +540,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const checkInactivity = () => {
       const last = readLastActiveMs();
       if (last !== null && Date.now() - last >= INACTIVITY_TIMEOUT_MS) {
+        recordSignOutReason(`inactive for 30 days (last active ${new Date(last).toISOString()})`);
         clearLastActiveMs();
         setCalendarAccessToken(null);
         void signOut(auth);
@@ -909,6 +966,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } catch {
           // Safely sign out without deleting Auth user if profile lookup fails
           setUnder18Notice(true);
+          recordSignOutReason('age check could not be completed');
           await signOut(auth).catch(() => undefined);
           return;
         }
@@ -924,6 +982,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         await deleteUser(current);
       } catch {
+        recordSignOutReason('under-18 account');
         await signOut(auth).catch(() => undefined);
       }
     } else {
@@ -949,6 +1008,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signOutUser = async () => {
+    recordSignOutReason('you signed out');
     clearLastActiveMs();
     clearPendingSignupMeta();
     setCalendarAccessToken(null);
@@ -1449,6 +1509,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isBlockedUnder18Account,
         under18Notice,
         dismissUnder18Notice,
+        signOutNotice,
+        dismissSignOutNotice: () => {
+          clearSignOutReasonStorage();
+          setSignOutNotice(null);
+        },
         firstName,
         levelUpEvent,
         dismissLevelUp,
