@@ -91,6 +91,75 @@ function writeLastActiveMs(ms = Date.now()): void {
 }
 
 const SIGNOUT_REASON_KEY = 'unp_signout_reason';
+const RECOVERY_KEY = 'unp_auth_recovery_at';
+
+/** True if Firebase still has a saved sign-in in this browser (localStorage or IndexedDB). */
+async function hasPersistedFirebaseUser(): Promise<boolean> {
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith('firebase:authUser:') && window.localStorage.getItem(k)) return true;
+    }
+  } catch {
+    // ignore
+  }
+  if (!('indexedDB' in window)) return false;
+  return new Promise<boolean>((resolve) => {
+    try {
+      const req = window.indexedDB.open('firebaseLocalStorageDb');
+      req.onerror = () => resolve(false);
+      req.onupgradeneeded = () => {
+        req.transaction?.abort();
+        resolve(false);
+      };
+      req.onsuccess = () => {
+        const dbx = req.result;
+        try {
+          if (!dbx.objectStoreNames.contains('firebaseLocalStorage')) {
+            dbx.close();
+            resolve(false);
+            return;
+          }
+          const tx = dbx.transaction('firebaseLocalStorage', 'readonly');
+          const all = tx.objectStore('firebaseLocalStorage').getAll();
+          all.onsuccess = () => {
+            const rows = (all.result ?? []) as Array<{ fbase_key?: string; value?: unknown }>;
+            dbx.close();
+            resolve(rows.some((r) => String(r.fbase_key ?? '').startsWith('firebase:authUser:') && r.value));
+          };
+          all.onerror = () => {
+            dbx.close();
+            resolve(false);
+          };
+        } catch {
+          dbx.close();
+          resolve(false);
+        }
+      };
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+/**
+ * Firebase sometimes reports "signed out" in a background window even though the saved
+ * sign-in is still there (a storage read glitch). Reloading restores the session. Limited
+ * to once every 2 minutes so it can never loop.
+ */
+async function tryRecoverSpuriousSignOut(): Promise<boolean> {
+  try {
+    const last = Number(window.sessionStorage.getItem(RECOVERY_KEY) || 0);
+    if (Date.now() - last < 2 * 60_000) return false;
+    if (!(await hasPersistedFirebaseUser())) return false;
+    window.sessionStorage.setItem(RECOVERY_KEY, String(Date.now()));
+    console.warn('[auth] spurious sign-out detected; saved sign-in still present — reloading to restore it');
+    window.location.reload();
+    return true;
+  } catch {
+    return false;
+  }
+}
 const ageOkKey = (uid: string) => `unp_age_ok_${uid}`;
 function markAgeConfirmedOnDevice(uid: string): void {
   try {
@@ -570,6 +639,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (!explained) {
             const issue =
               lastAuthNetworkIssue && Date.now() - lastAuthNetworkIssue.at < 5 * 60_000 ? lastAuthNetworkIssue.detail : null;
+            if (!issue) {
+              // Not a real Firebase sign-out: if the saved sign-in still exists, quietly restore it.
+              void tryRecoverSpuriousSignOut();
+            }
             recordSignOutReason(
               issue
                 ? `session ended by Firebase — ${issue}`

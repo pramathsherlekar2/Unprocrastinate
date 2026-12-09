@@ -23,6 +23,7 @@ const GoogleAgeGateScreen = lazy(() =>
 const Under18BlockedScreen = lazy(() =>
   import('./features/auth/AuthScreen').then((m) => ({ default: m.Under18BlockedScreen }))
 );
+import { UpdateWatcher } from './components/UpdateWatcher';
 const AppShell = lazy(() =>
   import('./features/shell/AppShell').then((m) => ({ default: m.AppShell }))
 );
@@ -177,6 +178,7 @@ export default function App() {
       <AuthProvider>
         <RootRouter />
         <CookieConsentBanner />
+        <UpdateWatcher />
       </AuthProvider>
     </ErrorBoundary>
   );
