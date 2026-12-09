@@ -24,6 +24,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   onSnapshot,
@@ -90,6 +91,65 @@ function writeLastActiveMs(ms = Date.now()): void {
 }
 
 const SIGNOUT_REASON_KEY = 'unp_signout_reason';
+const ageOkKey = (uid: string) => `unp_age_ok_${uid}`;
+function markAgeConfirmedOnDevice(uid: string): void {
+  try {
+    window.localStorage.setItem(ageOkKey(uid), '1');
+  } catch {
+    // ignore
+  }
+}
+function isAgeConfirmedOnDevice(uid: string): boolean {
+  try {
+    return window.localStorage.getItem(ageOkKey(uid)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Watches Firebase Auth's own network calls (token refresh / account lookup) so that if
+ * Firebase ends the session we can say exactly why (e.g. TOKEN_EXPIRED, USER_DISABLED,
+ * API key blocked, or a network failure). Read-only: never changes the requests.
+ */
+let lastAuthNetworkIssue: { at: number; detail: string } | null = null;
+let authFetchWatcherInstalled = false;
+function installAuthFetchWatcher(): void {
+  if (authFetchWatcherInstalled || typeof window === 'undefined' || typeof window.fetch !== 'function') return;
+  authFetchWatcherInstalled = true;
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const isAuthCall = /securetoken\.googleapis\.com|identitytoolkit\.googleapis\.com/.test(url);
+    try {
+      const res = await originalFetch(input, init);
+      if (isAuthCall && !res.ok) {
+        let message = '';
+        try {
+          const body = (await res.clone().json()) as { error?: { message?: string } | string; error_description?: string };
+          message =
+            (typeof body.error === 'object' ? body.error?.message : body.error) || body.error_description || '';
+        } catch {
+          // ignore
+        }
+        const endpoint = url.includes('securetoken') ? 'token refresh' : 'account check';
+        lastAuthNetworkIssue = { at: Date.now(), detail: `${endpoint} failed: HTTP ${res.status} ${message}`.trim() };
+        console.warn('[auth] Firebase', lastAuthNetworkIssue.detail);
+      }
+      return res;
+    } catch (err) {
+      if (isAuthCall) {
+        lastAuthNetworkIssue = {
+          at: Date.now(),
+          detail: `Firebase sign-in service unreachable (${err instanceof Error ? err.message : 'network error'}) — a browser extension, antivirus web shield or network may be blocking it`,
+        };
+        console.warn('[auth]', lastAuthNetworkIssue.detail);
+      }
+      throw err;
+    }
+  };
+}
+installAuthFetchWatcher();
 
 /** Remembers why the user was signed out so the sign-in screen can explain it. */
 function recordSignOutReason(reason: string): void {
@@ -432,6 +492,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [under18Notice, setUnder18Notice] = useState(false);
   const [signOutNotice, setSignOutNotice] = useState<string | null>(null);
   const prevAuthUidRef = React.useRef<string | null>(null);
+  /** uid whose 18+ confirmation was saved this session. */
+  const adultConfirmedRef = React.useRef<string | null>(null);
+  const recordAgeGateIssue = (detail: string) => {
+    console.warn('[auth] age gate issue:', detail);
+    try {
+      window.localStorage.setItem('unp_age_gate_issue', JSON.stringify({ detail, at: Date.now() }));
+    } catch {
+      // ignore
+    }
+  };
   const [customAvatar, setCustomAvatar] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [verificationVersion, setVerificationVersion] = useState(0);
@@ -492,13 +562,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       } else {
         setCalendarAccessToken(null);
+        adultConfirmedRef.current = null;
         if (prevAuthUidRef.current) {
           // Signed out. If our own code didn't record why, Firebase ended the session.
           const recorded = readSignOutReason();
           const explained = recorded && Date.now() - recorded.at < 60_000;
           if (!explained) {
+            const issue =
+              lastAuthNetworkIssue && Date.now() - lastAuthNetworkIssue.at < 5 * 60_000 ? lastAuthNetworkIssue.detail : null;
             recordSignOutReason(
-              'session ended unexpectedly (Firebase could not refresh your sign-in — often a blocked API key, browser storage being cleared, or a network issue)'
+              issue
+                ? `session ended by Firebase — ${issue}`
+                : `session ended unexpectedly with no Firebase error (likely signed out in another tab of this app, or browser storage was cleared)${
+                    document.visibilityState === 'hidden' ? ' [tab was in background]' : ''
+                  }`
             );
           }
           const r = readSignOutReason();
@@ -666,11 +743,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (cancelled) return;
         const currentUser = auth.currentUser ?? activeUser;
         if (snapshot.exists()) {
+          const data = snapshot.data();
+          const gateState = classifyUserAgeGate(data);
+          // A cached (offline) copy can be older than the 18+ confirmation. Never send an
+          // already-confirmed user back to the age screen because of a stale copy.
+          if (gateState === 'adult_verified') {
+            markAgeConfirmedOnDevice(activeUser.uid);
+          }
+          if (gateState === 'needs_age_gate') {
+            const confirmedBefore =
+              adultConfirmedRef.current === activeUser.uid || isAgeConfirmedOnDevice(activeUser.uid);
+            if (snapshot.metadata.fromCache) return; // wait for the server copy
+            if (confirmedBefore) {
+              // The user already confirmed 18+ on this device but the server copy lost the
+              // mark: restore it once (allowed by the one-time ageBand rule) instead of
+              // asking again.
+              recordAgeGateIssue(
+                `server profile was missing the 18+ mark; restoring it (fields: ${Object.keys(data).join(', ')})`
+              );
+              void updateDoc(userRef, { ageBand: '18+', ageConfirmedAt: serverTimestamp() }).catch((err) => {
+                console.error('[auth] could not restore 18+ mark:', err);
+                if (!cancelled) {
+                  setNeedsAgeGate(true);
+                  setProfile(buildUserProfile(currentUser, data));
+                  setProfileLoaded(true);
+                }
+              });
+              return;
+            }
+          }
           awaitingBootstrap = false;
           resolvedFromSnapshot = true;
           clearPendingSignupMeta();
-          const data = snapshot.data();
-          const gateState = classifyUserAgeGate(data);
           setProfileError(null);
           setIsBlockedUnder18Account(gateState === 'blocked_under_18');
           setNeedsAgeGate(gateState === 'needs_age_gate');
@@ -923,6 +1027,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           );
         }
       }
+      // Make sure the 18+ mark really reached the server before letting the user in.
+      try {
+        const fresh = await getDocFromServer(userRef);
+        if (!fresh.exists() || fresh.data().ageBand !== '18+') {
+          recordAgeGateIssue('18+ confirmation did not save on the server');
+          throw new Error('Your 18+ confirmation did not save. Please try again in a moment.');
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message.startsWith('Your 18+')) throw err;
+        console.warn('[auth] could not verify 18+ save on server:', err);
+      }
+      adultConfirmedRef.current = current.uid;
+      markAgeConfirmedOnDevice(current.uid);
       nextProfile = buildUserProfile(current, { ...data, ageBand: '18+' });
     } else {
       try {
@@ -933,6 +1050,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!result.created || !result.localData) {
           throw new Error('Could not finish creating your profile.');
         }
+        adultConfirmedRef.current = current.uid;
+        markAgeConfirmedOnDevice(current.uid);
         nextProfile = buildUserProfile(current, result.localData);
       } catch (err) {
         console.error('[auth] failed to create profile after age confirmation:', err);
