@@ -688,8 +688,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       })();
     }
 
+    // Safety net: never leave the user on "loading your workspace..." forever.
+    const loadTimeout = window.setTimeout(() => {
+      if (cancelled || resolvedFromSnapshot) return;
+      console.warn('[auth] profile load timed out after 12s', { path, awaitingBootstrap });
+      setProfile(null);
+      setIsBlockedUnder18Account(false);
+      setNeedsAgeGate(false);
+      setProfileError(
+        'loading your account is taking longer than usual. this can happen if the database is busy, offline, or today’s free limit is used up (it resets at 1:30 PM IST). please try again.'
+      );
+      setProfileLoaded(true);
+    }, 12_000);
+
     return () => {
       cancelled = true;
+      window.clearTimeout(loadTimeout);
       unsubscribe();
     };
   }, [authReady, userUid, isEmailVerified, profileReloadKey]);
