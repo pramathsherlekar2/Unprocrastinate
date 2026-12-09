@@ -24,6 +24,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   onSnapshot,
@@ -476,6 +477,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [under18Notice, setUnder18Notice] = useState(false);
   const [signOutNotice, setSignOutNotice] = useState<string | null>(null);
   const prevAuthUidRef = React.useRef<string | null>(null);
+  /** uid whose 18+ confirmation was saved this session. */
+  const adultConfirmedRef = React.useRef<string | null>(null);
+  const recordAgeGateIssue = (detail: string) => {
+    console.warn('[auth] age gate issue:', detail);
+    try {
+      window.localStorage.setItem('unp_age_gate_issue', JSON.stringify({ detail, at: Date.now() }));
+    } catch {
+      // ignore
+    }
+  };
   const [customAvatar, setCustomAvatar] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [verificationVersion, setVerificationVersion] = useState(0);
@@ -536,6 +547,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       } else {
         setCalendarAccessToken(null);
+        adultConfirmedRef.current = null;
         if (prevAuthUidRef.current) {
           // Signed out. If our own code didn't record why, Firebase ended the session.
           const recorded = readSignOutReason();
@@ -716,11 +728,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (cancelled) return;
         const currentUser = auth.currentUser ?? activeUser;
         if (snapshot.exists()) {
+          const data = snapshot.data();
+          const gateState = classifyUserAgeGate(data);
+          // A cached (offline) copy can be older than the 18+ confirmation. Never send an
+          // already-confirmed user back to the age screen because of a stale copy.
+          if (gateState === 'needs_age_gate') {
+            const confirmedThisSession = adultConfirmedRef.current === activeUser.uid;
+            if (!snapshot.metadata.fromCache && confirmedThisSession) {
+              recordAgeGateIssue(
+                `server profile has no 18+ mark after confirming (fields: ${Object.keys(data).join(', ')})`
+              );
+            }
+            if (confirmedThisSession || snapshot.metadata.fromCache) return;
+          }
           awaitingBootstrap = false;
           resolvedFromSnapshot = true;
           clearPendingSignupMeta();
-          const data = snapshot.data();
-          const gateState = classifyUserAgeGate(data);
           setProfileError(null);
           setIsBlockedUnder18Account(gateState === 'blocked_under_18');
           setNeedsAgeGate(gateState === 'needs_age_gate');
@@ -973,6 +996,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           );
         }
       }
+      // Make sure the 18+ mark really reached the server before letting the user in.
+      try {
+        const fresh = await getDocFromServer(userRef);
+        if (!fresh.exists() || fresh.data().ageBand !== '18+') {
+          recordAgeGateIssue('18+ confirmation did not save on the server');
+          throw new Error('Your 18+ confirmation did not save. Please try again in a moment.');
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message.startsWith('Your 18+')) throw err;
+        console.warn('[auth] could not verify 18+ save on server:', err);
+      }
+      adultConfirmedRef.current = current.uid;
       nextProfile = buildUserProfile(current, { ...data, ageBand: '18+' });
     } else {
       try {
@@ -983,6 +1018,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!result.created || !result.localData) {
           throw new Error('Could not finish creating your profile.');
         }
+        adultConfirmedRef.current = current.uid;
         nextProfile = buildUserProfile(current, result.localData);
       } catch (err) {
         console.error('[auth] failed to create profile after age confirmation:', err);
