@@ -54,8 +54,23 @@ service cloud.firestore {
         && data.level is int && data.level >= 0 && data.level <= 1000
         && data.currentStreak is int && data.currentStreak >= 0 && data.currentStreak <= 36500
         && data.createdAt is timestamp
-        && (!('activeTheme' in data) || data.activeTheme in ['cream', 'mint', 'lavender', 'peach', 'mindaro'])
+        && (!('activeTheme' in data) || (data.activeTheme is string && data.activeTheme.size() >= 1 && data.activeTheme.size() <= 40 && data.activeTheme.matches('^[a-z0-9_]+$')))
         && (!('activeSticker' in data) || (data.activeSticker is string && data.activeSticker.size() >= 1 && data.activeSticker.size() <= 16))
+        && (!('activeTitle' in data) || isOptionalText(data, 'activeTitle', 80))
+        && (!('activeBadge' in data) || isOptionalText(data, 'activeBadge', 100))
+        && (!('activeLoreFrame' in data) || data.activeLoreFrame == null || (data.activeLoreFrame is string && data.activeLoreFrame.size() >= 1 && data.activeLoreFrame.size() <= 60 && data.activeLoreFrame.matches('^[a-z0-9_]+$')))
+        && (!('activePetId' in data) || data.activePetId == null || (data.activePetId is string && isValidId(data.activePetId)))
+        && (!('unlockedRewards' in data) || data.unlockedRewards == null || (
+          data.unlockedRewards is map
+          && data.unlockedRewards.keys().hasAll(['highestLevel', 'stickers', 'themes', 'titles', 'badges', 'loreFrames'])
+          && data.unlockedRewards.keys().hasOnly(['highestLevel', 'stickers', 'themes', 'titles', 'badges', 'loreFrames'])
+          && data.unlockedRewards.highestLevel is int && data.unlockedRewards.highestLevel >= 0 && data.unlockedRewards.highestLevel <= 1000
+          && data.unlockedRewards.stickers is list && data.unlockedRewards.stickers.size() <= 200
+          && data.unlockedRewards.themes is list && data.unlockedRewards.themes.size() <= 200
+          && data.unlockedRewards.titles is list && data.unlockedRewards.titles.size() <= 200
+          && data.unlockedRewards.badges is list && data.unlockedRewards.badges.size() <= 200
+          && data.unlockedRewards.loreFrames is list && data.unlockedRewards.loreFrames.size() <= 200
+        ))
         && (!('memoryEnabled' in data) || data.memoryEnabled is bool)
         && (!('username' in data) || data.username == null || (data.username is string && data.username.matches('^[a-z0-9_.]{3,24}$')))
         && (!('ageBand' in data) || data.ageBand == '18+')
@@ -70,7 +85,8 @@ service cloud.firestore {
     function hasOnlyCurrentUserProfileKeys(data) {
       return data.keys().hasOnly([
         'name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'createdAt',
-        'activeTheme', 'activeSticker', 'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals',
+        'activeTheme', 'activeSticker', 'activeTitle', 'activeBadge', 'activeLoreFrame', 'unlockedRewards', 'activePetId',
+        'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals',
         'ageBand', 'ageConfirmedAt'
       ]);
     }
@@ -78,7 +94,8 @@ service cloud.firestore {
     function hasOnlyExistingCompatibleUserProfileKeys(data) {
       return data.keys().hasOnly([
         'name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'createdAt',
-        'activeTheme', 'activeSticker', 'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals',
+        'activeTheme', 'activeSticker', 'activeTitle', 'activeBadge', 'activeLoreFrame', 'unlockedRewards', 'activePetId',
+        'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals',
         'ageBand', 'ageConfirmedAt',
         'consentStatus', 'parentEmailMasked', 'consentPolicyVersion', 'consentProof', 'consentRecordedAt', 'consentWithdrawnAt'
       ]);
@@ -106,8 +123,22 @@ service cloud.firestore {
         ])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
         && data.quadrant in ['q1', 'q2', 'q3', 'q4']
-        && data.font in ['Bricolage Grotesque', 'Space Mono', 'Caveat', 'Playfair Display', 'Syne', 'Patrick Hand']
-        && data.color in ['#3F292B', '#670626', '#004F49', '#66023C', '#355E3B']
+        && data.font in [
+          'Bricolage Grotesque', 'Poppins', 'Inter', 'Lexend', 'Comfortaa', 'Quicksand', 'Nunito', 'Rubik',
+          'Syne', 'Righteous', 'Bebas Neue', 'Abril Fatface', 'Archivo Black',
+          'Playfair Display', 'DM Serif Display', 'Fraunces', 'Lora', 'Merriweather',
+          'Caveat', 'Patrick Hand', 'Pacifico', 'Dancing Script', 'Shadows Into Light', 'Permanent Marker', 'Indie Flower', 'Kalam', 'Satisfy',
+          'Space Mono', 'JetBrains Mono', 'Press Start 2P'
+        ]
+        && data.color is string
+        && data.color.matches('^#[0-9A-Fa-f]{6}$')
+        && data.color in [
+          '#3F292B', '#670626', '#004F49', '#66023C', '#355E3B',
+          '#1B3B6F', '#1D4E89', '#264653', '#1E4D5C', '#2D3A8C',
+          '#4A2574', '#5E2B5C', '#5B2333', '#7A1F3D', '#8B2635',
+          '#8F2D14', '#7C3A16', '#6B4423', '#583E26', '#5C4B1C',
+          '#4F5D2F', '#3E5622', '#1B4332', '#2F3E46', '#36454F', '#1F1F24'
+        ]
         && (data.dueAt == null || data.dueAt is timestamp)
         && (!('futureNote' in data) || data.futureNote == null || (data.futureNote is string && data.futureNote.size() <= 280))
         && (!('subtasks' in data) || (data.subtasks is list && data.subtasks.size() <= 20))
@@ -147,13 +178,134 @@ service cloud.firestore {
         && (
           ('ageBand' in existing()
             && existing().ageBand == '18+'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak', 'activeTheme', 'activeSticker', 'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals']))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'email', 'photoURL', 'timezone', 'xp', 'level', 'currentStreak',
+              'activeTheme', 'activeSticker', 'activeTitle', 'activeBadge', 'activeLoreFrame', 'unlockedRewards', 'activePetId',
+              'memoryEnabled', 'username', 'college', 'branch', 'year', 'bio', 'goals'
+            ]))
           || ((!('ageBand' in existing()) || existing().ageBand != '18+')
             && incoming().diff(existing()).affectedKeys().hasOnly(['ageBand', 'ageConfirmedAt'])
             && incoming().ageConfirmedAt == request.time)
         );
       // Owner can delete their own profile (used by "delete account")
       allow delete: if isValidId(uid) && isRawOwner(uid);
+
+      function isValidSubscription(data) {
+        return data.keys().hasAll([
+            'name', 'emoji', 'amount', 'currency', 'billingCycle', 'customIntervalDays',
+            'nextChargeAt', 'autopay', 'paymentLabel', 'reminderDays', 'category',
+            'color', 'notes', 'status', 'freeTrialEndsAt', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'name', 'emoji', 'amount', 'currency', 'billingCycle', 'customIntervalDays',
+            'nextChargeAt', 'autopay', 'paymentLabel', 'reminderDays', 'category',
+            'color', 'notes', 'status', 'freeTrialEndsAt', 'createdAt', 'updatedAt'
+          ])
+          && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+          && data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 16
+          && data.amount is number && data.amount >= 0 && data.amount <= 10000000
+          && data.currency in ['INR', 'USD', 'EUR', 'GBP']
+          && data.billingCycle in ['weekly', 'monthly', 'quarterly', 'yearly', 'custom']
+          && (
+            (data.billingCycle == 'custom' && data.customIntervalDays is int && data.customIntervalDays >= 1 && data.customIntervalDays <= 365)
+            || (data.billingCycle != 'custom' && data.customIntervalDays == null)
+          )
+          && data.nextChargeAt is timestamp
+          && data.autopay is bool
+          && (
+            data.paymentLabel == null
+            || (
+              data.paymentLabel is string
+              && data.paymentLabel.size() <= 30
+              && !data.paymentLabel.matches('.*[0-9]{12,}.*')
+              && !data.paymentLabel.matches('.*([0-9][\\s-]*){12,}.*')
+              && !data.paymentLabel.matches('.*[^\\s@]+@[^\\s@]+.*')
+            )
+          )
+          && data.reminderDays in [0, 1, 2, 3, 7]
+          && data.category in ['entertainment', 'study', 'music', 'cloud', 'fitness', 'food', 'other']
+          && data.color is string && data.color.matches('^#[0-9A-Fa-f]{6}$')
+          && (data.notes == null || (data.notes is string && data.notes.size() <= 400))
+          && data.status in ['active', 'paused', 'cancelled']
+          && (data.freeTrialEndsAt == null || data.freeTrialEndsAt is timestamp)
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      match /subscriptions/{subId} {
+        allow get: if isValidId(uid) && isValidId(subId) && isOwner(uid);
+        allow list: if isValidId(uid) && isOwner(uid);
+        allow create: if isValidId(uid)
+          && isValidId(subId)
+          && isOwner(uid)
+          && isValidSubscription(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(uid)
+          && isValidId(subId)
+          && isOwner(uid)
+          && isValidSubscription(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['nextChargeAt', 'freeTrialEndsAt', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'emoji', 'amount', 'currency', 'billingCycle', 'customIntervalDays',
+              'nextChargeAt', 'autopay', 'paymentLabel', 'reminderDays', 'category',
+              'color', 'notes', 'status', 'freeTrialEndsAt', 'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(uid) && isValidId(subId) && isOwner(uid);
+      }
+
+      function isValidPet(data) {
+        return data.keys().hasAll(['species', 'name', 'level', 'accessories', 'activeAccessory', 'unlockedAt', 'updatedAt'])
+          && data.keys().hasOnly(['species', 'name', 'level', 'accessories', 'activeAccessory', 'unlockedAt', 'updatedAt'])
+          && data.species in [
+            'study_cat', 'sleepy_owl', 'axolotl', 'dumpling_dog',
+            'headphone_frog', 'capybara', 'red_panda', 'penguin',
+            'hamster', 'fox', 'bunny', 'turtle',
+            'dragon_chick', 'ghost', 'cloud_sheep', 'tiny_robot'
+          ]
+          && data.name is string && data.name.size() >= 1 && data.name.size() <= 32
+          && data.level is int && data.level >= 1 && data.level <= 1000
+          && data.accessories is list
+          && data.accessories.size() <= 16
+          && data.accessories.hasOnly([
+            'tiny_grad_cap', 'cozy_scarf', 'round_glasses', 'headband',
+            'bow_tie', 'star_crown', 'wizard_hat', 'sun_shades'
+          ])
+          && (
+            data.activeAccessory == null
+            || data.activeAccessory in [
+              'none', 'tiny_grad_cap', 'cozy_scarf', 'round_glasses', 'headband',
+              'bow_tie', 'star_crown', 'wizard_hat', 'sun_shades'
+            ]
+          )
+          && data.unlockedAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      match /pets/{petId} {
+        allow get: if isValidId(uid) && isValidId(petId) && isOwner(uid);
+        allow list: if isValidId(uid) && isOwner(uid);
+        allow create: if isValidId(uid)
+          && isValidId(petId)
+          && isOwner(uid)
+          && isValidPet(incoming())
+          && incoming().unlockedAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(uid)
+          && isValidId(petId)
+          && isOwner(uid)
+          && isValidPet(incoming())
+          && incoming().unlockedAt == existing().unlockedAt
+          && incoming().species == existing().species
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'level', 'accessories', 'activeAccessory', 'updatedAt']);
+        allow delete: if isValidId(uid) && isValidId(petId) && isOwner(uid);
+      }
 
       match /tasks/{taskId} {
         allow get: if isValidId(uid) && isValidId(taskId) && isOwner(uid);
@@ -929,7 +1081,13 @@ service cloud.firestore {
             && (data.goalId == null || (data.goalId is string && isValidId(data.goalId)))
             && data.bgHex is string && data.bgHex.matches('^#[0-9A-Fa-f]{6}$')
             && data.textColor is string && data.textColor.matches('^#[0-9A-Fa-f]{6}$')
-            && data.font in ['Bricolage Grotesque', 'Space Mono', 'Caveat', 'Playfair Display', 'Syne', 'Patrick Hand']
+            && data.font in [
+              'Bricolage Grotesque', 'Poppins', 'Inter', 'Lexend', 'Comfortaa', 'Quicksand', 'Nunito', 'Rubik',
+              'Syne', 'Righteous', 'Bebas Neue', 'Abril Fatface', 'Archivo Black',
+              'Playfair Display', 'DM Serif Display', 'Fraunces', 'Lora', 'Merriweather',
+              'Caveat', 'Patrick Hand', 'Pacifico', 'Dancing Script', 'Shadows Into Light', 'Permanent Marker', 'Indie Flower', 'Kalam', 'Satisfy',
+              'Space Mono', 'JetBrains Mono', 'Press Start 2P'
+            ]
             && data.tiltDeg is int && data.tiltDeg >= -8 && data.tiltDeg <= 8
             && data.order is number
             && data.createdAt is timestamp
@@ -1075,7 +1233,13 @@ service cloud.firestore {
             && data.pack in ['custom', 'exam_grind', 'discipline', 'self_love', 'career', 'genz_unhinged', 'sidekick']
             && data.collections is list && data.collections.size() <= 10
             && data.isFavorite is bool
-            && data.font in ['Bricolage Grotesque', 'Space Mono', 'Caveat', 'Playfair Display', 'Syne', 'Patrick Hand']
+            && data.font in [
+              'Bricolage Grotesque', 'Poppins', 'Inter', 'Lexend', 'Comfortaa', 'Quicksand', 'Nunito', 'Rubik',
+              'Syne', 'Righteous', 'Bebas Neue', 'Abril Fatface', 'Archivo Black',
+              'Playfair Display', 'DM Serif Display', 'Fraunces', 'Lora', 'Merriweather',
+              'Caveat', 'Patrick Hand', 'Pacifico', 'Dancing Script', 'Shadows Into Light', 'Permanent Marker', 'Indie Flower', 'Kalam', 'Satisfy',
+              'Space Mono', 'JetBrains Mono', 'Press Start 2P'
+            ]
             && data.textColor is string && data.textColor.matches('^#[0-9A-Fa-f]{6}$')
             && data.bgHex is string && data.bgHex.matches('^#[0-9A-Fa-f]{6}$')
             && data.contextTags is list && data.contextTags.size() <= 6

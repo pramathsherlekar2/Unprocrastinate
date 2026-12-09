@@ -2,15 +2,67 @@ import type { Timestamp } from 'firebase/firestore';
 
 export type Quadrant = 'q1' | 'q2' | 'q3' | 'q4';
 
+export type TaskFontCategory = 'clean' | 'bold' | 'serif' | 'handwritten' | 'mono/retro';
+
 export type TaskFont =
   | 'Bricolage Grotesque'
-  | 'Space Mono'
-  | 'Caveat'
-  | 'Playfair Display'
+  | 'Poppins'
+  | 'Inter'
+  | 'Lexend'
+  | 'Comfortaa'
+  | 'Quicksand'
+  | 'Nunito'
+  | 'Rubik'
   | 'Syne'
-  | 'Patrick Hand';
+  | 'Righteous'
+  | 'Bebas Neue'
+  | 'Abril Fatface'
+  | 'Archivo Black'
+  | 'Playfair Display'
+  | 'DM Serif Display'
+  | 'Fraunces'
+  | 'Lora'
+  | 'Merriweather'
+  | 'Caveat'
+  | 'Patrick Hand'
+  | 'Pacifico'
+  | 'Dancing Script'
+  | 'Shadows Into Light'
+  | 'Permanent Marker'
+  | 'Indie Flower'
+  | 'Kalam'
+  | 'Satisfy'
+  | 'Space Mono'
+  | 'JetBrains Mono'
+  | 'Press Start 2P';
 
-export type TaskColor = '#3F292B' | '#670626' | '#004F49' | '#66023C' | '#355E3B';
+export type TaskColor =
+  | '#3F292B'
+  | '#670626'
+  | '#004F49'
+  | '#66023C'
+  | '#355E3B'
+  | '#1B3B6F'
+  | '#1D4E89'
+  | '#264653'
+  | '#1E4D5C'
+  | '#2D3A8C'
+  | '#4A2574'
+  | '#5B2333'
+  | '#7A1F3D'
+  | '#8B2635'
+  | '#8F2D14'
+  | '#7C3A16'
+  | '#6B4423'
+  | '#583E26'
+  | '#4F5D2F'
+  | '#3E5622'
+  | '#1B4332'
+  | '#2F3E46'
+  | '#36454F'
+  | '#1F1F24'
+  | '#5C4B1C'
+  | '#5E2B5C';
 
 export type TaskSource =
   | 'manual'
@@ -25,6 +77,7 @@ export type NavSection =
   | 'todo'
   | 'habits'
   | 'calendar'
+  | 'subscriptions'
   | 'study'
   | 'sidekick'
   | 'manifest'
@@ -33,7 +86,16 @@ export type NavSection =
   | 'wellbeing'
   | 'map';
 
-export type ThemeId = 'cream' | 'mint' | 'lavender' | 'peach' | 'mindaro';
+export type ThemeId = string;
+
+export interface UnlockedRewardsSummary {
+  highestLevel: number;
+  stickers: string[];
+  themes: string[];
+  titles: string[];
+  badges: string[];
+  loreFrames: string[];
+}
 
 export type FocusMode = 'timer' | 'stopwatch';
 
@@ -54,6 +116,11 @@ export interface UserProfile {
   createdAt: Timestamp | null;
   activeTheme?: ThemeId;
   activeSticker?: string;
+  activeTitle?: string | null;
+  activeBadge?: string | null;
+  activeLoreFrame?: string | null;
+  unlockedRewards?: UnlockedRewardsSummary | null;
+  activePetId?: string | null;
   memoryEnabled?: boolean;
   username?: string | null;
   college?: string | null;
@@ -491,51 +558,85 @@ export const QUADRANTS: Record<Quadrant, QuadrantMeta> = {
   },
 };
 
-export const TASK_FONTS: { id: TaskFont; label: string; sample: string; cssFamily: string }[] = [
-  {
-    id: 'Bricolage Grotesque',
-    label: 'Bricolage',
-    sample: 'clean & bold',
-    cssFamily: "'Bricolage Grotesque', sans-serif",
-  },
-  {
-    id: 'Space Mono',
-    label: 'Space Mono',
-    sample: 'techy mono',
-    cssFamily: "'Space Mono', monospace",
-  },
-  {
-    id: 'Caveat',
-    label: 'Caveat',
-    sample: 'handwritten',
-    cssFamily: "'Caveat', cursive",
-  },
-  {
-    id: 'Playfair Display',
-    label: 'Playfair',
-    sample: 'editorial serif',
-    cssFamily: "'Playfair Display', serif",
-  },
-  {
-    id: 'Syne',
-    label: 'Syne',
-    sample: 'wide display',
-    cssFamily: "'Syne', sans-serif",
-  },
-  {
-    id: 'Patrick Hand',
-    label: 'Patrick Hand',
-    sample: 'marker note',
-    cssFamily: "'Patrick Hand', cursive",
-  },
+export const TASK_FONT_GROUPS: { id: TaskFontCategory; label: string }[] = [
+  { id: 'clean', label: 'clean' },
+  { id: 'bold', label: 'bold' },
+  { id: 'serif', label: 'serif' },
+  { id: 'handwritten', label: 'handwritten' },
+  { id: 'mono/retro', label: 'mono/retro' },
+];
+
+export const TASK_FONTS: {
+  id: TaskFont;
+  label: string;
+  sample: string;
+  cssFamily: string;
+  category: TaskFontCategory;
+}[] = [
+  // clean
+  { id: 'Bricolage Grotesque', label: 'Bricolage Grotesque', sample: 'clean & punchy', cssFamily: "'Bricolage Grotesque', sans-serif", category: 'clean' },
+  { id: 'Poppins', label: 'Poppins', sample: 'smooth geometric', cssFamily: "'Poppins', sans-serif", category: 'clean' },
+  { id: 'Inter', label: 'Inter', sample: 'crisp & legible', cssFamily: "'Inter', sans-serif", category: 'clean' },
+  { id: 'Lexend', label: 'Lexend', sample: 'easy reading', cssFamily: "'Lexend', sans-serif", category: 'clean' },
+  { id: 'Comfortaa', label: 'Comfortaa', sample: 'soft rounded', cssFamily: "'Comfortaa', sans-serif", category: 'clean' },
+  { id: 'Quicksand', label: 'Quicksand', sample: 'friendly air', cssFamily: "'Quicksand', sans-serif", category: 'clean' },
+  { id: 'Nunito', label: 'Nunito', sample: 'warm rounded', cssFamily: "'Nunito', sans-serif", category: 'clean' },
+  { id: 'Rubik', label: 'Rubik', sample: 'neat blocks', cssFamily: "'Rubik', sans-serif", category: 'clean' },
+  // bold
+  { id: 'Syne', label: 'Syne', sample: 'wide display', cssFamily: "'Syne', sans-serif", category: 'bold' },
+  { id: 'Righteous', label: 'Righteous', sample: 'retro bubble', cssFamily: "'Righteous', sans-serif", category: 'bold' },
+  { id: 'Bebas Neue', label: 'Bebas Neue', sample: 'tall poster', cssFamily: "'Bebas Neue', sans-serif", category: 'bold' },
+  { id: 'Abril Fatface', label: 'Abril Fatface', sample: 'drama serif', cssFamily: "'Abril Fatface', serif", category: 'bold' },
+  { id: 'Archivo Black', label: 'Archivo Black', sample: 'heavy headline', cssFamily: "'Archivo Black', sans-serif", category: 'bold' },
+  // serif
+  { id: 'Playfair Display', label: 'Playfair Display', sample: 'editorial serif', cssFamily: "'Playfair Display', serif", category: 'serif' },
+  { id: 'DM Serif Display', label: 'DM Serif Display', sample: 'classic book', cssFamily: "'DM Serif Display', serif", category: 'serif' },
+  { id: 'Fraunces', label: 'Fraunces', sample: 'soft vintage', cssFamily: "'Fraunces', serif", category: 'serif' },
+  { id: 'Lora', label: 'Lora', sample: 'calm essay', cssFamily: "'Lora', serif", category: 'serif' },
+  { id: 'Merriweather', label: 'Merriweather', sample: 'study print', cssFamily: "'Merriweather', serif", category: 'serif' },
+  // handwritten
+  { id: 'Caveat', label: 'Caveat', sample: 'quick pen', cssFamily: "'Caveat', cursive", category: 'handwritten' },
+  { id: 'Patrick Hand', label: 'Patrick Hand', sample: 'marker note', cssFamily: "'Patrick Hand', cursive", category: 'handwritten' },
+  { id: 'Pacifico', label: 'Pacifico', sample: 'brush script', cssFamily: "'Pacifico', cursive", category: 'handwritten' },
+  { id: 'Dancing Script', label: 'Dancing Script', sample: 'flowing ink', cssFamily: "'Dancing Script', cursive", category: 'handwritten' },
+  { id: 'Shadows Into Light', label: 'Shadows Into Light', sample: 'neat journal', cssFamily: "'Shadows Into Light', cursive", category: 'handwritten' },
+  { id: 'Permanent Marker', label: 'Permanent Marker', sample: 'sharpie bold', cssFamily: "'Permanent Marker', cursive", category: 'handwritten' },
+  { id: 'Indie Flower', label: 'Indie Flower', sample: 'doodle pen', cssFamily: "'Indie Flower', cursive", category: 'handwritten' },
+  { id: 'Kalam', label: 'Kalam', sample: 'margin notes', cssFamily: "'Kalam', cursive", category: 'handwritten' },
+  { id: 'Satisfy', label: 'Satisfy', sample: 'warm cursive', cssFamily: "'Satisfy', cursive", category: 'handwritten' },
+  // mono/retro
+  { id: 'Space Mono', label: 'Space Mono', sample: 'techy mono', cssFamily: "'Space Mono', monospace", category: 'mono/retro' },
+  { id: 'JetBrains Mono', label: 'JetBrains Mono', sample: 'code lab', cssFamily: "'JetBrains Mono', monospace", category: 'mono/retro' },
+  { id: 'Press Start 2P', label: 'Press Start 2P', sample: '8-bit arcade', cssFamily: "'Press Start 2P', monospace", category: 'mono/retro' },
 ];
 
 export const TASK_COLORS: { id: TaskColor; name: string }[] = [
+  { id: '#3F292B', name: 'deep mocha' },
   { id: '#670626', name: 'claret' },
   { id: '#004F49', name: 'pine teal' },
   { id: '#66023C', name: 'tyrian purple' },
   { id: '#355E3B', name: 'hunter green' },
-  { id: '#3F292B', name: 'deep mocha' },
+  { id: '#1B3B6F', name: 'midnight blue' },
+  { id: '#1D4E89', name: 'denim blue' },
+  { id: '#264653', name: 'deep slate teal' },
+  { id: '#1E4D5C', name: 'fjord teal' },
+  { id: '#2D3A8C', name: 'royal indigo' },
+  { id: '#4A2574', name: 'deep plum' },
+  { id: '#5E2B5C', name: 'dark orchid' },
+  { id: '#5B2333', name: 'mulberry wine' },
+  { id: '#7A1F3D', name: 'crimson berry' },
+  { id: '#8B2635', name: 'garnet rose' },
+  { id: '#8F2D14', name: 'burnt rust' },
+  { id: '#7C3A16', name: 'roasted cinnamon' },
+  { id: '#6B4423', name: 'warm chestnut' },
+  { id: '#583E26', name: 'dark espresso' },
+  { id: '#5C4B1C', name: 'antique bronze' },
+  { id: '#4F5D2F', name: 'moss olive' },
+  { id: '#3E5622', name: 'forest olive' },
+  { id: '#1B4332', name: 'evergreen' },
+  { id: '#2F3E46', name: 'charcoal slate' },
+  { id: '#36454F', name: 'graphite ink' },
+  { id: '#1F1F24', name: 'obsidian black' },
 ];
 
 export interface NavItem {
@@ -549,6 +650,7 @@ export const DESKTOP_NAV_ITEMS: NavItem[] = [
   { id: 'home', emoji: '🏠', label: 'Home', tagline: 'your daily command center' },
   { id: 'habits', emoji: '🔥', label: 'Habit tracker', tagline: 'daily loops & streak reports' },
   { id: 'calendar', emoji: '📅', label: 'Event calendar', tagline: 'exams, hackathons & clashes' },
+  { id: 'subscriptions', emoji: '💳', label: 'Subscriptions', tagline: 'autopays, renewals & trials' },
   { id: 'study', emoji: '🧪', label: 'Study Lab', tagline: 'flashcards & active recall' },
   { id: 'map', emoji: '🗺️', label: 'Semester Map', tagline: 'your syllabus as a game map' },
   { id: 'sidekick', emoji: '🤖', label: 'Sidekick', tagline: 'your AI study & rescue buddy' },
@@ -1231,3 +1333,114 @@ export interface MapBossRecord {
   marks: string | null;
   defeatedAt: Timestamp | null;
 }
+
+/* ===================== Subscription Manager ===================== */
+
+export type SubscriptionCurrency = 'INR' | 'USD' | 'EUR' | 'GBP';
+
+export type SubscriptionBillingCycle =
+  | 'weekly'
+  | 'monthly'
+  | 'quarterly'
+  | 'yearly'
+  | 'custom';
+
+export type SubscriptionReminderDays = 0 | 1 | 2 | 3 | 7;
+
+export type SubscriptionCategory =
+  | 'entertainment'
+  | 'study'
+  | 'music'
+  | 'cloud'
+  | 'fitness'
+  | 'food'
+  | 'other';
+
+export type SubscriptionStatus = 'active' | 'paused' | 'cancelled';
+
+export interface SubscriptionItem {
+  id: string;
+  name: string;
+  emoji: string;
+  amount: number;
+  currency: SubscriptionCurrency;
+  billingCycle: SubscriptionBillingCycle;
+  customIntervalDays: number | null;
+  nextChargeAt: Timestamp;
+  autopay: boolean;
+  paymentLabel: string | null;
+  reminderDays: SubscriptionReminderDays;
+  category: SubscriptionCategory;
+  color: string;
+  notes: string | null;
+  status: SubscriptionStatus;
+  freeTrialEndsAt: Timestamp | null;
+  cancelledAt: Timestamp | null;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface SubscriptionInput {
+  name: string;
+  emoji: string;
+  amount: number;
+  currency: SubscriptionCurrency;
+  billingCycle: SubscriptionBillingCycle;
+  customIntervalDays: number | null;
+  nextChargeDateKey: string; // YYYY-MM-DD
+  autopay: boolean;
+  paymentLabel: string | null;
+  reminderDays: SubscriptionReminderDays;
+  category: SubscriptionCategory;
+  color: string;
+  notes: string | null;
+  status: SubscriptionStatus;
+  freeTrialEndsDateKey: string | null; // YYYY-MM-DD | null
+}
+
+/* ===================== Pet Mascots ===================== */
+
+export type PetRarity = 'common' | 'rare' | 'epic' | 'legendary';
+
+export type PetMood = 'happy' | 'sleepy' | 'cheering' | 'comforting' | 'cozy';
+
+export type PetSpeciesId =
+  | 'study_cat'
+  | 'sleepy_owl'
+  | 'axolotl'
+  | 'dumpling_dog'
+  | 'headphone_frog'
+  | 'capybara'
+  | 'red_panda'
+  | 'penguin'
+  | 'hamster'
+  | 'fox'
+  | 'bunny'
+  | 'turtle'
+  | 'dragon_chick'
+  | 'ghost'
+  | 'cloud_sheep'
+  | 'tiny_robot';
+
+export type PetAccessoryId =
+  | 'none'
+  | 'tiny_grad_cap'
+  | 'cozy_scarf'
+  | 'round_glasses'
+  | 'star_crown'
+  | 'headband'
+  | 'bow_tie'
+  | 'wizard_hat'
+  | 'sun_shades';
+
+export interface PetCompanion {
+  id: string;
+  species: PetSpeciesId;
+  name: string;
+  level: number;
+  accessories: PetAccessoryId[];
+  activeAccessory: PetAccessoryId;
+  unlockedAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+

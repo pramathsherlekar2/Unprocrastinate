@@ -51,10 +51,14 @@ import {
 } from '../../lib/firebase';
 import { validatePasswordPolicy } from '../../lib/passwordPolicy';
 import {
-  XP_PER_LEVEL,
+  buildUnlockedRewardsSummary,
+  computeLevelFromXp,
+} from '../rewards/levelSystem';
+import {
   type AgeBand,
   type ProfileDetailsInput,
   type ThemeId,
+  type UnlockedRewardsSummary,
   type UserProfile,
 } from '../../types';
 
@@ -107,6 +111,19 @@ async function notifyServerAuthAudit(
   }
 }
 
+export interface LevelUpEvent {
+  id: string;
+  fromLevel: number;
+  toLevel: number;
+}
+
+export type EquipRewardsPatch = Partial<
+  Pick<
+    UserProfile,
+    'activeTheme' | 'activeSticker' | 'activeTitle' | 'activeBadge' | 'activeLoreFrame'
+  >
+>;
+
 interface AuthContextValue {
   user: User | null;
   profile: UserProfile | null;
@@ -118,6 +135,8 @@ interface AuthContextValue {
   under18Notice: boolean;
   dismissUnder18Notice: () => void;
   firstName: string;
+  levelUpEvent: LevelUpEvent | null;
+  dismissLevelUp: () => void;
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (
@@ -139,6 +158,7 @@ interface AuthContextValue {
   awardXp: (delta: number) => Promise<void>;
   syncStreak: (streak: number) => Promise<void>;
   selectReward: (theme: ThemeId, sticker: string) => Promise<void>;
+  equipRewards: (patch: EquipRewardsPatch) => Promise<void>;
   setMemoryEnabled: (enabled: boolean) => Promise<void>;
   updateProfileDetails: (input: ProfileDetailsInput) => Promise<void>;
   uploadAvatar: (image: Blob) => Promise<void>;
@@ -202,6 +222,8 @@ const USER_SUBCOLLECTIONS = [
   'manifest/main/resets',
   'hypeWall/main/quotes',
   'hypeWall/main/settings',
+  'subscriptions',
+  'pets',
 ];
 
 async function deleteCollectionBestEffort(path: string): Promise<void> {
@@ -243,6 +265,10 @@ function isGoogleAuthUser(firebaseUser: User | null): boolean {
 
 function buildUserProfile(firebaseUser: User, data: Record<string, unknown>): UserProfile {
   const ageBand: AgeBand | undefined = data.ageBand === '18+' ? '18+' : undefined;
+  const rawUnlocked =
+    data.unlockedRewards && typeof data.unlockedRewards === 'object'
+      ? (data.unlockedRewards as Partial<UnlockedRewardsSummary>)
+      : null;
   return {
     name: typeof data.name === 'string' ? data.name : firebaseUser.displayName || 'Student',
     email: typeof data.email === 'string' ? data.email : firebaseUser.email || '',
@@ -254,6 +280,20 @@ function buildUserProfile(firebaseUser: User, data: Record<string, unknown>): Us
     createdAt: (data.createdAt as UserProfile['createdAt']) ?? null,
     activeTheme: (data.activeTheme as ThemeId) || 'cream',
     activeSticker: typeof data.activeSticker === 'string' ? data.activeSticker : '✨',
+    activeTitle: typeof data.activeTitle === 'string' ? data.activeTitle : null,
+    activeBadge: typeof data.activeBadge === 'string' ? data.activeBadge : null,
+    activeLoreFrame: typeof data.activeLoreFrame === 'string' ? data.activeLoreFrame : null,
+    unlockedRewards: rawUnlocked
+      ? {
+          highestLevel: typeof rawUnlocked.highestLevel === 'number' ? rawUnlocked.highestLevel : 0,
+          stickers: Array.isArray(rawUnlocked.stickers) ? rawUnlocked.stickers.map(String) : [],
+          themes: Array.isArray(rawUnlocked.themes) ? rawUnlocked.themes.map(String) : [],
+          titles: Array.isArray(rawUnlocked.titles) ? rawUnlocked.titles.map(String) : [],
+          badges: Array.isArray(rawUnlocked.badges) ? rawUnlocked.badges.map(String) : [],
+          loreFrames: Array.isArray(rawUnlocked.loreFrames) ? rawUnlocked.loreFrames.map(String) : [],
+        }
+      : null,
+    activePetId: typeof data.activePetId === 'string' ? data.activePetId : null,
     memoryEnabled: data.memoryEnabled !== false,
     username: typeof data.username === 'string' ? data.username : null,
     college: typeof data.college === 'string' ? data.college : null,
@@ -325,9 +365,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [verificationVersion, setVerificationVersion] = useState(0);
   // In-memory only (never persisted to localStorage/sessionStorage)
   const [calendarAccessToken, setCalendarAccessToken] = useState<string | null>(null);
+  const [levelUpEvent, setLevelUpEvent] = useState<LevelUpEvent | null>(null);
 
   const dismissUnder18Notice = useCallback(() => {
     setUnder18Notice(false);
+  }, []);
+
+  const dismissLevelUp = useCallback(() => {
+    setLevelUpEvent(null);
   }, []);
 
   useEffect(() => {
@@ -587,6 +632,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const hasAdultProfile = Boolean(
     authReady && user && isEmailVerified && profile?.ageBand === '18+'
   );
+
+  // Sync existing users onto the infinite curve without ever lowering stored level
+  useEffect(() => {
+    if (!hasAdultProfile || !user || !profile) return;
+    const computedLevel = computeLevelFromXp(profile.xp, profile.level);
+    const shouldRaiseLevel = computedLevel > profile.level;
+    const missingUnlockedSummary =
+      computedLevel > 0 && (!profile.unlockedRewards || profile.unlockedRewards.highestLevel < computedLevel);
+    if (!shouldRaiseLevel && !missingUnlockedSummary) return;
+
+    const patch: Record<string, unknown> = {
+      unlockedRewards: buildUnlockedRewardsSummary(computedLevel),
+    };
+    if (shouldRaiseLevel) {
+      patch.level = computedLevel;
+    }
+    void updateDoc(doc(db, 'users', user.uid), patch).catch((err) => {
+      console.warn('[auth] could not sync infinite level metadata:', err);
+    });
+  }, [hasAdultProfile, user, profile]);
 
   useEffect(() => {
     if (!hasAdultProfile || !user) {
@@ -909,17 +974,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const path = `users/${user.uid}`;
     const userRef = doc(db, 'users', user.uid);
     try {
+      let upgraded: { fromLevel: number; toLevel: number } | null = null;
       await runTransaction(db, async (tx) => {
         const snap = await tx.get(userRef);
         if (!snap.exists()) return;
-        const currentXp = typeof snap.data().xp === 'number' ? snap.data().xp : 0;
+        const data = snap.data();
+        const currentXp = typeof data.xp === 'number' ? data.xp : 0;
+        const currentLevel = typeof data.level === 'number' ? data.level : 0;
         const nextXp = Math.max(0, currentXp + delta);
-        const nextLevel = Math.floor(nextXp / XP_PER_LEVEL);
-        tx.update(userRef, {
+        const nextLevel = computeLevelFromXp(nextXp, currentLevel);
+        const updatePayload: Record<string, unknown> = {
           xp: nextXp,
           level: nextLevel,
-        });
+        };
+        if (nextLevel > currentLevel || !data.unlockedRewards) {
+          updatePayload.unlockedRewards = buildUnlockedRewardsSummary(nextLevel);
+        }
+        tx.update(userRef, updatePayload);
+        if (nextLevel > currentLevel) {
+          upgraded = { fromLevel: currentLevel, toLevel: nextLevel };
+        }
       });
+      if (upgraded) {
+        const u = upgraded as { fromLevel: number; toLevel: number };
+        setLevelUpEvent({
+          id: `${Date.now()}-${u.toLevel}`,
+          fromLevel: u.fromLevel,
+          toLevel: u.toLevel,
+        });
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
     }
@@ -946,6 +1029,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activeTheme: theme,
         activeSticker: sticker,
       });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  };
+
+  const equipRewards = async (patch: EquipRewardsPatch) => {
+    if (!user) return;
+    const payload: Record<string, unknown> = {};
+    if (patch.activeTheme !== undefined) payload.activeTheme = patch.activeTheme;
+    if (patch.activeSticker !== undefined) payload.activeSticker = patch.activeSticker;
+    if (patch.activeTitle !== undefined) payload.activeTitle = patch.activeTitle;
+    if (patch.activeBadge !== undefined) payload.activeBadge = patch.activeBadge;
+    if (patch.activeLoreFrame !== undefined) payload.activeLoreFrame = patch.activeLoreFrame;
+    if (Object.keys(payload).length === 0) return;
+
+    const path = `users/${user.uid}`;
+    try {
+      await updateDoc(doc(db, 'users', user.uid), payload);
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
     }
@@ -1216,6 +1317,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         under18Notice,
         dismissUnder18Notice,
         firstName,
+        levelUpEvent,
+        dismissLevelUp,
         signInWithGoogle,
         signInWithEmail,
         signUpWithEmail,
@@ -1232,6 +1335,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         awardXp,
         syncStreak,
         selectReward,
+        equipRewards,
         setMemoryEnabled,
         updateProfileDetails,
         uploadAvatar,

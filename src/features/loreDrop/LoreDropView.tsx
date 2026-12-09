@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Share2, X } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
 import { trackEvent } from '../../lib/analytics';
@@ -15,7 +15,9 @@ import {
   shiftMonthKey,
   type LoreStats,
 } from './loreUtils';
-import { renderLoreShareImage, shareOrDownloadImage } from './shareCard';
+import { resolveLoreFrameById, type LoreFrameDef } from '../rewards/levelSystem';
+import { LoreShareSheetModal } from './LoreShareSheetModal';
+import type { LoreShareSlideId } from './shareCard';
 import { useLoreMonthData } from './useLoreMonthData';
 
 interface LoreDropViewProps {
@@ -29,11 +31,15 @@ interface LoreDropViewProps {
   bedtimeHhmm?: string | null;
   /** Only passed when the user turned on "include wellbeing in Lore Drop". */
   wellbeingLore?: LoreRestInput['wellbeing'];
+  includeWellbeingInLore?: boolean;
   mapBosses?: MapBossRecord[];
+  activeLoreFrameId?: string | null;
+  userLevel?: number;
+  activeBadge?: string | null;
 }
 
 interface SlideDef {
-  id: string;
+  id: LoreShareSlideId;
   bg: string;
   fg: string;
   grid: string;
@@ -86,9 +92,9 @@ const Pill: React.FC<{ children: React.ReactNode; fg: string }> = ({ children, f
 function buildSlides(
   stats: LoreStats,
   displayName: string,
-  onShare: () => void,
-  sharing: boolean,
-  rest: LoreRestStats | null = null
+  onShareSlide: (slideId: LoreShareSlideId) => void,
+  rest: LoreRestStats | null = null,
+  loreFrame: LoreFrameDef | null = null
 ): SlideDef[] {
   const slides: SlideDef[] = [];
   const cubeFaces = [
@@ -385,10 +391,27 @@ function buildSlides(
           </span>
         ))}
         <div style={{ perspective: 900 }}>
-          <div className="p-4 rounded-[26px] border-[3px] border-[#3F292B] bg-white shadow-[8px_8px_0_#3F292B] space-y-3 preserve-3d ld-tilt">
-            <p className="font-display text-[1.375rem] font-bold leading-tight">
-              {displayName}’s {stats.monthName} lore 📜
-            </p>
+          <div
+            className="p-4 rounded-[26px] bg-white shadow-[8px_8px_0_#3F292B] space-y-3 preserve-3d ld-tilt"
+            style={{
+              border: loreFrame ? `5px solid ${loreFrame.borderHex}` : '3px solid #3F292B',
+              outline: loreFrame ? `3px dashed ${loreFrame.accentHex}` : undefined,
+              outlineOffset: loreFrame ? '-10px' : undefined,
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-display text-[1.375rem] font-bold leading-tight">
+                {displayName}’s {stats.monthName} lore 📜
+              </p>
+              {loreFrame && (
+                <span
+                  className="neo-pill px-2.5 py-0.5 text-[0.75rem]"
+                  style={{ backgroundColor: loreFrame.accentHex, color: '#3F292B' }}
+                >
+                  {loreFrame.badgeEmoji} {loreFrame.name}
+                </span>
+              )}
+            </div>
             <div className="grid grid-cols-2 gap-2">
               {[
                 { v: String(stats.tasksDone), l: '✅ tasks done', bg: '#CAD183' },
@@ -425,12 +448,11 @@ function buildSlides(
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            onShare();
+            onShareSlide('summary');
           }}
-          disabled={sharing}
-          className="neo-btn bg-[#3F292B] text-[#FFFDD0] font-bold text-[1.0625rem] cursor-pointer disabled:opacity-60"
+          className="neo-btn bg-[#3F292B] text-[#FFFDD0] font-bold text-[1.0625rem] cursor-pointer"
         >
-          {sharing ? 'making your image…' : '📲 share to story'}
+          📲 share to story
         </button>
       </div>
     ),
@@ -444,8 +466,11 @@ function buildSlides(
 const StoryPlayer: React.FC<{
   slides: SlideDef[];
   monthLabel: string;
+  shareSheetOpen: boolean;
+  loreFrame: LoreFrameDef | null;
+  onShareSlide: (slideId: LoreShareSlideId) => void;
   onClose: () => void;
-}> = ({ slides, monthLabel, onClose }) => {
+}> = ({ slides, monthLabel, shareSheetOpen, loreFrame, onShareSlide, onClose }) => {
   const [index, setIndex] = useState(0);
   const touchX = useRef<number | null>(null);
   const slide = slides[Math.min(index, slides.length - 1)];
@@ -456,6 +481,7 @@ const StoryPlayer: React.FC<{
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (shareSheetOpen) return;
       if (e.key === 'ArrowRight') next();
       else if (e.key === 'ArrowLeft') prev();
       else if (e.key === 'Escape') onClose();
@@ -467,7 +493,7 @@ const StoryPlayer: React.FC<{
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = prevOverflow;
     };
-  }, [next, prev, onClose]);
+  }, [next, prev, onClose, shareSheetOpen]);
 
   return (
     <div
@@ -477,8 +503,14 @@ const StoryPlayer: React.FC<{
       aria-label={`lore drop for ${monthLabel}`}
     >
       <div
-        className="relative w-full sm:w-[420px] h-[100dvh] sm:h-[min(860px,94vh)] sm:rounded-[32px] sm:border-[3px] sm:border-[#3F292B] overflow-hidden flex flex-col px-5 pt-5 pb-5 transition-colors duration-500"
-        style={{ background: slide.bg, color: slide.fg, ['--ld-grid' as string]: slide.grid } as React.CSSProperties}
+        className="relative w-full sm:w-[420px] h-[100dvh] sm:h-[min(860px,94vh)] sm:rounded-[32px] overflow-hidden flex flex-col px-5 pt-5 pb-5 transition-colors duration-500"
+        style={{
+          background: slide.bg,
+          color: slide.fg,
+          border: loreFrame ? `6px solid ${loreFrame.borderHex}` : '3px solid #3F292B',
+          boxShadow: loreFrame ? `0 0 0 3px ${loreFrame.accentHex}` : undefined,
+          ['--ld-grid' as string]: slide.grid,
+        } as React.CSSProperties}
         onTouchStart={(e) => {
           touchX.current = e.touches[0]?.clientX ?? null;
         }}
@@ -502,19 +534,31 @@ const StoryPlayer: React.FC<{
               />
             ))}
           </div>
-          <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-2 font-display text-[1rem] font-bold">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 font-display text-[1rem] font-bold truncate">
               <Emoji emoji="📜" size={22} /> lore drop · {monthLabel}
             </span>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="close lore drop"
-              className="w-11 h-11 rounded-[14px] border-2 flex items-center justify-center cursor-pointer"
-              style={{ borderColor: slide.fg }}
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => onShareSlide(slide.id)}
+                aria-label="share this slide"
+                className="h-11 px-3 rounded-[14px] border-2 inline-flex items-center gap-1.5 text-[0.8125rem] font-bold cursor-pointer"
+                style={{ borderColor: slide.fg }}
+              >
+                <Share2 className="w-4 h-4" />
+                <span>share</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="close lore drop"
+                className="w-11 h-11 rounded-[14px] border-2 flex items-center justify-center cursor-pointer"
+                style={{ borderColor: slide.fg }}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -561,7 +605,11 @@ export const LoreDropView: React.FC<LoreDropViewProps> = ({
   loading,
   bedtimeHhmm = null,
   wellbeingLore = null,
+  includeWellbeingInLore = false,
   mapBosses = [],
+  activeLoreFrameId = null,
+  userLevel = 0,
+  activeBadge = null,
 }) => {
   const currentKey = useMemo(() => monthKeyOf(new Date(), timezone), [timezone]);
   const monthOptions = useMemo(
@@ -571,10 +619,13 @@ export const LoreDropView: React.FC<LoreDropViewProps> = ({
   // Last month's recap is the "drop"; this month is available as "so far"
   const [monthKey, setMonthKey] = useState(() => shiftMonthKey(currentKey, -1));
   const [playing, setPlaying] = useState(false);
-  const [sharing, setSharing] = useState(false);
-  const [shareNote, setShareNote] = useState<string | null>(null);
+  const [shareSlideId, setShareSlideId] = useState<LoreShareSlideId | null>(null);
 
   const monthData = useLoreMonthData(monthKey, true);
+  const loreFrame = useMemo(
+    () => resolveLoreFrameById(activeLoreFrameId, userLevel),
+    [activeLoreFrameId, userLevel]
+  );
 
   const stats = useMemo(
     () =>
@@ -592,21 +643,11 @@ export const LoreDropView: React.FC<LoreDropViewProps> = ({
   );
 
   const name = (displayName || 'you').trim().split(/\s+/)[0].toLowerCase();
+  const wellbeingAllowed = Boolean(includeWellbeingInLore && wellbeingLore);
 
-  const handleShare = useCallback(async () => {
-    setSharing(true);
-    setShareNote(null);
-    try {
-      const blob = await renderLoreShareImage(stats, name);
-      const result = await shareOrDownloadImage(blob, `lore-drop-${stats.monthKey}.png`);
-      setShareNote(result === 'downloaded' ? 'image saved — post it to your story 📲' : null);
-    } catch (err) {
-      console.error('[Lore Drop] share failed:', err);
-      setShareNote('couldn’t make the image. try again.');
-    } finally {
-      setSharing(false);
-    }
-  }, [stats, name]);
+  const openShareSheet = useCallback((slideId: LoreShareSlideId) => {
+    setShareSlideId(slideId);
+  }, []);
 
   const rest = useMemo(() => {
     const { start, end } = monthQueryRange(monthKey);
@@ -619,15 +660,16 @@ export const LoreDropView: React.FC<LoreDropViewProps> = ({
       tasks,
       focusSessions: monthData.focusSessions,
       bedtimeHhmm,
-      wellbeing: wellbeingLore,
+      wellbeing: wellbeingAllowed ? wellbeingLore : null,
       bossesBeaten,
     });
-  }, [monthKey, tasks, monthData.focusSessions, bedtimeHhmm, wellbeingLore, mapBosses]);
+  }, [monthKey, tasks, monthData.focusSessions, bedtimeHhmm, wellbeingAllowed, wellbeingLore, mapBosses]);
 
   const slides = useMemo(
-    () => buildSlides(stats, name, () => void handleShare(), sharing, rest),
-    [stats, name, handleShare, sharing, rest]
+    () => buildSlides(stats, name, openShareSheet, rest, loreFrame),
+    [stats, name, openShareSheet, rest, loreFrame]
   );
+  const availableSlideIds = useMemo(() => slides.map((s) => s.id), [slides]);
 
   const busy = loading || monthData.loading;
 
@@ -685,30 +727,56 @@ export const LoreDropView: React.FC<LoreDropViewProps> = ({
         <>
           {/* Hero launcher */}
           <div
-            className="relative overflow-hidden rounded-[28px] border-2 border-[#3F292B] shadow-[6px_6px_0_#3F292B] bg-[#66023C] text-[#FFFDD0] p-6 sm:p-8"
-            style={{ ['--ld-grid' as string]: 'rgba(255,189,197,0.3)' } as React.CSSProperties}
+            className="relative overflow-hidden rounded-[28px] shadow-[6px_6px_0_#3F292B] bg-[#66023C] text-[#FFFDD0] p-6 sm:p-8"
+            style={{
+              border: loreFrame ? `5px solid ${loreFrame.borderHex}` : '2px solid #3F292B',
+              outline: loreFrame ? `3px dashed ${loreFrame.accentHex}` : undefined,
+              outlineOffset: loreFrame ? '-10px' : undefined,
+              ['--ld-grid' as string]: 'rgba(255,189,197,0.3)',
+            } as React.CSSProperties}
           >
             <div aria-hidden className="ld-floor" />
             <div className="relative z-[2] flex flex-col sm:flex-row sm:items-center gap-6">
               <div className="flex-1 space-y-3">
-                <span className="neo-pill inline-block bg-[#FEFFAF] text-[#3F292B] px-3 py-1">
-                  {stats.isCurrentMonth ? 'month so far' : 'ready to drop'}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="neo-pill inline-block bg-[#FEFFAF] text-[#3F292B] px-3 py-1">
+                    {stats.isCurrentMonth ? 'month so far' : 'ready to drop'}
+                  </span>
+                  {loreFrame && (
+                    <span
+                      className="neo-pill inline-flex items-center gap-1 px-3 py-1 text-[#3F292B]"
+                      style={{ backgroundColor: loreFrame.accentHex }}
+                    >
+                      <Emoji emoji={loreFrame.badgeEmoji} size={14} />
+                      <span>{loreFrame.name}</span>
+                    </span>
+                  )}
+                </div>
                 <h2 className="font-display text-[1.75rem] sm:text-[2.25rem] font-bold leading-tight ld-extrude">
                   your {stats.monthName} lore {stats.isCurrentMonth ? 'is loading' : 'just dropped'} 👀
                 </h2>
                 <p className="font-hand text-[1.5rem]">{slides.length} slides · made from your real data</p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setPlaying(true);
-                  void trackEvent('lore_drop_played');
-                }}
-                className="neo-btn bg-[#FEFFAF] text-[#3F292B] px-6 font-bold text-[1.125rem] cursor-pointer"
-              >
-                ▶ play lore drop
-              </button>
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlaying(true);
+                    void trackEvent('lore_drop_played');
+                  }}
+                  className="neo-btn bg-[#FEFFAF] text-[#3F292B] px-6 font-bold text-[1.125rem] cursor-pointer"
+                >
+                  ▶ play lore drop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openShareSheet('summary')}
+                  className="neo-btn bg-[#FFFDD0] text-[#3F292B] px-5 font-bold text-[1rem] inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>share lore</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -727,17 +795,33 @@ export const LoreDropView: React.FC<LoreDropViewProps> = ({
               </div>
             ))}
           </div>
-
-          {shareNote && (
-            <p role="status" className="font-bold text-[0.9375rem]">
-              {shareNote}
-            </p>
-          )}
         </>
       )}
 
       {playing && stats.hasAnyData && (
-        <StoryPlayer slides={slides} monthLabel={stats.monthLabel} onClose={() => setPlaying(false)} />
+        <StoryPlayer
+          slides={slides}
+          monthLabel={stats.monthLabel}
+          shareSheetOpen={shareSlideId !== null}
+          loreFrame={loreFrame}
+          onShareSlide={openShareSheet}
+          onClose={() => setPlaying(false)}
+        />
+      )}
+
+      {stats.hasAnyData && (
+        <LoreShareSheetModal
+          isOpen={shareSlideId !== null}
+          onClose={() => setShareSlideId(null)}
+          initialSlideId={shareSlideId ?? 'summary'}
+          availableSlideIds={availableSlideIds}
+          stats={stats}
+          displayName={name}
+          rest={rest}
+          includeWellbeingInLore={wellbeingAllowed}
+          loreFrame={loreFrame}
+          activeBadge={activeBadge}
+        />
       )}
     </div>
   );

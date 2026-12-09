@@ -3,13 +3,14 @@ import {
   Bell,
   Download,
   Heart,
+  Image as ImageIcon,
   Plus,
   Sparkles,
   Tag,
   Trash2,
   X,
 } from 'lucide-react';
-import { ensureAllOptionalTaskFonts, ensureFontsLoaded } from '../../lib/fontLoader';
+import { ensureFontsLoaded } from '../../lib/fontLoader';
 import {
   TASK_FONTS,
   type HypeContextTag,
@@ -20,12 +21,14 @@ import {
 import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
 import { SkeletonCard } from '../../components/Skeleton';
+import { FontStyleDropdown } from '../todos/TaskStyleDropdowns';
 import {
   downloadHypeStoryImage,
   HYPE_PACKS,
   HYPE_STICKER_PALETTES,
   HYPE_SUGGESTED_COLLECTIONS,
 } from './hypePacks';
+import { QuoteCardsGallery } from './QuoteCardsGallery';
 import type { useHypeWall } from './useHypeWall';
 
 interface HypeWallViewProps {
@@ -71,6 +74,9 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
   const [contextTags, setContextTags] = useState<HypeContextTag[]>(['daily']);
   const [saving, setSaving] = useState(false);
 
+  const [hypeSection, setHypeSection] = useState<'wall' | 'cards'>('wall');
+  const [customCardDraft, setCustomCardDraft] = useState<HypeQuote | null>(null);
+
   const [filterMode, setFilterMode] = useState<string>('all');
   const [aiVibe, setAiVibe] = useState('exam grind');
   const [newTimeInput, setNewTimeInput] = useState('08:30');
@@ -81,10 +87,6 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
   useEffect(() => {
     ensureFontsLoaded(hypeWall.quotes.map((q) => q.font));
   }, [hypeWall.quotes]);
-
-  useEffect(() => {
-    if (composerOpen) ensureAllOptionalTaskFonts();
-  }, [composerOpen]);
 
   const allCollections = useMemo(() => {
     const set = new Set<string>(HYPE_SUGGESTED_COLLECTIONS);
@@ -206,6 +208,38 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
           </button>
         </div>
       </header>
+
+      {/* Section Switcher: My Hype Wall vs Pinterest-style Quote Cards */}
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="hype wall views">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={hypeSection === 'wall'}
+          onClick={() => setHypeSection('wall')}
+          className={`neo-pill px-4 py-2 text-[0.875rem] font-bold inline-flex items-center gap-2 cursor-pointer ${
+            hypeSection === 'wall'
+              ? 'bg-[#3F292B] text-[#FFFDD0]'
+              : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
+          }`}
+        >
+          <Emoji name="speech" size={18} />
+          <span>my hype wall ({hypeWall.quotes.length})</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={hypeSection === 'cards'}
+          onClick={() => setHypeSection('cards')}
+          className={`neo-pill px-4 py-2 text-[0.875rem] font-bold inline-flex items-center gap-2 cursor-pointer ${
+            hypeSection === 'cards'
+              ? 'bg-[#3F292B] text-[#FFFDD0]'
+              : 'bg-white text-[#3F292B] hover:bg-[#CDBDFF]'
+          }`}
+        >
+          <Emoji name="sparkles" size={18} />
+          <span>quote cards</span>
+        </button>
+      </div>
 
       {/* Context Status + Sidekick Personalized Quote Bar */}
       <div className="neo-card p-5 sm:p-6 bg-[#CDBDFF] flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -404,22 +438,12 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                     className="neo-input w-full min-h-[44px] px-3.5 bg-[#FFFDD0]/50 text-[0.875rem] font-bold text-[#3F292B]"
                   />
                 </div>
-                <div>
-                  <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block mb-1.5">
-                    font
-                  </label>
-                  <select
-                    value={font}
-                    onChange={(e) => setFont(e.target.value as TaskFont)}
-                    className="neo-input w-full min-h-[44px] px-3.5 bg-white text-[0.875rem] font-bold text-[#3F292B]"
-                  >
-                    {TASK_FONTS.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <FontStyleDropdown
+                  id="hype-composer-font"
+                  label="font style"
+                  value={font}
+                  onChange={setFont}
+                />
               </div>
             </div>
 
@@ -649,6 +673,16 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
         </div>
       )}
 
+      {hypeSection === 'cards' ? (
+        <QuoteCardsGallery
+          hypeWall={hypeWall}
+          savedTexts={savedTexts}
+          customQuoteDraft={customCardDraft}
+          onClearCustomQuoteDraft={() => setCustomCardDraft(null)}
+          onNotice={setNotice}
+        />
+      ) : (
+      <>
       {/* Filter Chips: All, Favourites, Collections */}
       {hypeWall.quotes.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
@@ -855,11 +889,25 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
                       type="button"
                       title="export 9:16 story PNG with logo"
                       aria-label="export 9:16 story PNG"
-                      onClick={() => downloadHypeStoryImage(q)}
+                      onClick={() => void downloadHypeStoryImage(q)}
                       className="font-mono-label text-[0.8125rem] font-bold px-3 py-1.5 rounded-[12px] border border-current/45 bg-white/20 hover:bg-white/35 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>9:16 story</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      title="turn quote into aesthetic card"
+                      aria-label="turn quote into aesthetic card"
+                      onClick={() => {
+                        setCustomCardDraft(q);
+                        setHypeSection('cards');
+                      }}
+                      className="font-mono-label text-[0.8125rem] font-bold px-2.5 py-1.5 rounded-[12px] border border-current/45 bg-white/20 hover:bg-white/35 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <span>card</span>
                     </button>
 
                     <button
@@ -912,6 +960,8 @@ export const HypeWallView: React.FC<HypeWallViewProps> = ({
             );
           })}
         </div>
+      )}
+      </>
       )}
     </div>
   );

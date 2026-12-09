@@ -3,15 +3,15 @@ import { Calendar, Plus } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import { VoiceMicButton } from '../../components/VoiceMicButton';
 import { fromDateTimeInputs } from '../../lib/date';
-import { ensureAllOptionalTaskFonts, ensureFontsLoaded } from '../../lib/fontLoader';
+import { ensureFontsLoaded } from '../../lib/fontLoader';
 import {
   QUADRANTS,
-  TASK_COLORS,
   TASK_FONTS,
   type Quadrant,
   type TaskColor,
   type TaskFont,
 } from '../../types';
+import { FontStyleDropdown, TaskColorDropdown } from './TaskStyleDropdowns';
 import type { TaskInput } from './useTasks';
 
 interface TodoComposerProps {
@@ -28,7 +28,6 @@ export const TodoComposer: React.FC<TodoComposerProps> = ({ compact = false, onA
   const [quadrant, setQuadrant] = useState<Quadrant>('q1');
   const [dueDate, setDueDate] = useState('');
   const [dueTime, setDueTime] = useState('');
-  const [showFontMenu, setShowFontMenu] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showQuadrantMenu, setShowQuadrantMenu] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -37,10 +36,6 @@ export const TodoComposer: React.FC<TodoComposerProps> = ({ compact = false, onA
   useEffect(() => {
     ensureFontsLoaded([font]);
   }, [font]);
-
-  useEffect(() => {
-    if (showFontMenu) ensureAllOptionalTaskFonts();
-  }, [showFontMenu]);
 
   const selectedFontCss =
     TASK_FONTS.find((f) => f.id === font)?.cssFamily || "'Plus Jakarta Sans', sans-serif";
@@ -67,7 +62,6 @@ export const TodoComposer: React.FC<TodoComposerProps> = ({ compact = false, onA
       setDueDate('');
       setDueTime('');
       setShowDatePicker(false);
-      setShowFontMenu(false);
       setShowQuadrantMenu(false);
     } catch {
       setError('could not add task right now');
@@ -128,27 +122,6 @@ export const TodoComposer: React.FC<TodoComposerProps> = ({ compact = false, onA
         </div>
       )}
 
-      {/* Font picker popover */}
-      {showFontMenu && (
-        <div className="mb-2.5 p-2.5 rounded-[14px] border-2 border-[#3F292B] bg-white shadow-[4px_4px_0_#3F292B] grid grid-cols-2 gap-2">
-          {TASK_FONTS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => {
-                setFont(f.id);
-                setShowFontMenu(false);
-              }}
-              style={{ fontFamily: f.cssFamily }}
-              className={`px-3 py-2 rounded-[12px] border-2 border-[#3F292B] text-[0.875rem] font-bold text-left cursor-pointer truncate ${
-                font === f.id ? 'bg-[#CDBDFF] text-[#3F292B]' : 'bg-[#FFFDD0] hover:bg-[#FEFFAF]'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-      )}
 
       {/* Quadrant picker popover */}
       {showQuadrantMenu && (
@@ -228,65 +201,44 @@ export const TodoComposer: React.FC<TodoComposerProps> = ({ compact = false, onA
       )}
 
       {/* Style & Quadrant controls row */}
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setShowFontMenu((v) => !v);
-              setShowQuadrantMenu(false);
-            }}
-            title={`font: ${font}`}
-            aria-label="choose task font"
-            className={`h-8 px-2.5 rounded-[10px] border-2 border-[#3F292B] text-[0.875rem] font-bold cursor-pointer ${
-              showFontMenu ? 'bg-[#CDBDFF]' : 'bg-[#FEFFAF]'
-            } text-[#3F292B]`}
-          >
-            Aa
-          </button>
+      <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <FontStyleDropdown
+          compact
+          label="font style"
+          value={font}
+          onChange={setFont}
+        />
+        <TaskColorDropdown
+          compact
+          label="colour"
+          value={color}
+          onChange={setColor}
+        />
+      </div>
 
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setShowDatePicker((v) => !v)}
             title="set due date or time"
             aria-label="set due date or time"
-            className={`h-8 w-8 rounded-[10px] border-2 border-[#3F292B] flex items-center justify-center cursor-pointer ${
+            className={`h-9 px-2.5 rounded-[10px] border-2 border-[#3F292B] inline-flex items-center gap-1.5 cursor-pointer font-mono-label text-[0.75rem] font-medium ${
               dueDate || showDatePicker ? 'bg-[#CDBDFF]' : 'bg-white'
             } text-[#3F292B]`}
           >
             <Calendar className="w-4 h-4" />
+            <span>{dueDate || 'due date'}</span>
           </button>
-
-          <div className="flex items-center gap-1 pl-0.5" role="group" aria-label="task text color">
-            {TASK_COLORS.slice(0, compact ? 4 : 5).map((c) => {
-              const selected = color === c.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setColor(c.id)}
-                  title={c.name}
-                  aria-label={`color ${c.name}`}
-                  className={`w-5 h-5 rounded-full border-2 border-[#3F292B] cursor-pointer transition-transform ${
-                    selected ? 'scale-115 ring-2 ring-[#3F292B] ring-offset-1' : 'opacity-85 hover:opacity-100'
-                  }`}
-                  style={{ backgroundColor: c.id }}
-                />
-              );
-            })}
-          </div>
         </div>
 
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => {
-              setShowQuadrantMenu((v) => !v);
-              setShowFontMenu(false);
-            }}
+            onClick={() => setShowQuadrantMenu((v) => !v)}
             title="choose quadrant"
             aria-label="choose quadrant"
-            className="h-8 px-2.5 rounded-full border-2 border-[#3F292B] font-mono-label text-[0.8125rem] font-medium cursor-pointer inline-flex items-center gap-1 max-w-[132px]"
+            className="h-9 px-2.5 rounded-full border-2 border-[#3F292B] font-mono-label text-[0.8125rem] font-medium cursor-pointer inline-flex items-center gap-1 max-w-[148px]"
             style={{
               backgroundColor: currentQuadrant.bgHex,
               color: currentQuadrant.textHex,
@@ -302,7 +254,7 @@ export const TodoComposer: React.FC<TodoComposerProps> = ({ compact = false, onA
             <button
               type="submit"
               disabled={submitting}
-              className="h-8 px-3 rounded-[10px] border-2 border-[#3F292B] bg-[#670626] text-[#FFFDD0] font-bold text-[0.875rem] cursor-pointer disabled:opacity-50"
+              className="h-9 px-3.5 rounded-[10px] border-2 border-[#3F292B] bg-[#670626] text-[#FFFDD0] font-bold text-[0.875rem] cursor-pointer disabled:opacity-50"
             >
               add
             </button>

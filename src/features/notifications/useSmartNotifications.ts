@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CalendarEvent, HabitLog, SleepQuietWindow, TaskItem } from '../../types';
+import type { CalendarEvent, HabitLog, SleepQuietWindow, SubscriptionItem, TaskItem } from '../../types';
 import { getNowInTimezone } from '../habits/habitUtils';
+import { daysUntilDate, formatMoney, formatRelativeDays } from '../subscriptions/subscriptionUtils';
 
 export type NotificationTone = 'chill' | 'normal' | 'savage';
 
 export interface NotificationSettings {
   tasks: boolean;
   events: boolean;
+  subscriptions: boolean;
   streak: boolean;
   study: boolean;
   loreDrop: boolean;
@@ -16,7 +18,15 @@ export interface NotificationSettings {
   tone: NotificationTone;
 }
 
-export type SmartAlertKind = 'task' | 'event' | 'deadline' | 'streak' | 'study' | 'lore' | 'test';
+export type SmartAlertKind =
+  | 'task'
+  | 'event'
+  | 'deadline'
+  | 'subscription'
+  | 'streak'
+  | 'study'
+  | 'lore'
+  | 'test';
 
 export interface SmartAlert {
   id: string; // unique fire key
@@ -32,6 +42,7 @@ export interface SmartAlert {
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   tasks: true,
   events: true,
+  subscriptions: true,
   streak: true,
   study: true,
   loreDrop: true,
@@ -110,6 +121,7 @@ interface Candidate extends SmartAlert {
 export function useSmartNotifications(params: {
   tasks: TaskItem[];
   events: CalendarEvent[];
+  subscriptions?: SubscriptionItem[];
   habitLogs: HabitLog[];
   dueFlashcards: number;
   streak: number;
@@ -123,6 +135,7 @@ export function useSmartNotifications(params: {
   const {
     tasks,
     events,
+    subscriptions = [],
     habitLogs,
     dueFlashcards,
     streak,
@@ -281,6 +294,62 @@ export function useSmartNotifications(params: {
       });
     }
 
+    // Subscription autopay / charge & 2-day free trial alerts
+    if (settings.subscriptions && subscriptions.length > 0) {
+      const nowDate = new Date(nowMs);
+      for (const sub of subscriptions) {
+        if (sub.status !== 'active') continue;
+        const chargeMs = toMs(sub.nextChargeAt);
+        if (chargeMs != null) {
+          const chargeDate = new Date(chargeMs);
+          const daysUntil = daysUntilDate(chargeDate, nowDate);
+          if (daysUntil >= 0 && daysUntil <= sub.reminderDays) {
+            const amtLabel = formatMoney(sub.amount, sub.currency);
+            const rel = formatRelativeDays(daysUntil);
+            const actionWord = sub.autopay ? 'autopay' : 'due';
+            list.push({
+              id: `sub:${sub.id}:charge:${chargeMs}:${daysUntil}`,
+              kind: 'subscription',
+              emoji: sub.emoji || '💳',
+              title: phrase(
+                tone,
+                `${sub.name} ${amtLabel} ${actionWord} ${rel}`,
+                `💳 ${sub.name} ${amtLabel} ${actionWord} ${rel}`,
+                `${sub.name} is taking ${amtLabel} ${rel} — keep or cancel? 💸`
+              ),
+              body: sub.paymentLabel
+                ? `${sub.autopay ? 'autopay via' : 'pay via'} ${sub.paymentLabel} · tap to manage`
+                : `${sub.autopay ? 'autopay enabled' : 'manual payment'} · tap to manage`,
+              urgent: daysUntil === 0,
+              fireAt: nowMs,
+            });
+          }
+        }
+        const trialMs = toMs(sub.freeTrialEndsAt);
+        if (trialMs != null) {
+          const trialDate = new Date(trialMs);
+          const trialDays = daysUntilDate(trialDate, nowDate);
+          if (trialDays >= 0 && trialDays <= 2) {
+            const rel = formatRelativeDays(trialDays);
+            list.push({
+              id: `sub:${sub.id}:trial:${trialMs}:${trialDays}`,
+              kind: 'subscription',
+              emoji: '⏳',
+              title: phrase(
+                tone,
+                `${sub.name} free trial ends ${rel}`,
+                `⏳ ${sub.name} free trial ends ${rel}`,
+                `${sub.name} free trial ends ${rel} — cancel before it bills! 👀`
+              ),
+              body: `renews at ${formatMoney(sub.amount, sub.currency)} if kept active.`,
+              urgent: trialDays <= 1,
+              fireAt: nowMs,
+            });
+          }
+        }
+      }
+    }
+
     // Lore Drop ready on the 1st of each month (after 10 am)
     if (!gentle && settings.loreDrop && zoned.day === 1 && zoned.hhmm >= '10:00') {
       list.push({
@@ -294,7 +363,7 @@ export function useSmartNotifications(params: {
     }
 
     return list;
-  }, [ready, settings, tasks, events, habitLogs, dueFlashcards, streak, timezone, nowMs, gentle]);
+  }, [ready, settings, tasks, events, subscriptions, habitLogs, dueFlashcards, streak, timezone, nowMs, gentle]);
 
   // Fire what's due
   useEffect(() => {

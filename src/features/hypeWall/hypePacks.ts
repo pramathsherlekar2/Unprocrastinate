@@ -269,10 +269,12 @@ function wrapStoryLines(
 }
 
 function fontCanvasExpr(font: TaskFont, size: number, weight = 800): string {
-  return `${weight} ${size}px ${font}, Caveat, "Plus Jakarta Sans", sans-serif`;
+  return `${weight} ${size}px "${font}", Caveat, "Plus Jakarta Sans", sans-serif`;
 }
 
-export function downloadHypeStoryImage(quote: HypeQuote): void {
+export async function downloadHypeStoryImage(quote: HypeQuote): Promise<void> {
+  const { waitForFontsReady } = await import('../../lib/fontLoader');
+  await waitForFontsReady([quote.font]);
   const width = 1080;
   const height = 1920;
   const canvas = document.createElement('canvas');

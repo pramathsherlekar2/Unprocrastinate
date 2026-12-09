@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Download, ImagePlus, Plus, Trash2 } from 'lucide-react';
-import { ensureAllOptionalTaskFonts, ensureFontsLoaded } from '../../lib/fontLoader';
+import { ensureFontsLoaded } from '../../lib/fontLoader';
 import {
   TASK_FONTS,
   type Habit,
@@ -14,6 +14,7 @@ import {
 } from '../../types';
 import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
+import { FontStyleDropdown } from '../todos/TaskStyleDropdowns';
 import {
   compressVisionImageFile,
   downloadVisionBoardWallpaper,
@@ -76,10 +77,6 @@ export const VisionBoardPanel: React.FC<VisionBoardPanelProps> = ({
   useEffect(() => {
     ensureFontsLoaded(items.map((i) => i.font));
   }, [items]);
-
-  useEffect(() => {
-    if (composerOpen) ensureAllOptionalTaskFonts();
-  }, [composerOpen]);
 
   const handleImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -421,22 +418,12 @@ export const VisionBoardPanel: React.FC<VisionBoardPanelProps> = ({
               </div>
             </div>
 
-            <div>
-              <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block mb-2">
-                font
-              </label>
-              <select
-                value={font}
-                onChange={(e) => setFont(e.target.value as TaskFont)}
-                className="neo-input w-full min-h-[44px] px-3 bg-white text-[0.875rem] font-bold text-[#3F292B]"
-              >
-                {TASK_FONTS.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <FontStyleDropdown
+              id="vision-sticker-font"
+              label="font style"
+              value={font}
+              onChange={setFont}
+            />
 
             <div>
               <label className="font-mono-label text-[0.875rem] font-bold text-[#3F292B] block mb-2">
@@ -537,7 +524,7 @@ export const VisionBoardPanel: React.FC<VisionBoardPanelProps> = ({
                           {linkedGoal?.title || item.title}
                         </p>
                         {item.caption && (
-                          <p className="text-[0.875rem] opacity-85 break-words">{item.caption}</p>
+                          <p className="text-[0.875rem] opacity-90 break-words">{item.caption}</p>
                         )}
                         {goalProgress && (
                           <div className="pt-1 space-y-1.5">
@@ -545,7 +532,7 @@ export const VisionBoardPanel: React.FC<VisionBoardPanelProps> = ({
                               <span>real progress</span>
                               <span>{goalProgress.percent}%</span>
                             </div>
-                            <div className="h-3 rounded-full border-2 border-[#3F292B] bg-white/85 overflow-hidden">
+                            <div className="h-3 rounded-full border-2 border-[#3F292B] bg-white/90 overflow-hidden">
                               <div
                                 className="h-full bg-[#3F292B] transition-all"
                                 style={{ width: `${goalProgress.percent}%` }}
@@ -560,7 +547,7 @@ export const VisionBoardPanel: React.FC<VisionBoardPanelProps> = ({
                           “{item.title}”
                         </p>
                         {item.caption && (
-                          <p className="font-mono-label text-[0.8125rem] opacity-85">
+                          <p className="font-mono-label text-[0.8125rem] opacity-90">
                             — {item.caption}
                           </p>
                         )}
@@ -569,14 +556,14 @@ export const VisionBoardPanel: React.FC<VisionBoardPanelProps> = ({
                   </div>
 
                   {/* Sticker Controls */}
-                  <div className="flex items-center justify-between gap-2 pt-3 mt-3 border-t border-current/20">
+                  <div className="flex items-center justify-between gap-2 pt-3 mt-3 border-t border-current/25">
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         disabled={idx === 0}
                         onClick={() => void onMoveItem(item.id, -1)}
                         aria-label="move sticker earlier"
-                        className="w-8 h-8 rounded-[10px] border border-current/40 bg-white/30 flex items-center justify-center cursor-pointer disabled:opacity-30"
+                        className="w-8 h-8 rounded-[10px] border-2 border-[#3F292B] bg-[#FFFDD0] text-[#3F292B] flex items-center justify-center cursor-pointer disabled:opacity-35"
                       >
                         <ArrowLeft className="w-4 h-4" />
                       </button>
@@ -585,7 +572,7 @@ export const VisionBoardPanel: React.FC<VisionBoardPanelProps> = ({
                         disabled={idx === items.length - 1}
                         onClick={() => void onMoveItem(item.id, 1)}
                         aria-label="move sticker later"
-                        className="w-8 h-8 rounded-[10px] border border-current/40 bg-white/30 flex items-center justify-center cursor-pointer disabled:opacity-30"
+                        className="w-8 h-8 rounded-[10px] border-2 border-[#3F292B] bg-[#FFFDD0] text-[#3F292B] flex items-center justify-center cursor-pointer disabled:opacity-35"
                       >
                         <ArrowRight className="w-4 h-4" />
                       </button>
@@ -594,7 +581,7 @@ export const VisionBoardPanel: React.FC<VisionBoardPanelProps> = ({
                       type="button"
                       onClick={() => void onDeleteItem(item.id)}
                       aria-label="delete vision sticker"
-                      className="w-8 h-8 rounded-[10px] border border-current/40 bg-white/30 hover:bg-[#FFBDC5] hover:text-[#670626] flex items-center justify-center cursor-pointer"
+                      className="w-8 h-8 rounded-[10px] border-2 border-[#3F292B] bg-[#FFFDD0] text-[#3F292B] hover:bg-[#FFBDC5] hover:text-[#670626] flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

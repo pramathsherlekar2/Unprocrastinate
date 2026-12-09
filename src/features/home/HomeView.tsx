@@ -30,6 +30,7 @@ import { GmailReviewPanel } from '../integrations/GmailReviewPanel';
 import type { useWorkspaceSync } from '../integrations/useWorkspaceSync';
 import type { useManifest } from '../manifest/useManifest';
 import { FutureNotesCard } from '../snooze/FutureNotesCard';
+import { getLevelVisual } from '../rewards/levelSystem';
 import { DailyPlanCard } from './DailyPlanCard';
 import type { DeadlineRiskSummary } from './deadlineRisk';
 import type { useDailyPlan } from './useDailyPlan';
@@ -64,6 +65,10 @@ interface HomeViewProps {
   nowNextOnly?: boolean;
   /** Results-day card, fresh start prompt, deadline weather, place banner. */
   topSlot?: React.ReactNode;
+  /** Floating study pet companion card. */
+  petSlot?: React.ReactNode;
+  /** Upcoming subscriptions / autopay reminder card. */
+  subscriptionsSlot?: React.ReactNode;
   onOpenTinyStarter?: (task: TaskItem) => void;
   focusCardExtras?: Partial<
     Pick<
@@ -111,6 +116,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   focusCardExtras,
   nowNextOnly = false,
   topSlot,
+  petSlot,
+  subscriptionsSlot,
   onOpenTinyStarter,
 }) => {
   const [taskSearch, setTaskSearch] = useState('');
@@ -122,6 +129,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const level = profile?.level ?? 0;
   const xp = profile?.xp ?? 0;
   const activeSticker = profile?.activeSticker || '⭐';
+  const tierVisual = getLevelVisual(level);
 
   const openTasks = useMemo(() => tasks.filter((t) => !t.completed), [tasks]);
   const [showAllTasks, setShowAllTasks] = useState(false);
@@ -203,15 +211,29 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <button
             type="button"
             onClick={onOpenRewards}
-            title="view level progress & unlocked themes"
+            title={`${tierVisual.displayLabel} — view level road & unlocked rewards`}
             aria-label="view level progress and unlocked rewards"
-            className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3.5 py-2 min-h-[44px] inline-flex items-center gap-1.5 tabular-nums cursor-pointer hover:bg-[#F4A2D0]"
+            className="neo-pill px-3.5 py-2 min-h-[44px] inline-flex items-center gap-1.5 tabular-nums cursor-pointer hover:-translate-y-0.5 transition-transform"
+            style={{
+              backgroundColor: tierVisual.bgHex,
+              color: tierVisual.textHex,
+              borderColor: tierVisual.borderHex,
+            }}
           >
             <Emoji emoji={activeSticker} size={18} />
             <span>
               lvl {level} · {xp.toLocaleString()} xp
             </span>
           </button>
+          {profile?.activeBadge && (
+            <button
+              type="button"
+              onClick={onOpenRewards}
+              className="neo-pill bg-white text-[#3F292B] px-3 py-2 min-h-[44px] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>{profile.activeBadge}</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -272,6 +294,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
       ) : null}
 
       {topSlot}
+
+      {petSlot}
 
       {/* Mobile Focus Card above Daily Plan */}
       <div className="lg:hidden">
@@ -630,6 +654,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {...focusCardExtras}
             />
           </div>
+
+          {subscriptionsSlot}
 
           <div className="neo-card p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">

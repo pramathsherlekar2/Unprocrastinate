@@ -7,9 +7,9 @@ import { SkeletonCard } from '../../components/Skeleton';
 import { getDeviceTimezone } from '../../lib/date';
 import {
   DESKTOP_NAV_ITEMS,
-  THEME_REWARDS,
   type ExtraTimePercent,
   type NavSection,
+  type PetAccessoryId,
   type Quadrant,
   type TaskItem,
 } from '../../types';
@@ -18,7 +18,7 @@ import { useEvents } from '../calendar/useEvents';
 import { useExamPlans } from '../examPlanner/useExamPlans';
 import { FocusFullscreenModal } from '../focus/FocusFullscreenModal';
 import { useFocus } from '../focus/useFocus';
-import { formatReminderTime } from '../habits/habitUtils';
+import { formatReminderTime, getNowInTimezone } from '../habits/habitUtils';
 import { useHabitReminders } from '../habits/useHabitReminders';
 import { useHabits } from '../habits/useHabits';
 import { HomeView } from '../home/HomeView';
@@ -30,9 +30,17 @@ import { useWorkspaceSync } from '../integrations/useWorkspaceSync';
 import { useManifest } from '../manifest/useManifest';
 import { NotificationBanner, NotificationSettingsPanel } from '../notifications/NotificationUI';
 import { useSmartNotifications } from '../notifications/useSmartNotifications';
+import { PetCollectionModal } from '../pets/PetCollectionModal';
+import { PetCompanionCard } from '../pets/PetCompanionCard';
+import { PetUnlockModal } from '../pets/PetUnlockModal';
+import { usePets } from '../pets/usePets';
 import { ProfileModal } from '../profile/ProfileModal';
+import { LevelUpCelebrationModal } from '../rewards/LevelUpCelebrationModal';
+import { getLevelProgress, resolveThemeById } from '../rewards/levelSystem';
 import { computeDailyStreak } from '../rewards/progression';
 import { RewardsModal } from '../rewards/RewardsModal';
+import { HomeSubscriptionsCard } from '../subscriptions/HomeSubscriptionsCard';
+import { useSubscriptions } from '../subscriptions/useSubscriptions';
 import { useSidekick } from '../sidekick/useSidekick';
 import { SnoozeModal } from '../snooze/SnoozeModal';
 import { useFutureNotes } from '../snooze/useFutureNotes';
@@ -99,6 +107,9 @@ const SemesterMapView = lazy(() =>
 const WellbeingView = lazy(() =>
   import('../wellbeing/WellbeingView').then((m) => ({ default: m.WellbeingView }))
 );
+const SubscriptionsView = lazy(() =>
+  import('../subscriptions/SubscriptionsView').then((m) => ({ default: m.SubscriptionsView }))
+);
 
 const LazyViewFallback: React.FC = () => (
   <div className="space-y-4">
@@ -116,6 +127,7 @@ const MOBILE_TABS: { id: NavSection; emoji: string; label: string }[] = [
 ];
 
 const MORE_MENU_ITEMS: { id: NavSection; emoji: string; label: string }[] = [
+  { id: 'subscriptions', emoji: '💳', label: 'Subscriptions' },
   { id: 'wellbeing', emoji: '🌱', label: 'Wellbeing' },
   { id: 'study', emoji: '🧪', label: 'Study Lab' },
   { id: 'map', emoji: '🗺️', label: 'Semester Map' },
@@ -129,9 +141,11 @@ export const AppShell: React.FC = () => {
     user,
     profile,
     firstName,
+    levelUpEvent,
+    dismissLevelUp,
     signOutUser,
     syncStreak,
-    selectReward,
+    equipRewards,
     calendarAccessToken,
     connectGoogleCalendar,
     clearCalendarToken,
@@ -228,9 +242,14 @@ export const AppShell: React.FC = () => {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [snoozingTask, setSnoozingTask] = useState<TaskItem | null>(null);
   const [rewardsOpen, setRewardsOpen] = useState(false);
+  const [petUnlockOpen, setPetUnlockOpen] = useState(false);
+  const [petCollectionOpen, setPetCollectionOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [helpNowOpen, setHelpNowOpen] = useState(false);
+
+  const subscriptionsApi = useSubscriptions();
+  const petsApi = usePets();
 
   const workspaceSync = useWorkspaceSync({
     tasks,
@@ -394,12 +413,13 @@ export const AppShell: React.FC = () => {
   const smartNotifications = useSmartNotifications({
     tasks,
     events,
+    subscriptions: subscriptionsApi.subscriptions,
     habitLogs: logs,
     dueFlashcards,
     streak: profile?.currentStreak ?? 0,
     timezone: userTimezone,
     permission: notificationPermission,
-    ready: !loading && !eventsLoading && !habitsLoading && Boolean(profile),
+    ready: !loading && !eventsLoading && !habitsLoading && !subscriptionsApi.loading && Boolean(profile),
     sleepQuietWindow: sleepSupport.sleepQuietWindow,
     gentle: gentleActive,
   });
@@ -618,11 +638,64 @@ export const AppShell: React.FC = () => {
     }
   }, [tasks, logs, userTimezone, loading, habitsLoading, profile, syncStreak]);
 
-  const themeBg = useMemo(
-    () =>
-      THEME_REWARDS.find((t) => t.id === (profile?.activeTheme ?? 'cream'))?.bgHex ??
-      '#FFFDD0',
-    [profile?.activeTheme]
+  const activeThemeDef = useMemo(
+    () => resolveThemeById(profile?.activeTheme, profile?.level ?? 0),
+    [profile?.activeTheme, profile?.level]
+  );
+  const themeBg = activeThemeDef.bgHex;
+  const isDarkTheme = Boolean(
+    activeThemeDef.isDark &&
+      !sleepSupport.windDownActive &&
+      accessibility.settings.tint === 'default'
+  );
+
+  const levelProgress = useMemo(
+    () => getLevelProgress(profile?.xp ?? 0, profile?.level ?? 0),
+    [profile?.xp, profile?.level]
+  );
+
+  const todayStatsForPet = useMemo(() => {
+    const todayKey = getNowInTimezone(userTimezone).dateKey;
+    const tasksCompletedToday = tasks.filter((t) => {
+      if (!t.completed || !t.completedAt?.toDate) return false;
+      return getNowInTimezone(userTimezone, t.completedAt.toDate()).dateKey === todayKey;
+    }).length;
+    const focusSecondsToday = focus.sessions.reduce((sum, s) => {
+      const dt = (s.endedAt ?? s.startedAt)?.toDate?.();
+      if (!dt) return sum;
+      return getNowInTimezone(userTimezone, dt).dateKey === todayKey
+        ? sum + (s.durationSeconds ?? 0)
+        : sum;
+    }, 0);
+    return {
+      tasksCompletedToday,
+      focusMinutesToday: Math.round(focusSecondsToday / 60),
+    };
+  }, [tasks, focus.sessions, userTimezone]);
+
+  const homePetCard = (
+    <PetCompanionCard
+      pet={petsApi.activePet}
+      userLevel={levelProgress.level}
+      pendingUnlocks={petsApi.pendingPetUnlocks}
+      xpRemainingToLevel1={levelProgress.level === 0 ? levelProgress.xpRemaining : 0}
+      tasksCompletedToday={todayStatsForPet.tasksCompletedToday}
+      focusMinutesToday={todayStatsForPet.focusMinutesToday}
+      streak={profile?.currentStreak ?? 0}
+      lowMoodActive={lowMood.lowMoodEnabled && gentleActive}
+      timezone={userTimezone}
+      sleepQuietWindow={sleepSupport.sleepQuietWindow}
+      onOpenCollection={() => setPetCollectionOpen(true)}
+      onOpenUnlock={() => setPetUnlockOpen(true)}
+    />
+  );
+
+  const homeSubscriptionsCard = (
+    <HomeSubscriptionsCard
+      subscriptions={subscriptionsApi.subscriptions}
+      onOpenSubscriptions={() => setActiveSection('subscriptions')}
+      onMarkPaid={subscriptionsApi.markPaid}
+    />
   );
 
   const linkedFocusTask = useMemo(
@@ -814,6 +887,7 @@ export const AppShell: React.FC = () => {
   return (
     <GentleModeProvider value={gentleActive}>
     <div
+      data-dark-theme={isDarkTheme ? 'true' : undefined}
       className="min-h-screen overflow-x-clip bg-cream-dots text-[#3F292B] transition-colors duration-300"
       style={
         !sleepSupport.windDownActive && accessibility.settings.tint === 'default'
@@ -861,6 +935,22 @@ export const AppShell: React.FC = () => {
               <Emoji name="sos" size={22} />
               <span>help now</span>
             </button>
+
+            <PetCompanionCard
+              compact
+              pet={petsApi.activePet}
+              userLevel={levelProgress.level}
+              pendingUnlocks={petsApi.pendingPetUnlocks}
+              xpRemainingToLevel1={levelProgress.level === 0 ? levelProgress.xpRemaining : 0}
+              tasksCompletedToday={todayStatsForPet.tasksCompletedToday}
+              focusMinutesToday={todayStatsForPet.focusMinutesToday}
+              streak={profile?.currentStreak ?? 0}
+              lowMoodActive={lowMood.lowMoodEnabled && gentleActive}
+              timezone={userTimezone}
+              sleepQuietWindow={sleepSupport.sleepQuietWindow}
+              onOpenCollection={() => setPetCollectionOpen(true)}
+              onOpenUnlock={() => setPetUnlockOpen(true)}
+            />
 
             {/* Embedded To-do List (scrolls with nav inside sidebar-scroll) */}
             <TodoSidebarPanel
@@ -1035,6 +1125,8 @@ export const AppShell: React.FC = () => {
                 focusCardExtras={focusCardExtras}
                 nowNextOnly={gentleActive || (focusSupport.focusEnabled && focusSupport.config.nowNextOnly)}
                 topSlot={homeTopSlot}
+                petSlot={homePetCard}
+                subscriptionsSlot={homeSubscriptionsCard}
                 onOpenTinyStarter={focusSupport.focusEnabled ? setTinyStarterTask : undefined}
                 futureNotes={futureNotes}
                 notesLoading={notesLoading}
@@ -1181,11 +1273,22 @@ export const AppShell: React.FC = () => {
                       setWindDownModalOpen(true);
                     }}
                   />
+                ) : desktopSection === 'subscriptions' ? (
+                  <SubscriptionsView
+                    subscriptions={subscriptionsApi.subscriptions}
+                    loading={subscriptionsApi.loading}
+                    onAdd={subscriptionsApi.addSubscription}
+                    onUpdate={subscriptionsApi.updateSubscription}
+                    onMarkPaid={subscriptionsApi.markPaid}
+                    onSetStatus={subscriptionsApi.setSubscriptionStatus}
+                    onDelete={subscriptionsApi.deleteSubscription}
+                  />
                 ) : (
                   <LoreDropView
                     tasks={tasks}
                     bedtimeHhmm={sleepSupport.sleepEnabled ? sleepSupport.derived.bedtime : null}
                     wellbeingLore={wellbeingLore}
+                    includeWellbeingInLore={Boolean(wellbeingLore)}
                     mapBosses={semesterMap.bosses}
                     habits={habits}
                     habitLogs={logs}
@@ -1193,6 +1296,9 @@ export const AppShell: React.FC = () => {
                     timezone={userTimezone}
                     displayName={profile?.name || user?.displayName || firstName}
                     loading={loading || habitsLoading || eventsLoading}
+                    activeLoreFrameId={profile?.activeLoreFrame ?? null}
+                    userLevel={levelProgress.level}
+                    activeBadge={profile?.activeBadge ?? null}
                   />
                 )}
               </Suspense>
@@ -1325,6 +1431,8 @@ export const AppShell: React.FC = () => {
               focusCardExtras={focusCardExtras}
                 nowNextOnly={gentleActive || (focusSupport.focusEnabled && focusSupport.config.nowNextOnly)}
                 topSlot={homeTopSlot}
+                petSlot={homePetCard}
+                subscriptionsSlot={homeSubscriptionsCard}
                 onOpenTinyStarter={focusSupport.focusEnabled ? setTinyStarterTask : undefined}
               futureNotes={futureNotes}
               notesLoading={notesLoading}
@@ -1504,11 +1612,24 @@ export const AppShell: React.FC = () => {
               />
             )}
 
+            {activeSection === 'subscriptions' && (
+              <SubscriptionsView
+                subscriptions={subscriptionsApi.subscriptions}
+                loading={subscriptionsApi.loading}
+                onAdd={subscriptionsApi.addSubscription}
+                onUpdate={subscriptionsApi.updateSubscription}
+                onMarkPaid={subscriptionsApi.markPaid}
+                onSetStatus={subscriptionsApi.setSubscriptionStatus}
+                onDelete={subscriptionsApi.deleteSubscription}
+              />
+            )}
+
             {activeSection === 'lore' && (
               <LoreDropView
                 tasks={tasks}
                 bedtimeHhmm={sleepSupport.sleepEnabled ? sleepSupport.derived.bedtime : null}
                 wellbeingLore={wellbeingLore}
+                includeWellbeingInLore={Boolean(wellbeingLore)}
                 mapBosses={semesterMap.bosses}
                 habits={habits}
                 habitLogs={logs}
@@ -1516,6 +1637,9 @@ export const AppShell: React.FC = () => {
                 timezone={userTimezone}
                 displayName={profile?.name || user?.displayName || firstName}
                 loading={loading || habitsLoading || eventsLoading}
+                activeLoreFrameId={profile?.activeLoreFrame ?? null}
+                userLevel={levelProgress.level}
+                activeBadge={profile?.activeBadge ?? null}
               />
             )}
           </Suspense>
@@ -1759,7 +1883,46 @@ export const AppShell: React.FC = () => {
         isOpen={rewardsOpen}
         profile={profile}
         onClose={() => setRewardsOpen(false)}
-        onSelectReward={selectReward}
+        onEquipRewards={equipRewards}
+      />
+
+      <LevelUpCelebrationModal
+        event={levelUpEvent}
+        gentleMode={gentleActive}
+        calmInterface={calmInterface}
+        pendingPetUnlocks={petsApi.pendingPetUnlocks}
+        onClose={dismissLevelUp}
+        onEquipRewards={equipRewards}
+        onOpenPetUnlock={() => setPetUnlockOpen(true)}
+        onEquipPetAccessory={
+          petsApi.activePet
+            ? (accId) => petsApi.equipAccessory(petsApi.activePet!.id, accId as PetAccessoryId)
+            : undefined
+        }
+      />
+
+      <PetUnlockModal
+        isOpen={petUnlockOpen}
+        userLevel={levelProgress.level}
+        ownedSpecies={petsApi.pets.map((p) => p.species)}
+        onClose={() => setPetUnlockOpen(false)}
+        onAdopt={async (species, name) => {
+          await petsApi.adoptPet(species, name);
+        }}
+      />
+
+      <PetCollectionModal
+        isOpen={petCollectionOpen}
+        pets={petsApi.pets}
+        activePetId={petsApi.activePet?.id ?? null}
+        userLevel={levelProgress.level}
+        pendingUnlocks={petsApi.pendingPetUnlocks}
+        unlockedAccessories={petsApi.unlockedAccessories}
+        onClose={() => setPetCollectionOpen(false)}
+        onSelectActive={petsApi.setActivePet}
+        onRename={petsApi.renamePet}
+        onEquipAccessory={petsApi.equipAccessory}
+        onOpenUnlock={() => setPetUnlockOpen(true)}
       />
 
       {/* ================= SETTINGS: CLASSROOM & GMAIL SYNC ================= */}

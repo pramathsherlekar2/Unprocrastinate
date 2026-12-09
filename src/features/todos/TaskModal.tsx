@@ -2,10 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Emoji } from '../../components/Emoji';
 import { VoiceMicButton } from '../../components/VoiceMicButton';
 import { fromDateTimeInputs, toDateTimeInputValue } from '../../lib/date';
-import { ensureAllOptionalTaskFonts } from '../../lib/fontLoader';
+import { ensureFontsLoaded } from '../../lib/fontLoader';
 import {
   QUADRANTS,
-  TASK_COLORS,
   TASK_FONTS,
   type Quadrant,
   type TaskColor,
@@ -15,6 +14,7 @@ import {
   type TaskItem,
   type TaskSubtask,
 } from '../../types';
+import { FontStyleDropdown, TaskColorDropdown } from './TaskStyleDropdowns';
 import type { TaskInput } from './useTasks';
 
 interface TaskModalProps {
@@ -56,8 +56,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    ensureAllOptionalTaskFonts();
     if (initialTask) {
+      ensureFontsLoaded([initialTask.font]);
       setTitle(initialTask.title);
       setQuadrant(initialTask.quadrant);
       setFont(initialTask.font);
@@ -274,63 +274,20 @@ export const TaskModal: React.FC<TaskModalProps> = ({
             </div>
           </div>
 
-          {/* Custom Font */}
-          <div>
-            <span className="block font-mono-label text-[0.875rem] font-medium text-[#3F292B] mb-1.5">
-              task font (Aa)
-            </span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {TASK_FONTS.map((f) => {
-                const active = font === f.id;
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setFont(f.id)}
-                    style={{ fontFamily: f.cssFamily }}
-                    className={`min-h-[44px] px-3 py-2 rounded-[14px] border-2 border-[#3F292B] text-[0.875rem] font-bold cursor-pointer truncate ${
-                      active
-                        ? 'bg-[#CDBDFF] text-[#3F292B] shadow-[4px_4px_0_#3F292B]'
-                        : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Custom Text Color */}
-          <div>
-            <span className="block font-mono-label text-[0.875rem] font-medium text-[#3F292B] mb-1.5">
-              text color
-            </span>
-            <div className="flex flex-wrap items-center gap-2.5">
-              {TASK_COLORS.map((c) => {
-                const active = color === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setColor(c.id)}
-                    aria-label={c.name}
-                    title={c.name}
-                    className={`min-h-[44px] px-3 rounded-full border-2 border-[#3F292B] inline-flex items-center gap-2 cursor-pointer text-[0.8125rem] font-mono-label font-medium ${
-                      active
-                        ? 'bg-[#FEFFAF] shadow-[3px_3px_0_#3F292B]'
-                        : 'bg-white hover:bg-[#FEFFAF]/60'
-                    }`}
-                  >
-                    <span
-                      className="w-4 h-4 rounded-full border-2 border-[#3F292B] shrink-0"
-                      style={{ backgroundColor: c.id }}
-                    />
-                    <span className="text-[#3F292B]">{c.name}</span>
-                  </button>
-                );
-              })}
-            </div>
+          {/* Font Style & Colour Dropdowns */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FontStyleDropdown
+              id="modal-task-font"
+              label="font style"
+              value={font}
+              onChange={setFont}
+            />
+            <TaskColorDropdown
+              id="modal-task-color"
+              label="colour"
+              value={color}
+              onChange={setColor}
+            />
           </div>
 
           {/* Future-You Note */}

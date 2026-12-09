@@ -11,13 +11,14 @@ interface NotificationBannerProps {
   onDone: (taskId: string) => void;
   onSnooze: (taskId: string) => void;
   onFocus: (taskId: string) => void;
-  onOpenSection: (section: 'calendar' | 'study' | 'lore' | 'home') => void;
+  onOpenSection: (section: 'calendar' | 'study' | 'lore' | 'home' | 'subscriptions') => void;
 }
 
 const BANNER_BG: Record<SmartAlert['kind'], string> = {
   task: '#FEFFAF',
   event: '#9ABCD7',
   deadline: '#FFBDC5',
+  subscription: '#FFE8EE',
   streak: '#F4A2D0',
   study: '#CAD183',
   lore: '#CDBDFF',
@@ -69,6 +70,11 @@ export const NotificationBanner: React.FC<NotificationBannerProps> = ({
             <Emoji emoji="📅" size={16} /> open calendar
           </button>
         )}
+        {alert.kind === 'subscription' && (
+          <button type="button" className={`${pill} bg-white text-[#3F292B]`} onClick={() => { onOpenSection('subscriptions'); onDismiss(alert.id); }}>
+            <Emoji emoji="💳" size={16} /> open subscriptions
+          </button>
+        )}
         {alert.kind === 'study' && (
           <button type="button" className={`${pill} bg-white text-[#3F292B]`} onClick={() => { onOpenSection('study'); onDismiss(alert.id); }}>
             <Emoji emoji="🃏" size={16} /> review now
@@ -110,9 +116,10 @@ interface NotificationSettingsPanelProps {
   onTest: () => void;
 }
 
-const TOGGLES: { key: keyof Pick<NotificationSettings, 'tasks' | 'events' | 'streak' | 'study' | 'loreDrop'>; emoji: string; label: string }[] = [
+const TOGGLES: { key: keyof Pick<NotificationSettings, 'tasks' | 'events' | 'subscriptions' | 'streak' | 'study' | 'loreDrop'>; emoji: string; label: string }[] = [
   { key: 'tasks', emoji: '⏰', label: 'task due reminders' },
   { key: 'events', emoji: '📅', label: 'events & registration deadlines' },
+  { key: 'subscriptions', emoji: '💳', label: 'subscription autopay & trial alerts' },
   { key: 'streak', emoji: '🔥', label: '“your streak ends tonight”' },
   { key: 'study', emoji: '🧠', label: 'Study Lab cards due' },
   { key: 'loreDrop', emoji: '📜', label: 'Lore Drop is ready' },

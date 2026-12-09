@@ -215,7 +215,7 @@ function loadCanvasImage(src: string): Promise<HTMLImageElement | null> {
 }
 
 function fontCssForCanvas(font: TaskFont, sizePx: number, weight = 700): string {
-  return `${weight} ${sizePx}px ${font}, "Plus Jakarta Sans", sans-serif`;
+  return `${weight} ${sizePx}px "${font}", "Plus Jakarta Sans", sans-serif`;
 }
 
 export async function downloadVisionBoardWallpaper(params: {
@@ -226,6 +226,8 @@ export async function downloadVisionBoardWallpaper(params: {
   bgThemeHex: string;
 }): Promise<void> {
   const { items, goals, userName, ratio, bgThemeHex } = params;
+  const { waitForFontsReady } = await import('../../lib/fontLoader');
+  await waitForFontsReady(items.map((i) => i.font));
   const width = ratio === 'desktop' ? 1920 : 1080;
   const height = ratio === 'desktop' ? 1080 : 1920;
 

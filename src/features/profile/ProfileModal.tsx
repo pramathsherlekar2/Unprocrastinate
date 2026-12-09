@@ -8,13 +8,13 @@ import { navigate } from '../../lib/router';
 import {
   SUPPORT_OPTIONS,
   WELLBEING_DISCLAIMER,
-  XP_PER_LEVEL,
   type AccessibilitySettings,
   type ProfileDetailsInput,
   type WellbeingPreferences,
   type WellbeingSupportKey,
   type WellbeingSupportProfile,
 } from '../../types';
+import { getLevelProgress, getLevelVisual } from '../rewards/levelSystem';
 import { useAuth } from '../auth/AuthContext';
 import { AccessibilitySettingsPanel } from '../wellbeing/AccessibilitySettingsPanel';
 
@@ -334,9 +334,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const photo = profile?.photoURL || user.photoURL || null;
   const initial = (form.name || user.email || 'U').trim().charAt(0).toUpperCase();
   const xp = profile?.xp ?? 0;
-  const level = profile?.level ?? 0;
-  const xpIntoLevel = xp - level * XP_PER_LEVEL;
-  const levelPct = Math.max(0, Math.min(100, Math.round((xpIntoLevel / XP_PER_LEVEL) * 100)));
+  const levelProgress = getLevelProgress(xp, profile?.level ?? 0);
+  const level = levelProgress.level;
+  const levelVisual = getLevelVisual(level);
 
   const setField = (key: keyof ProfileDetailsInput) => (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
@@ -564,9 +564,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </div>
 
             <div className="grid grid-cols-3 gap-2.5 flex-1">
-              <div className="rounded-[16px] border-2 border-[#3F292B] bg-[#CDBDFF] p-2.5 text-center">
+              <div
+                className="rounded-[16px] border-2 border-[#3F292B] p-2.5 text-center"
+                style={{ backgroundColor: levelVisual.bgHex, color: levelVisual.textHex }}
+              >
                 <p className="font-display text-[1.25rem] font-bold">{level}</p>
-                <p className="font-mono-label text-[0.8125rem]">level</p>
+                <p className="font-mono-label text-[0.75rem]">{levelVisual.displayLabel}</p>
               </div>
               <div className="rounded-[16px] border-2 border-[#3F292B] bg-[#FEFFAF] p-2.5 text-center">
                 <p className="font-display text-[1.25rem] font-bold tabular-nums">{xp.toLocaleString()}</p>
@@ -576,12 +579,25 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 <p className="font-display text-[1.25rem] font-bold">{profile?.currentStreak ?? 0}</p>
                 <p className="font-mono-label text-[0.8125rem]">day streak</p>
               </div>
+              {profile?.activeBadge && (
+                <div className="col-span-3 flex flex-wrap items-center gap-1.5">
+                  <span className="neo-pill bg-[#CDBDFF] text-[#3F292B] px-3 py-0.5 text-[0.75rem]">
+                    {profile.activeBadge}
+                  </span>
+                </div>
+              )}
               <div className="col-span-3">
                 <div className="h-3 rounded-full border-2 border-[#3F292B] bg-white overflow-hidden">
-                  <div className="h-full bg-[#004F49]" style={{ width: `${levelPct}%` }} />
+                  <div
+                    className="h-full transition-all duration-300"
+                    style={{
+                      width: `${levelProgress.progressPct}%`,
+                      backgroundColor: levelVisual.barHex,
+                    }}
+                  />
                 </div>
                 <p className="font-mono-label text-[0.8125rem] mt-1.5 text-[#3F292B]/80">
-                  {XP_PER_LEVEL - xpIntoLevel} xp to level {level + 1} · member since{' '}
+                  {levelProgress.xpRemaining.toLocaleString()} xp to level {level + 1} · member since{' '}
                   {formatMemberSince(profile?.createdAt)}
                 </p>
               </div>

@@ -64,9 +64,9 @@ export const DailyAffirmationsPanel: React.FC<DailyAffirmationsPanelProps> = ({
   return (
     <div className="space-y-6">
       {/* Morning Affirmation Hero Card */}
-      <div className="neo-card p-6 bg-[#670626] text-[#FFFDD0] space-y-4">
+      <div className="neo-card p-6 bg-[#FEFFAF] text-[#3F292B] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="neo-pill bg-[#FEFFAF] text-[#3F292B] px-3.5 py-1 text-[0.8125rem] inline-flex items-center gap-1.5">
+          <span className="neo-pill bg-white text-[#3F292B] px-3.5 py-1 text-[0.8125rem] inline-flex items-center gap-1.5">
             <Emoji name="sunrise" size={16} />
             <span>morning affirmation card</span>
           </span>
@@ -76,7 +76,7 @@ export const DailyAffirmationsPanel: React.FC<DailyAffirmationsPanelProps> = ({
               onClick={() =>
                 setManualIndex((prev) => ((prev ?? 0) + 1) % affirmations.length)
               }
-              className="neo-pill bg-white/15 text-[#FFFDD0] border-[#FFFDD0]/50 px-3.5 py-1 text-[0.8125rem] inline-flex items-center gap-1.5 cursor-pointer hover:bg-white/25"
+              className="neo-pill bg-white text-[#3F292B] border-[#3F292B] px-3.5 py-1 text-[0.8125rem] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#CDBDFF]"
             >
               <Shuffle className="w-3.5 h-3.5" />
               <span>next</span>
@@ -86,11 +86,11 @@ export const DailyAffirmationsPanel: React.FC<DailyAffirmationsPanelProps> = ({
 
         {displayedMorning ? (
           <>
-            <p className="font-hand text-[2rem] sm:text-[2.375rem] font-bold leading-snug text-[#FFFDD0]">
+            <p className="font-hand text-[2rem] sm:text-[2.375rem] font-bold leading-snug text-[#3F292B]">
               “{displayedMorning.text}”
             </p>
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <span className="font-mono-label text-[0.875rem] text-[#FFBDC5]">
+              <span className="font-mono-label text-[0.875rem] text-[#3F292B]/75">
                 pack: {displayedMorning.pack}
               </span>
               <button
@@ -99,7 +99,7 @@ export const DailyAffirmationsPanel: React.FC<DailyAffirmationsPanelProps> = ({
                 className={`neo-pill px-4 py-2 text-[0.8125rem] font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
                   isCheckedToday
                     ? 'bg-[#CAD183] text-[#3F292B]'
-                    : 'bg-[#FFFDD0] text-[#3F292B] hover:bg-[#FEFFAF]'
+                    : 'bg-[#670626] text-[#FFFDD0] hover:bg-[#3F292B]'
                 }`}
               >
                 <Check className="w-4 h-4" />
@@ -109,11 +109,11 @@ export const DailyAffirmationsPanel: React.FC<DailyAffirmationsPanelProps> = ({
           </>
         ) : (
           <div className="space-y-2 py-2">
-            <p className="font-display text-[1.125rem] font-bold text-[#FFFDD0] flex items-center gap-2">
+            <p className="font-display text-[1.125rem] font-bold text-[#3F292B] flex items-center gap-2">
               <Emoji name="sparkles" size={22} />
               <span>no affirmations saved yet — write one below or pick a pack</span>
             </p>
-            <p className="text-[0.875rem] text-[#FFBDC5]">
+            <p className="text-[0.875rem] font-medium text-[#3F292B]/75">
               your morning card updates automatically from the affirmations you save here.
             </p>
           </div>

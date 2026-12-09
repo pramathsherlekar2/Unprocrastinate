@@ -161,7 +161,7 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
             <Emoji name="target" size={24} />
             <span>goals &amp; real progress</span>
           </h2>
-          <p className="font-mono-label text-[0.875rem] text-[#3F292B]/80 mt-1">
+          <p className="font-mono-label text-[0.875rem] text-[#3F292B]/85 mt-1">
             link each goal to real tasks &amp; habits so the bar moves only when you do
           </p>
         </div>
@@ -288,7 +288,7 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
                           }
                           className="accent-[#670626] w-4 h-4"
                         />
-                        <span className={`truncate ${t.completed ? 'line-through opacity-60' : ''}`}>
+                        <span className={`truncate ${t.completed ? 'line-through opacity-75' : ''}`}>
                           {t.title}
                         </span>
                       </label>

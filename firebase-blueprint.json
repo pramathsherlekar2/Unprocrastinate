@@ -47,13 +47,37 @@
         },
         "activeTheme": {
           "type": "string",
-          "enum": ["cream", "mint", "lavender", "peach", "mindaro"],
-          "description": "Unlocked background theme selected by the user."
+          "pattern": "^[a-z0-9_]+$",
+          "description": "Unlocked background theme or colour skin selected by the user."
         },
         "activeSticker": {
           "type": "string",
           "maxLength": 16,
           "description": "Unlocked reward sticker badge."
+        },
+        "activeTitle": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Equipped milestone level title."
+        },
+        "activeBadge": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Equipped milestone profile badge."
+        },
+        "activeLoreFrame": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$",
+          "description": "Equipped Lore Drop card frame identifier."
+        },
+        "unlockedRewards": {
+          "type": "object",
+          "description": "Summary of unlocked stickers, themes, titles, badges, and Lore Drop frames."
+        },
+        "activePetId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Currently equipped study pet companion document ID."
         },
         "memoryEnabled": {
           "type": "boolean",
@@ -862,6 +886,52 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["date", "updatedAt"]
+    },
+    "SubscriptionItem": {
+      "title": "SubscriptionItem",
+      "description": "Recurring student subscription tracker entry (labels only, never card/UPI/bank numbers).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "emoji": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "amount": { "type": "number", "minimum": 0, "maximum": 10000000 },
+        "currency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP"] },
+        "billingCycle": { "type": "string", "enum": ["weekly", "monthly", "quarterly", "yearly", "custom"] },
+        "customIntervalDays": { "type": "integer", "minimum": 1, "maximum": 365 },
+        "nextChargeAt": { "type": "string", "format": "date-time" },
+        "autopay": { "type": "boolean" },
+        "paymentLabel": { "type": "string", "maxLength": 30 },
+        "reminderDays": { "type": "integer", "enum": [0, 1, 2, 3, 7] },
+        "category": { "type": "string", "enum": ["entertainment", "study", "music", "cloud", "fitness", "food", "other"] },
+        "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["active", "paused", "cancelled"] },
+        "freeTrialEndsAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "emoji", "amount", "currency", "billingCycle", "nextChargeAt", "autopay", "reminderDays", "category", "color", "status", "createdAt", "updatedAt"]
+    },
+    "PetCompanion": {
+      "title": "PetCompanion",
+      "description": "Unlocked study companion mascot with zero guilt mechanics.",
+      "type": "object",
+      "properties": {
+        "species": {
+          "type": "string",
+          "enum": ["study_cat", "sleepy_owl", "axolotl", "dumpling_dog", "headphone_frog", "capybara", "red_panda", "penguin", "hamster", "fox", "bunny", "turtle", "dragon_chick", "ghost", "cloud_sheep", "tiny_robot"]
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "level": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "accessories": { "type": "array" },
+        "activeAccessory": {
+          "type": "string",
+          "enum": ["none", "tiny_grad_cap", "cozy_scarf", "round_glasses", "headband", "bow_tie", "star_crown", "wizard_hat", "sun_shades"]
+        },
+        "unlockedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["species", "name", "level", "accessories", "activeAccessory", "unlockedAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -1229,6 +1299,14 @@
         "required": ["isPublic", "label", "cycleMinutes", "activeCount", "updatedAt"]
       },
       "description": "Anonymous shared quiet study rooms exposing only active count and cycle timer (zero user names, profiles, or chat)."
+    },
+    "/users/{uid}/subscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/SubscriptionItem" },
+      "description": "Owner-only recurring subscriptions and autopay reminder entries."
+    },
+    "/users/{uid}/pets/{petId}": {
+      "schema": { "$ref": "#/entities/PetCompanion" },
+      "description": "Owner-only adopted study pet companions and accessories."
     },
     "/analyticsDaily/{dateKey}": {
       "schema": { "$ref": "#/entities/DailyAnalyticsCounter" },
