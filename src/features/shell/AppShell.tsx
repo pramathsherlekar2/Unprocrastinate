@@ -188,6 +188,20 @@ export const AppShell: React.FC = () => {
   const [snoozingTask, setSnoozingTask] = useState<TaskItem | null>(null);
   const [helpNowOpen, setHelpNowOpen] = useState(false);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileNavOpen]);
   const [rewardOfferTitle, setRewardOfferTitle] = useState<string | null>(null);
   const [effortOpen, setEffortOpen] = useState(false);
   const [extraTimePercent, setExtraTimePercent] = useState<ExtraTimePercent>(0);
@@ -1465,7 +1479,20 @@ export const AppShell: React.FC = () => {
       <div className="md:hidden min-h-screen flex flex-col">
         {/* Mobile Top Bar */}
         <header className="px-4 pt-4 pb-2 flex items-center justify-between gap-2">
-          <Logo size="sm" />
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="open all features"
+              aria-expanded={mobileNavOpen}
+              className="w-10 h-10 shrink-0 rounded-[14px] border-2 border-[#3F292B] bg-[#FFFDD0] shadow-[2px_2px_0_#3F292B] flex flex-col items-center justify-center gap-[4px] cursor-pointer"
+            >
+              <span className="block w-4 h-[2.5px] rounded-full bg-[#3F292B]" />
+              <span className="block w-4 h-[2.5px] rounded-full bg-[#3F292B]" />
+              <span className="block w-4 h-[2.5px] rounded-full bg-[#3F292B]" />
+            </button>
+            <Logo size="sm" />
+          </div>
           <div className="flex items-center gap-2">
             {renderSettingsButton()}
             {renderAvatarButton()}
@@ -2125,6 +2152,69 @@ export const AppShell: React.FC = () => {
       />
 
       <SaveErrorToast />
+
+      {/* ================= MOBILE SIDEBAR (all features) ================= */}
+      {mobileNavOpen && (
+        <div className="md:hidden fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label="all features">
+          <button
+            type="button"
+            aria-label="close menu"
+            onClick={() => setMobileNavOpen(false)}
+            className="absolute inset-0 bg-[#3F292B]/45 cursor-default"
+          />
+          <nav className="absolute left-0 top-0 bottom-0 w-[82vw] max-w-[320px] bg-[#FFBDC5] border-r-[3px] border-[#3F292B] shadow-[6px_0_0_#3F292B] flex flex-col motion-safe:animate-[slideInLeft_0.2s_ease-out]">
+            <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3 border-b-2 border-dashed border-[#3F292B]/30">
+              <Logo size="sm" />
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                aria-label="close menu"
+                className="w-9 h-9 rounded-[12px] border-2 border-[#3F292B] bg-[#FEFFAF] flex items-center justify-center font-extrabold cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-3 space-y-1.5">
+              {[{ id: 'todo' as NavSection, emoji: '📝', label: 'To-do list' }, ...DESKTOP_NAV_ITEMS].map((item) => {
+                const active = activeSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveSection(item.id);
+                      setMobileNavOpen(false);
+                      window.scrollTo({ top: 0 });
+                    }}
+                    aria-current={active ? 'page' : undefined}
+                    className={`w-full min-h-[48px] px-3 rounded-[14px] flex items-center gap-3 text-left text-[1rem] font-bold cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[#3F292B] text-[#FFFDD0] shadow-[3px_3px_0_#670626]'
+                        : 'text-[#3F292B] hover:bg-[#FFFDD0]/70'
+                    }`}
+                  >
+                    <Emoji emoji={item.emoji} size={24} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="px-3 pb-5 pt-2 border-t-2 border-dashed border-[#3F292B]/30">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  setHelpNowOpen(true);
+                }}
+                className="w-full min-h-[48px] px-3 rounded-[14px] border-2 border-[#3F292B] bg-[#FFFDD0] shadow-[3px_3px_0_#3F292B] flex items-center gap-3 text-[1rem] font-extrabold text-[#670626] cursor-pointer"
+              >
+                <Emoji name="sos" size={22} />
+                <span>help now</span>
+              </button>
+            </div>
+          </nav>
+        </div>
+      )}
 
       {/* ================= PART 4 MODALS ================= */}
       <EffortReceiptsModal open={effortOpen} onClose={() => setEffortOpen(false)} sources={effortSources} />
