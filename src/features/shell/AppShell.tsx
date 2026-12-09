@@ -1851,11 +1851,11 @@ export const AppShell: React.FC = () => {
       {/* ================= PROFILE & "MORE" DRAWER / POPOVER ================= */}
       {profileMenuOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#3F292B]/40 flex items-start justify-end p-4 pt-16"
+          className="fixed inset-0 z-50 bg-[#3F292B]/40 flex items-start justify-end p-3 pt-14 sm:p-4 sm:pt-16"
           onClick={() => setProfileMenuOpen(false)}
         >
           <div
-            className="neo-card w-full max-w-xs p-5 space-y-4"
+            className="neo-card w-full max-w-xs p-5 space-y-4 max-h-[calc(100dvh-4.5rem)] sm:max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-label="account and navigation menu"
