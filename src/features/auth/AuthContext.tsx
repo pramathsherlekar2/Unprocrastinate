@@ -91,6 +91,21 @@ function writeLastActiveMs(ms = Date.now()): void {
 }
 
 const SIGNOUT_REASON_KEY = 'unp_signout_reason';
+const ageOkKey = (uid: string) => `unp_age_ok_${uid}`;
+function markAgeConfirmedOnDevice(uid: string): void {
+  try {
+    window.localStorage.setItem(ageOkKey(uid), '1');
+  } catch {
+    // ignore
+  }
+}
+function isAgeConfirmedOnDevice(uid: string): boolean {
+  try {
+    return window.localStorage.getItem(ageOkKey(uid)) === '1';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Watches Firebase Auth's own network calls (token refresh / account lookup) so that if
@@ -732,14 +747,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const gateState = classifyUserAgeGate(data);
           // A cached (offline) copy can be older than the 18+ confirmation. Never send an
           // already-confirmed user back to the age screen because of a stale copy.
+          if (gateState === 'adult_verified') {
+            markAgeConfirmedOnDevice(activeUser.uid);
+          }
           if (gateState === 'needs_age_gate') {
-            const confirmedThisSession = adultConfirmedRef.current === activeUser.uid;
-            if (!snapshot.metadata.fromCache && confirmedThisSession) {
+            const confirmedBefore =
+              adultConfirmedRef.current === activeUser.uid || isAgeConfirmedOnDevice(activeUser.uid);
+            if (snapshot.metadata.fromCache) return; // wait for the server copy
+            if (confirmedBefore) {
+              // The user already confirmed 18+ on this device but the server copy lost the
+              // mark: restore it once (allowed by the one-time ageBand rule) instead of
+              // asking again.
               recordAgeGateIssue(
-                `server profile has no 18+ mark after confirming (fields: ${Object.keys(data).join(', ')})`
+                `server profile was missing the 18+ mark; restoring it (fields: ${Object.keys(data).join(', ')})`
               );
+              void updateDoc(userRef, { ageBand: '18+', ageConfirmedAt: serverTimestamp() }).catch((err) => {
+                console.error('[auth] could not restore 18+ mark:', err);
+                if (!cancelled) {
+                  setNeedsAgeGate(true);
+                  setProfile(buildUserProfile(currentUser, data));
+                  setProfileLoaded(true);
+                }
+              });
+              return;
             }
-            if (confirmedThisSession || snapshot.metadata.fromCache) return;
           }
           awaitingBootstrap = false;
           resolvedFromSnapshot = true;
@@ -1008,6 +1039,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.warn('[auth] could not verify 18+ save on server:', err);
       }
       adultConfirmedRef.current = current.uid;
+      markAgeConfirmedOnDevice(current.uid);
       nextProfile = buildUserProfile(current, { ...data, ageBand: '18+' });
     } else {
       try {
@@ -1019,6 +1051,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           throw new Error('Could not finish creating your profile.');
         }
         adultConfirmedRef.current = current.uid;
+        markAgeConfirmedOnDevice(current.uid);
         nextProfile = buildUserProfile(current, result.localData);
       } catch (err) {
         console.error('[auth] failed to create profile after age confirmation:', err);
