@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LogoIcon } from './components/Logo';
 import { CookieConsentBanner } from './features/analytics/CookieConsentBanner';
@@ -31,12 +31,31 @@ const TermsView = lazy(() => import('./features/legal/TermsView'));
 const NotFoundView = lazy(() => import('./features/legal/NotFoundView'));
 
 function FullscreenLoader({ label = 'loading your workspace...' }: { label?: string }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setSlow(true), 15_000);
+    return () => window.clearTimeout(id);
+  }, []);
   return (
-    <div className="min-h-screen bg-[#FFFDD0] bg-cream-dots flex flex-col items-center justify-center gap-3 p-6">
+    <div className="min-h-screen bg-[#FFFDD0] bg-cream-dots flex flex-col items-center justify-center gap-3 p-6 text-center">
       <LogoIcon className="w-14 h-14 animate-bounce" />
       <p className="font-mono-label text-[0.875rem] font-medium text-[#3F292B]">
         {label}
       </p>
+      {slow && (
+        <div className="space-y-2 max-w-sm">
+          <p className="text-[0.875rem] font-medium text-[#3F292B]/80">
+            this is taking longer than usual. check your connection, or refresh to try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="neo-btn bg-[#3F292B] text-[#FFFDD0] px-4 py-2 text-[0.875rem] font-bold cursor-pointer"
+          >
+            refresh
+          </button>
+        </div>
+      )}
     </div>
   );
 }
