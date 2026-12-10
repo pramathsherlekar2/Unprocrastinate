@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, deleteDoc, doc, getDocs, limit, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { isPushOnThisDevice } from '../../lib/push';
+import { zonedTimeToMs } from '../../lib/zonedTime';
 import type { Habit, HabitLog, SleepQuietWindow, SubscriptionItem, TaskItem } from '../../types';
 import { getNowInTimezone } from '../habits/habitUtils';
 import { formatReminderTime } from '../habits/habitUtils';
@@ -39,31 +40,7 @@ function fnv(text: string): string {
   return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
 }
 
-/** Epoch ms for a wall-clock time (dateKey YYYY-MM-DD, hhmm HH:MM) in an IANA time zone. */
-export function zonedTimeToMs(dateKey: string, hhmm: string, timeZone: string): number {
-  const [y, mo, d] = dateKey.split('-').map(Number);
-  const [h, mi] = hhmm.split(':').map(Number);
-  const guess = Date.UTC(y, mo - 1, d, h, mi);
-  const offsetAt = (ms: number) => {
-    try {
-      const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone,
-        hourCycle: 'h23',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      }).formatToParts(new Date(ms));
-      const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
-      return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute')) - ms;
-    } catch {
-      return -new Date(ms).getTimezoneOffset() * 60_000;
-    }
-  };
-  const first = guess - offsetAt(guess);
-  return guess - offsetAt(first);
-}
+export { zonedTimeToMs } from '../../lib/zonedTime';
 
 function addDays(dateKey: string, n: number): string {
   const [y, m, d] = dateKey.split('-').map(Number);

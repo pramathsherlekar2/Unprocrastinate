@@ -530,6 +530,7 @@ export const AppShell: React.FC = () => {
     tasks,
     events,
     subscriptions: subscriptionsApi.subscriptions,
+    timetableSlots,
     habitLogs: logs,
     dueFlashcards,
     streak: profile?.currentStreak ?? 0,

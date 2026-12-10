@@ -25,6 +25,7 @@ const BANNER_BG: Record<SmartAlert['kind'], string> = {
   streak: '#F4A2D0',
   study: '#CAD183',
   lore: '#CDBDFF',
+  class: '#9ABCD7',
   test: '#CDBDFF',
 };
 
@@ -136,9 +137,10 @@ interface NotificationSettingsPanelProps {
   uid?: string | null;
 }
 
-const TOGGLES: { key: keyof Pick<NotificationSettings, 'tasks' | 'events' | 'subscriptions' | 'streak' | 'study' | 'loreDrop'>; emoji: string; label: string }[] = [
+const TOGGLES: { key: keyof Pick<NotificationSettings, 'tasks' | 'events' | 'classes' | 'subscriptions' | 'streak' | 'study' | 'loreDrop'>; emoji: string; label: string }[] = [
   { key: 'tasks', emoji: '⏰', label: 'task due reminders' },
   { key: 'events', emoji: '📅', label: 'events & registration deadlines' },
+  { key: 'classes', emoji: '🏫', label: 'classes from my timetable (10 min before)' },
   { key: 'subscriptions', emoji: '💳', label: 'subscription autopay & trial alerts' },
   { key: 'streak', emoji: '🔥', label: '“your streak ends tonight”' },
   { key: 'study', emoji: '🧠', label: 'Study Lab cards due' },

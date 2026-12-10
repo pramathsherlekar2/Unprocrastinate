@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CalendarEvent, HabitLog, SleepQuietWindow, SubscriptionItem, TaskItem } from '../../types';
+import type { CalendarEvent, HabitLog, SleepQuietWindow, SubscriptionItem, TaskItem, TimetableSlot } from '../../types';
+import { zonedTimeToMs } from '../../lib/zonedTime';
 import { getNowInTimezone } from '../habits/habitUtils';
 import { daysUntilDate, formatMoney, formatRelativeDays } from '../subscriptions/subscriptionUtils';
 import { showAppNotification } from '../../lib/notify';
@@ -13,6 +14,7 @@ export interface NotificationSettings {
   streak: boolean;
   study: boolean;
   loreDrop: boolean;
+  classes: boolean;
   quietEnabled: boolean;
   quietStart: string; // HH:MM
   quietEnd: string; // HH:MM
@@ -27,6 +29,7 @@ export type SmartAlertKind =
   | 'streak'
   | 'study'
   | 'lore'
+  | 'class'
   | 'test';
 
 export interface SmartAlert {
@@ -47,6 +50,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   streak: true,
   study: true,
   loreDrop: true,
+  classes: true,
   quietEnabled: true,
   quietStart: '23:00',
   quietEnd: '07:00',
@@ -123,6 +127,7 @@ export function useSmartNotifications(params: {
   tasks: TaskItem[];
   events: CalendarEvent[];
   subscriptions?: SubscriptionItem[];
+  timetableSlots?: TimetableSlot[];
   habitLogs: HabitLog[];
   dueFlashcards: number;
   streak: number;
@@ -137,6 +142,7 @@ export function useSmartNotifications(params: {
     tasks,
     events,
     subscriptions = [],
+    timetableSlots = [],
     habitLogs,
     dueFlashcards,
     streak,
@@ -178,7 +184,7 @@ export function useSmartNotifications(params: {
         if (gentle && t.quadrant !== 'q1') continue;
         const due = toMs(t.dueAt);
         if (due == null) continue;
-        const offsets = t.quadrant === 'q1' ? [HOUR, 15 * MIN, 0] : [15 * MIN];
+        const offsets = t.quadrant === 'q1' ? [HOUR, 15 * MIN, 0] : [15 * MIN, 0];
         for (const off of offsets) {
           const urgent = t.quadrant === 'q1';
           const when = whenLabel(off);
@@ -213,17 +219,21 @@ export function useSmartNotifications(params: {
       for (const e of events) {
         const start = toMs(e.startAt);
         if (start != null) {
-          for (const off of [7 * DAY, DAY, HOUR]) {
+          for (const off of [7 * DAY, DAY, HOUR, 15 * MIN, 0]) {
             list.push({
               id: `event:${e.id}:${start}:${off}`,
               kind: 'event',
               emoji: '📅',
-              title: phrase(
-                tone,
-                `${e.title} is ${whenLabel(off)}`,
-                `📅 ${e.title} — ${whenLabel(off)}`,
-                `${e.title} is ${whenLabel(off)}. are you even ready?? 👀`
-              ),
+              title:
+                off === 0
+                  ? phrase(tone, `${e.title} is starting now`, `📅 starting now: ${e.title}`, `${e.title} is starting NOW. go go go 🏃`)
+                  : phrase(
+                      tone,
+                      `${e.title} is ${whenLabel(off)}`,
+                      `📅 ${e.title} — ${whenLabel(off)}`,
+                      `${e.title} is ${whenLabel(off)}. are you even ready?? 👀`
+                    ),
+              urgent: off === 0,
               body: e.venueOrLink ? `📍 ${e.venueOrLink}` : 'check your calendar for details.',
               eventId: e.id,
               fireAt: start - off,
@@ -232,7 +242,7 @@ export function useSmartNotifications(params: {
         }
         const reg = toMs(e.regDeadline);
         if (reg != null) {
-          for (const off of [DAY, HOUR]) {
+          for (const off of [DAY, HOUR, 0]) {
             list.push({
               id: `deadline:${e.id}:${reg}:${off}`,
               kind: 'deadline',
@@ -240,15 +250,39 @@ export function useSmartNotifications(params: {
               title: phrase(
                 tone,
                 `registration for ${e.title} closes ${whenLabel(off)}`,
-                `📝 register for ${e.title} — closes ${whenLabel(off)}`,
+                off === 0 ? `📝 registration for ${e.title} closes now` : `📝 register for ${e.title} — closes ${whenLabel(off)}`,
                 `${e.title} registration closes ${whenLabel(off)}. don’t fumble it 😤`
               ),
               body: 'registration deadline — tap to open the event.',
               eventId: e.id,
-              urgent: off === HOUR,
+              urgent: off <= HOUR,
               fireAt: reg - off,
             });
           }
+        }
+      }
+    }
+
+    // Classes from the timetable: 10 minutes before each class (next 7 days)
+    if (settings.classes && timetableSlots.length > 0) {
+      for (let i = 0; i < 8; i++) {
+        const dayZoned = getNowInTimezone(timezone, new Date(nowMs + i * DAY));
+        for (const slot of timetableSlots) {
+          if (slot.day !== dayZoned.weekday || !/^\d{2}:\d{2}$/.test(slot.startTime)) continue;
+          const startMs = zonedTimeToMs(dayZoned.dateKey, slot.startTime, timezone);
+          list.push({
+            id: `class:${slot.id}:${dayZoned.dateKey}:${slot.startTime}`,
+            kind: 'class',
+            emoji: '🏫',
+            title: phrase(
+              tone,
+              `${slot.subject} starts in 10 min`,
+              `🏫 ${slot.subject} — starts in 10 min`,
+              `${slot.subject} in 10 min. pack up, move out 🏃`
+            ),
+            body: slot.room ? `📍 ${slot.room} · ${slot.startTime}–${slot.endTime}` : `${slot.startTime}–${slot.endTime}`,
+            fireAt: startMs - 10 * MIN,
+          });
         }
       }
     }
@@ -364,7 +398,7 @@ export function useSmartNotifications(params: {
     }
 
     return list;
-  }, [ready, settings, tasks, events, subscriptions, habitLogs, dueFlashcards, streak, timezone, nowMs, gentle]);
+  }, [ready, settings, tasks, events, subscriptions, timetableSlots, habitLogs, dueFlashcards, streak, timezone, nowMs, gentle]);
 
   // Fire what's due
   useEffect(() => {
@@ -439,7 +473,10 @@ export function useSmartNotifications(params: {
   const upcoming = useMemo(
     () =>
       candidates
-        .filter((c) => (c.kind === 'task' || c.kind === 'event' || c.kind === 'deadline') && c.fireAt > nowMs)
+        .filter(
+          (c) =>
+            (c.kind === 'task' || c.kind === 'event' || c.kind === 'deadline' || c.kind === 'class') && c.fireAt > nowMs
+        )
         .map((c) => ({ key: c.id, title: c.title, body: c.body, sendAtMs: c.fireAt, urgent: Boolean(c.urgent) })),
     [candidates, nowMs]
   );
