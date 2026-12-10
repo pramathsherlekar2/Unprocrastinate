@@ -1131,8 +1131,16 @@ export interface ManifestGoal {
   accentHex: string;
   /** Set when the student ticks the goal as achieved. */
   achievedAt?: Timestamp | null;
+  /** Optional steps towards the goal, each with its own tick. */
+  steps?: GoalStep[];
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
+}
+
+export interface GoalStep {
+  id: string;
+  text: string;
+  done: boolean;
 }
 
 export type VisionItemKind = 'image' | 'quote' | 'goal';

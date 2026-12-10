@@ -210,6 +210,7 @@ export const ManifestView: React.FC<ManifestViewProps> = ({
               onUpdateGoal={manifest.updateGoal}
               onDeleteGoal={manifest.deleteGoal}
               onSetGoalAchieved={manifest.setGoalAchieved}
+              onSetGoalSteps={manifest.setGoalSteps}
               onPinToVisionBoard={manifest.addVisionItem}
             />
           )}
