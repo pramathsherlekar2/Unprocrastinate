@@ -76,12 +76,12 @@ const WorldColumn: React.FC<{
   const hasUpcomingBoss = !gentle && world.bosses.some((b) => !b.defeated && b.daysLeft >= 0);
 
   return (
-    <div className="neo-card p-4 w-full md:w-[320px] shrink-0 space-y-3" style={{ background: t.bg, color: dark ? '#FFFDD0' : '#3F292B' }}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="font-display text-[1.125rem] font-bold inline-flex items-center gap-2 truncate">
-            <Emoji emoji={world.emoji} size={24} />
-            <span className="truncate">{world.subject.name}</span>
+    <div className="neo-card p-4 w-full md:w-[340px] shrink-0 min-w-0 overflow-hidden space-y-3" style={{ background: t.bg, color: dark ? '#FFFDD0' : '#3F292B' }}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="font-display text-[1.125rem] font-bold flex items-start gap-2 min-w-0" title={world.subject.name}>
+            <span className="shrink-0 mt-0.5"><Emoji emoji={world.emoji} size={24} /></span>
+            <span className="min-w-0 break-words line-clamp-2 leading-snug">{world.subject.name}</span>
           </p>
           {!gentle && world.bosses.find((b) => !b.defeated && b.daysLeft >= 0) && (
             <p className="font-mono-label text-[0.6875rem] opacity-80">
@@ -89,7 +89,7 @@ const WorldColumn: React.FC<{
             </p>
           )}
         </div>
-        <span className="neo-pill px-2 py-0.5 text-[0.75rem] font-bold" style={{ background: world.color, color: '#3F292B' }}>
+        <span className="neo-pill shrink-0 whitespace-nowrap px-2 py-0.5 text-[0.75rem] font-bold" style={{ background: world.color, color: '#3F292B' }}>
           {world.doneCount}/{world.levels.length}
         </span>
       </div>
@@ -98,7 +98,7 @@ const WorldColumn: React.FC<{
       </div>
 
       {world.behind && !gentle && (
-        <div className="rounded-[12px] border-2 border-[#3F292B] bg-[#FEFFAF] p-2.5 text-[0.8125rem] font-bold text-[#3F292B]">
+        <div className="rounded-[12px] border-2 border-[#3F292B] bg-[#FEFFAF] p-2.5 text-[0.8125rem] font-bold text-[#3F292B] break-words">
           🧭 catch-up route: focus on{' '}
           {[...world.weakLevels, ...world.levels.filter((l) => l.status === 'todo')]
             .slice(0, 3)
@@ -115,18 +115,29 @@ const WorldColumn: React.FC<{
       {levels.length === 0 ? (
         <p className="text-[0.8125rem] font-medium opacity-80">no topics yet — add units in Study Lab.</p>
       ) : (
-        <ol className="relative py-1">
-          <span aria-hidden className="absolute left-1/2 top-0 bottom-0 border-l-[3px] border-dashed" style={{ borderColor: t.path, opacity: 0.35 }} />
+        <ol className="relative pt-8 pb-1 min-w-0">
           {levels.map((l, i) => {
-            const offset = gentle ? 0 : Math.sin(i * 1.1) * 70;
+            // Winding path that always stays inside the card: indent 0–30% of the row width.
+            const indentPct = gentle ? 0 : Math.round(((Math.sin(i * 1.1) + 1) / 2) * 30);
             const isHere = !gentle && world.levels.indexOf(l) === hereIdx;
             return (
-              <li key={l.id} className="relative flex justify-center my-2.5" style={{ transform: `translateX(${offset}px)` }}>
+              <li
+                key={l.id}
+                className={`relative flex items-center gap-2.5 min-w-0 ${isHere ? 'mt-9 mb-2.5 first:mt-0' : 'my-2.5'}`}
+                style={{ paddingLeft: `${indentPct}%` }}
+              >
+                {i > 0 && (
+                  <span
+                    aria-hidden
+                    className="absolute -top-3 h-3 border-l-[3px] border-dashed"
+                    style={{ left: `calc(${indentPct}% + 20px)`, borderColor: t.path, opacity: 0.4 }}
+                  />
+                )}
                 <button
                   type="button"
                   onClick={() => onPickLevel(world, l)}
                   title={`${l.title} — ${l.why}`}
-                  className={`relative w-11 h-11 rounded-full border-[3px] border-[#3F292B] flex items-center justify-center text-[0.875rem] font-extrabold text-[#3F292B] cursor-pointer ${LEVEL_STYLE[l.status]}`}
+                  className={`relative shrink-0 w-11 h-11 rounded-full border-[3px] border-[#3F292B] flex items-center justify-center text-[0.875rem] font-extrabold text-[#3F292B] cursor-pointer ${LEVEL_STYLE[l.status]}`}
                 >
                   {l.status === 'done' ? '✓' : l.status === 'weak' ? '!' : world.levels.indexOf(l) + 1}
                   {isHere && (
@@ -152,9 +163,15 @@ const WorldColumn: React.FC<{
                     )
                   )}
                 </button>
-                <span className="absolute left-[calc(50%+30px)] top-1/2 -translate-y-1/2 text-[0.6875rem] font-bold max-w-[110px] truncate opacity-85">
+                <button
+                  type="button"
+                  onClick={() => onPickLevel(world, l)}
+                  title={l.title}
+                  className="min-w-0 flex-1 text-left text-[0.75rem] font-bold leading-snug opacity-90 break-words line-clamp-2 cursor-pointer bg-transparent border-0 p-0"
+                  style={{ color: 'inherit' }}
+                >
                   {l.title}
-                </span>
+                </button>
               </li>
             );
           })}
@@ -166,10 +183,10 @@ const WorldColumn: React.FC<{
           <p className="font-mono-label text-[0.6875rem] font-semibold opacity-80">checkpoints</p>
           <ul className="space-y-1">
             {world.checkpoints.slice(0, 6).map((c) => (
-              <li key={c.id} className="text-[0.75rem] font-bold flex items-center gap-1.5">
-                <span>{c.done ? '🚩' : '🏳️'}</span>
-                <span className={c.done ? 'line-through opacity-70' : ''}>{c.title}</span>
-                {c.atMs && <span className="opacity-60 font-mono-label">{new Date(c.atMs).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>}
+              <li key={c.id} className="text-[0.75rem] font-bold flex items-start gap-1.5 min-w-0">
+                <span className="shrink-0">{c.done ? '🚩' : '🏳️'}</span>
+                <span className={`min-w-0 flex-1 break-words ${c.done ? 'line-through opacity-70' : ''}`}>{c.title}</span>
+                {c.atMs && <span className="shrink-0 opacity-60 font-mono-label">{new Date(c.atMs).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>}
               </li>
             ))}
           </ul>
@@ -183,7 +200,7 @@ const WorldColumn: React.FC<{
             onClick={() => onPickBoss(world, b)}
             className={`w-full neo-card-sm px-3 py-2.5 text-left cursor-pointer ${b.defeated ? 'bg-[#CAD183]' : 'bg-[#670626] text-[#FFFDD0]'}`}
           >
-            <span className="font-bold text-[0.9375rem] inline-flex items-center gap-2">
+            <span className="font-bold text-[0.9375rem] flex items-start gap-2 min-w-0 break-words">
               {b.defeated ? '🏆' : '👾'} {b.title}
             </span>
             <span className="block font-mono-label text-[0.6875rem] opacity-85">

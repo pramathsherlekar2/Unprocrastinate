@@ -16,6 +16,10 @@ import {
 } from './StudyModesPanels';
 import { StudyLabSyllabusTree } from './StudyLabSyllabusTree';
 import { StudyUploadModal } from './StudyUploadModal';
+import { StudyExportModal } from './StudyExportModal';
+import { StudyBuilderChat } from './StudyBuilderChat';
+import { FriendsStudyRoomsPanel } from './FriendsStudyRoomsPanel';
+import type { ExportKind } from './studyExport';
 import type { useStudyLab } from './useStudyLab';
 
 type StudyTab = 'flashcards' | 'quiz' | 'practice' | 'notes' | 'mock' | 'pyq';
@@ -30,6 +34,9 @@ interface StudyLabViewProps {
   audioFlashcardsAutoPlay?: boolean;
   readingRuler?: boolean;
   onToggleReadingRuler?: () => void;
+  /** Code from a friends study room invite link. */
+  inviteRoomCode?: string | null;
+  onOpenQuietRooms?: () => void;
 }
 
 const STUDY_TABS: { id: StudyTab; emoji: string; label: string }[] = [
@@ -40,6 +47,15 @@ const STUDY_TABS: { id: StudyTab; emoji: string; label: string }[] = [
   { id: 'mock', emoji: '🎯', label: 'mock test' },
   { id: 'pyq', emoji: '📄', label: 'PYQs' },
 ];
+
+const EXPORT_KIND_BY_TAB: Record<StudyTab, ExportKind> = {
+  flashcards: 'flashcards',
+  quiz: 'quiz',
+  practice: 'practice',
+  notes: 'notes',
+  mock: 'mock',
+  pyq: 'quiz',
+};
 
 const DIFFICULTIES: { id: StudyDifficulty; label: string }[] = [
   { id: 'easy', label: 'easy' },
@@ -57,8 +73,17 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
   audioFlashcardsAutoPlay = false,
   readingRuler = false,
   onToggleReadingRuler,
+  inviteRoomCode = null,
+  onOpenQuietRooms,
 }) => {
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [labMode, setLabMode] = useState<'solo' | 'friends'>(inviteRoomCode ? 'friends' : 'solo');
+  const [exportOpen, setExportOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+
+  useEffect(() => {
+    if (inviteRoomCode) setLabMode('friends');
+  }, [inviteRoomCode]);
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
   const [selectedUnitId, setSelectedUnitId] = useState<string>('');
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
@@ -156,6 +181,26 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
               <span>{readingRuler ? 'ruler on' : 'reading ruler'}</span>
             </button>
           )}
+          {labMode === 'solo' && activeSubject && (
+            <>
+              <button
+                type="button"
+                onClick={() => setChatOpen(true)}
+                className="neo-btn bg-[#CDBDFF] text-[#3F292B] px-4 py-2.5 text-[0.9375rem] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Emoji emoji="✨" size={18} />
+                <span>build with chat</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setExportOpen(true)}
+                className="neo-btn bg-white text-[#3F292B] px-4 py-2.5 text-[0.9375rem] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Emoji emoji="📤" size={18} />
+                <span>export</span>
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setUploadOpen(true)}
@@ -167,6 +212,35 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
         </div>
       </header>
 
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="study lab mode">
+        {(
+          [
+            { id: 'solo', emoji: '🧪', label: 'my study lab' },
+            { id: 'friends', emoji: '👥', label: 'study with friends' },
+          ] as const
+        ).map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            role="tab"
+            aria-selected={labMode === m.id}
+            onClick={() => setLabMode(m.id)}
+            className={`neo-pill px-4 py-2 text-[0.875rem] font-extrabold inline-flex items-center gap-2 cursor-pointer ${
+              labMode === m.id ? 'bg-[#670626] text-[#FFFDD0]' : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
+            }`}
+          >
+            <Emoji emoji={m.emoji} size={17} />
+            <span>{m.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {labMode === 'friends' ? (
+        <div className="neo-card p-4 sm:p-6">
+          <FriendsStudyRoomsPanel initialCode={inviteRoomCode} onOpenQuietRooms={onOpenQuietRooms} />
+        </div>
+      ) : (
+      <>
       {studyLab.error && (
         <div
           role="alert"
@@ -433,6 +507,31 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
               </div>
             </div>
           </div>
+        </>
+      )}
+      </>
+      )}
+
+      {activeSubject && (
+        <>
+          <StudyExportModal
+            isOpen={exportOpen}
+            initialKind={EXPORT_KIND_BY_TAB[activeTab]}
+            subject={activeSubject}
+            flashcards={studyLab.flashcards}
+            quizzes={studyLab.quizzes}
+            practiceSets={studyLab.practiceSets}
+            notes={studyLab.notes}
+            mockTests={studyLab.mockTests}
+            onClose={() => setExportOpen(false)}
+          />
+          <StudyBuilderChat
+            isOpen={chatOpen}
+            subject={activeSubject}
+            studyLab={studyLab}
+            onClose={() => setChatOpen(false)}
+            onCreated={(kind) => setActiveTab(kind === 'mock_test' ? 'mock' : kind)}
+          />
         </>
       )}
 

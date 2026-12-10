@@ -132,6 +132,58 @@ export const PetCollectionModal: React.FC<PetCollectionModalProps> = ({
           </div>
         )}
 
+        {petCtx && (
+          <div className="rounded-[20px] border-2 border-[#3F292B] bg-white p-3.5 flex flex-wrap items-center gap-x-4 gap-y-2.5 shadow-[3px_3px_0_#3F292B]">
+            <span className="font-mono-label text-[0.6875rem] uppercase tracking-wider text-[#3F292B]/70">
+              pet settings
+            </span>
+            <label className="inline-flex items-center gap-2 text-[0.875rem] font-bold text-[#3F292B] cursor-pointer">
+              <input
+                type="checkbox"
+                className="w-4 h-4 accent-[#670626]"
+                checked={petCtx.settings.enabled}
+                onChange={(e) => void petCtx.updateSettings({ enabled: e.target.checked })}
+              />
+              show my pet
+            </label>
+            <div className="inline-flex items-center gap-1.5" role="group" aria-label="pet size">
+              {(['sm', 'md', 'lg'] as const).map((sz) => (
+                <button
+                  key={sz}
+                  type="button"
+                  disabled={!petCtx.settings.enabled}
+                  onClick={() => void petCtx.updateSettings({ size: sz })}
+                  className={`neo-pill px-2.5 py-1 cursor-pointer disabled:opacity-40 ${
+                    petCtx.settings.size === sz ? 'bg-[#670626] text-[#FFFDD0]' : 'bg-white text-[#3F292B]'
+                  }`}
+                >
+                  {sz === 'sm' ? 'S' : sz === 'md' ? 'M' : 'L'}
+                </button>
+              ))}
+            </div>
+            <label className="inline-flex items-center gap-2 text-[0.875rem] font-semibold text-[#3F292B] cursor-pointer">
+              <input
+                type="checkbox"
+                className="w-4 h-4 accent-[#670626]"
+                disabled={!petCtx.settings.enabled}
+                checked={petCtx.settings.stayStill}
+                onChange={(e) => void petCtx.updateSettings({ stayStill: e.target.checked })}
+              />
+              stay still
+            </label>
+            <label className="inline-flex items-center gap-2 text-[0.875rem] font-semibold text-[#3F292B] cursor-pointer">
+              <input
+                type="checkbox"
+                className="w-4 h-4 accent-[#670626]"
+                disabled={!petCtx.settings.enabled}
+                checked={petCtx.settings.hideDuringFocus}
+                onChange={(e) => void petCtx.updateSettings({ hideDuringFocus: e.target.checked })}
+              />
+              hide during focus
+            </label>
+          </div>
+        )}
+
         {pendingUnlocks > 0 && (
           <div className="rounded-[20px] border-2 border-[#3F292B] bg-[#FEFFAF] p-4 flex flex-wrap items-center justify-between gap-3 shadow-[3px_3px_0_#3F292B]">
             <p className="font-bold text-[0.9375rem] text-[#3F292B]">

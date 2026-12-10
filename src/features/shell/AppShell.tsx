@@ -34,6 +34,7 @@ import { PetCollectionModal } from '../pets/PetCollectionModal';
 import { PetCompanionCard } from '../pets/PetCompanionCard';
 import { PetProvider, type PetContextValue } from '../pets/PetContext';
 import { PetRoamingLayer } from '../pets/PetRoamingLayer';
+import { DEFAULT_PET_SETTINGS } from '../pets/petCatalog';
 import { PetUnlockModal } from '../pets/PetUnlockModal';
 import { usePets } from '../pets/usePets';
 import { ProfileModal } from '../profile/ProfileModal';
@@ -184,6 +185,26 @@ export const AppShell: React.FC = () => {
   } = useHabits();
   const wellbeing = useWellbeing();
   const [activeSection, setActiveSection] = useState<NavSection>('home');
+  // Friends study room invite link: /?room=CODE opens Study Lab → study with friends.
+  const [inviteRoomCode] = useState<string | null>(() => {
+    try {
+      const code = new URLSearchParams(window.location.search).get('room');
+      return code ? code.replace(/[^A-Za-z0-9]/g, '').slice(0, 6).toUpperCase() || null : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    if (!inviteRoomCode) return;
+    setActiveSection('study');
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('room');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    } catch {
+      /* ignore */
+    }
+  }, [inviteRoomCode]);
   const [windDownModalOpen, setWindDownModalOpen] = useState(false);
   const [snoozingTask, setSnoozingTask] = useState<TaskItem | null>(null);
   const [helpNowOpen, setHelpNowOpen] = useState(false);
@@ -1385,6 +1406,8 @@ export const AppShell: React.FC = () => {
                     }
                     onAddTask={addTask}
                     onAskSidekick={handleAskSidekickFromStudy}
+                    inviteRoomCode={inviteRoomCode}
+                    onOpenQuietRooms={() => setActiveSection('wellbeing')}
                   />
                 ) : desktopSection === 'sidekick' ? (
                   <SidekickView
@@ -1733,6 +1756,8 @@ export const AppShell: React.FC = () => {
                 }
                 onAddTask={addTask}
                 onAskSidekick={handleAskSidekickFromStudy}
+                inviteRoomCode={inviteRoomCode}
+                onOpenQuietRooms={() => setActiveSection('wellbeing')}
               />
             )}
 
@@ -1976,6 +2001,21 @@ export const AppShell: React.FC = () => {
             <button
               type="button"
               onClick={() => {
+                const current = profile?.petSettings ?? DEFAULT_PET_SETTINGS;
+                void updatePetSettings({ ...current, enabled: current.enabled === false });
+              }}
+              aria-pressed={profile?.petSettings?.enabled !== false}
+              className="neo-btn w-full bg-white text-[#3F292B] px-4 py-2.5 font-bold text-[0.875rem] flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Emoji emoji="🐾" size={18} />
+              <span>
+                study pet: {profile?.petSettings?.enabled === false ? 'off · tap to turn on' : 'on · tap to turn off'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setProfileMenuOpen(false);
                 setRewardsOpen(true);
               }}
@@ -2077,7 +2117,7 @@ export const AppShell: React.FC = () => {
         event={levelUpEvent}
         gentleMode={gentleActive}
         calmInterface={calmInterface}
-        pendingPetUnlocks={petsApi.pendingPetUnlocks}
+        pendingPetUnlocks={profile?.petSettings?.enabled === false ? 0 : petsApi.pendingPetUnlocks}
         onClose={dismissLevelUp}
         onEquipRewards={equipRewards}
         onOpenPetUnlock={() => setPetUnlockOpen(true)}
