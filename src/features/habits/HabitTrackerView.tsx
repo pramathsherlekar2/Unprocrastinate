@@ -6,6 +6,7 @@ import { SkeletonCard } from '../../components/Skeleton';
 import { triggerTaskConfetti } from '../../lib/confetti';
 import type { Habit, HabitLog } from '../../types';
 import { usePetContext } from '../pets/PetContext';
+import { downloadHabitsIcs, googleCalendarLink } from './habitCalendar';
 import { HabitModal } from './HabitModal';
 import { HabitReport } from './HabitReport';
 import {
@@ -104,6 +105,7 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
   );
 
   const hasAnyReminderTime = activeHabits.some((h) => Boolean(h.reminderTime));
+  const [phoneRemindersOpen, setPhoneRemindersOpen] = useState(false);
 
   const openCreateModal = () => {
     setEditingHabit(null);
@@ -138,6 +140,17 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {hasAnyReminderTime && (
+            <button
+              type="button"
+              onClick={() => setPhoneRemindersOpen((v) => !v)}
+              aria-expanded={phoneRemindersOpen}
+              className="neo-btn bg-[#CDBDFF] text-[#3F292B] px-4 py-2.5 text-[0.875rem] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Emoji emoji="📅" size={16} />
+              <span>reminders when app is closed</span>
+            </button>
+          )}
           {hasAnyReminderTime && notificationPermission === 'default' && (
             <button
               type="button"
@@ -158,6 +171,53 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
           </button>
         </div>
       </header>
+
+      {phoneRemindersOpen && hasAnyReminderTime && (
+        <div className="neo-card bg-[#CDBDFF] p-5 space-y-3">
+          <p className="text-[0.9375rem] font-semibold text-[#3F292B]">
+            app notifications only arrive while Unprocrastinate is open or in the background. to get habit reminders even when
+            it&apos;s fully closed, add them to your phone&apos;s calendar — it rings at the reminder time on the days you picked.
+          </p>
+          {notificationPermission === 'denied' && (
+            <p className="text-[0.8125rem] font-bold text-[#670626]">
+              notifications are blocked for this site — allow them in your browser&apos;s site settings (🔒 next to the address).
+            </p>
+          )}
+          <ul className="space-y-2">
+            {activeHabits
+              .filter((h) => h.reminderTime)
+              .map((h) => (
+                <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 bg-white border-2 border-[#3F292B] rounded-[16px] px-3.5 py-2.5">
+                  <span className="min-w-0 font-bold text-[0.9375rem] text-[#3F292B] inline-flex items-center gap-2">
+                    <Emoji emoji={h.emoji} size={18} />
+                    <span className="truncate">{h.name}</span>
+                    <span className="font-mono-label text-[0.75rem] opacity-70 shrink-0">{formatReminderTime(h.reminderTime)}</span>
+                  </span>
+                  <a
+                    href={googleCalendarLink(h, timezone)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="neo-pill bg-[#004F49] text-[#FFFDD0] px-3 py-1.5 text-[0.8125rem] font-bold shrink-0"
+                  >
+                    add to Google Calendar
+                  </a>
+                </li>
+              ))}
+          </ul>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => downloadHabitsIcs(activeHabits, timezone)}
+              className="neo-btn bg-white text-[#3F292B] px-4 py-2 text-[0.875rem] font-bold cursor-pointer"
+            >
+              download all (.ics for iPhone / Samsung / Outlook)
+            </button>
+            <span className="text-[0.75rem] font-medium text-[#3F292B]/75">
+              in Google Calendar, set the event notification to &ldquo;at time of event&rdquo; before saving.
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Active In-App Reminder Banner */}
       {activeReminders.length > 0 && (

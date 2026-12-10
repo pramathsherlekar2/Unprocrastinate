@@ -28,6 +28,7 @@ import type {
   TransitionWarning,
 } from '../../types';
 import { useAuth } from '../auth/AuthContext';
+import { showAppNotification } from '../../lib/notify';
 
 export const DEFAULT_FOCUS_CONFIG: FocusSupportConfig = {
   manualEnabled: false,
@@ -259,7 +260,7 @@ export function useFocusSupport(params: {
         !isDateInSleepQuietHours(new Date(), sleepQuietWindow)
       ) {
         try {
-          new Notification('90 minutes of focus — gentle check-in', {
+          showAppNotification('90 minutes of focus — gentle check-in', {
             body: 'Drink water, relax your shoulders, and stretch for a minute.',
             tag: 'unp-hyperfocus-90m',
           });
@@ -341,7 +342,7 @@ export function useFocusSupport(params: {
       if (notifiedTransitionsRef.current.has(warn.id)) continue;
       notifiedTransitionsRef.current.add(warn.id);
       try {
-        new Notification(`Start wrapping up · ${warn.minutesUntil}m left`, {
+        showAppNotification(`Start wrapping up · ${warn.minutesUntil}m left`, {
           body: `${warn.title} starts at ${warn.startsAtLabel}.`,
           tag: `unp-transition-${warn.id}`,
         });

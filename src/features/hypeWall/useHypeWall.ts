@@ -28,6 +28,7 @@ import { useAuth } from '../auth/AuthContext';
 import { getNowInTimezone } from '../habits/habitUtils';
 import { isInQuietHours } from '../notifications/useSmartNotifications';
 import { selectContextAwareQuote, type BuiltInHypePack } from './hypePacks';
+import { showAppNotification } from '../../lib/notify';
 
 export function useHypeWall(params: {
   timezone: string;
@@ -215,7 +216,7 @@ export function useHypeWall(params: {
       Notification.permission === 'granted'
     ) {
       try {
-        new Notification(`💬 hype wall · ${pick.reasonLabel || 'daily boost'}`, {
+        showAppNotification(`💬 hype wall · ${pick.reasonLabel || 'daily boost'}`, {
           body: `"${pick.quote.text}"`,
         });
       } catch {

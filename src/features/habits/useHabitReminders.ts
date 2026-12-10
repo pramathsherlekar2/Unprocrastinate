@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Habit, HabitLog, SleepQuietWindow } from '../../types';
 import { formatReminderTime, getNowInTimezone, type ZonedNow } from './habitUtils';
 import { isInQuietHours } from '../notifications/useSmartNotifications';
+import { registerNotificationWorker, showAppNotification } from '../../lib/notify';
 
 export function useHabitReminders(
   habits: Habit[],
@@ -62,27 +63,44 @@ export function useHabitReminders(
     });
   }, [habits, logs, zonedNow, dismissedKeys, isSleepQuietNow, sleepQuietWindow]);
 
-  // Fire browser Notification right at the reminder minute when allowed
+  // Fire a system notification at the reminder time. If the app was asleep in the
+  // background at that minute, catch up as soon as it wakes (up to 3 hours late),
+  // and remember what was sent so a reload never repeats it.
   useEffect(() => {
     if (isSleepQuietNow) return;
     if (notificationPermission !== 'granted') return;
-    if (typeof window === 'undefined' || !('Notification' in window)) return;
 
+    const [nowH, nowM] = zonedNow.hhmm.split(':').map(Number);
+    const nowMinutes = nowH * 60 + nowM;
     for (const h of activeReminders) {
-      if (h.reminderTime !== zonedNow.hhmm) continue;
-      const key = `${h.id}_${zonedNow.dateKey}_${h.reminderTime}`;
+      if (!h.reminderTime) continue;
+      const [rh, rm] = h.reminderTime.split(':').map(Number);
+      const lateBy = nowMinutes - (rh * 60 + rm);
+      if (lateBy < 0 || lateBy > 180) continue;
+      const key = `unp_habit_notified_${h.id}_${zonedNow.dateKey}_${h.reminderTime}`;
       if (notifiedKeysRef.current.has(key)) continue;
       notifiedKeysRef.current.add(key);
-
       try {
-        new Notification(`${h.emoji} habit reminder: ${h.name}`, {
-          body: `scheduled for ${formatReminderTime(h.reminderTime)} — keep your streak alive!`,
-        });
+        if (window.localStorage.getItem(key) === '1') continue;
+        window.localStorage.setItem(key, '1');
       } catch {
-        // Ignore browser restriction errors if any
+        // storage blocked: in-memory guard still prevents repeats this session
       }
+      showAppNotification(`${h.emoji} habit reminder: ${h.name}`, {
+        body: `scheduled for ${formatReminderTime(h.reminderTime)} — keep your streak alive!`,
+        tag: `habit-${h.id}-${zonedNow.dateKey}`,
+      });
     }
   }, [activeReminders, zonedNow, notificationPermission, isSleepQuietNow]);
+
+  // Re-check right away when the app comes back to the foreground.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setZonedNow(getNowInTimezone(timezone));
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [timezone]);
 
   const dismissReminder = useCallback(
     (habitId: string) => {
@@ -100,6 +118,7 @@ export function useHabitReminders(
     try {
       const result = await Notification.requestPermission();
       setNotificationPermission(result);
+      if (result === 'granted') void registerNotificationWorker();
     } catch {
       setNotificationPermission(Notification.permission);
     }

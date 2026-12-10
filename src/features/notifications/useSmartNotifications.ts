@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CalendarEvent, HabitLog, SleepQuietWindow, SubscriptionItem, TaskItem } from '../../types';
 import { getNowInTimezone } from '../habits/habitUtils';
 import { daysUntilDate, formatMoney, formatRelativeDays } from '../subscriptions/subscriptionUtils';
+import { showAppNotification } from '../../lib/notify';
 
 export type NotificationTone = 'chill' | 'normal' | 'savage';
 
@@ -385,11 +386,7 @@ export function useSmartNotifications(params: {
       firedRef.current[c.id] = nowMs;
       if (!quiet && permission === 'granted' && 'Notification' in window) {
         try {
-          const n = new Notification(c.title, { body: c.body, tag: c.id, requireInteraction: Boolean(c.urgent) });
-          n.onclick = () => {
-            window.focus();
-            n.close();
-          };
+          showAppNotification(c.title, { body: c.body, tag: c.id, requireInteraction: Boolean(c.urgent) });
         } catch {
           // Some browsers (e.g. iOS outside an installed app) block page notifications
         }
@@ -427,7 +424,7 @@ export function useSmartNotifications(params: {
     );
     if (permission === 'granted' && 'Notification' in window) {
       try {
-        new Notification(title, { body: 'this is how Unprocrastinate will remind you.' });
+        showAppNotification(title, { body: 'this is how Unprocrastinate will remind you.' });
       } catch {
         // ignore
       }
