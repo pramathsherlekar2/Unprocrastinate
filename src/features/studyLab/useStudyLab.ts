@@ -424,12 +424,14 @@ export function useStudyLab(enabled = true) {
       difficulty: StudyDifficulty;
       focusWeakTopics?: boolean;
       durationMinutes?: number;
+      customInstructions?: string;
+      count?: number;
     }): Promise<string | null> => {
       if (!uid) return null;
       const currentUser = auth.currentUser;
       if (!currentUser) return null;
 
-      const { kind, subject, unitId, topicId, difficulty, focusWeakTopics, durationMinutes } =
+      const { kind, subject, unitId, topicId, difficulty, focusWeakTopics, durationMinutes, customInstructions, count } =
         params;
       const unitObj = subject.units.find((u) => u.id === unitId) ?? subject.units[0];
       const topicObj = topicId
@@ -464,6 +466,8 @@ export function useStudyLab(enabled = true) {
             difficulty,
             focusWeakTopics: Boolean(focusWeakTopics),
             durationMinutes: durationMinutes ?? 30,
+            ...(customInstructions?.trim() ? { customInstructions: customInstructions.trim().slice(0, 1000) } : {}),
+            ...(count ? { count: Math.max(3, Math.min(30, Math.round(count))) } : {}),
           }),
         });
         const data = (await res.json()) as Record<string, unknown>;

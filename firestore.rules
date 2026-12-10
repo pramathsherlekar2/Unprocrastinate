@@ -1910,5 +1910,130 @@ service cloud.firestore {
         allow delete: if isValidQuietRoomId(roomId) && isValidId(uid) && isRawOwner(uid);
       }
     }
+    // ---------- Friends study rooms (Study Lab → study with friends) ----------
+    function isStudyRoomMember(roomId) {
+      return isSignedIn()
+        && request.auth.uid in get(/databases/$(database)/documents/studyRooms/$(roomId)).data.memberUids;
+    }
+
+    function isValidRoomTimer(t) {
+      return t is map
+        && t.keys().hasAll(['phase', 'startedAtMs', 'durationSec', 'paused', 'remainingSec'])
+        && t.keys().hasOnly(['phase', 'startedAtMs', 'durationSec', 'paused', 'remainingSec'])
+        && t.phase in ['idle', 'focus', 'break']
+        && t.startedAtMs is int && t.startedAtMs >= 0
+        && t.durationSec is int && t.durationSec >= 0 && t.durationSec <= 7200
+        && t.paused is bool
+        && t.remainingSec is int && t.remainingSec >= 0 && t.remainingSec <= 7200;
+    }
+
+    function isValidStudyRoom(d) {
+      return d.keys().hasAll(['name', 'emoji', 'code', 'hostUid', 'focusMin', 'breakMin', 'anyoneControls',
+          'memberUids', 'timer', 'sessionsDone', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['name', 'emoji', 'code', 'hostUid', 'focusMin', 'breakMin', 'anyoneControls',
+          'memberUids', 'timer', 'sessionsDone', 'createdAt', 'updatedAt'])
+        && isNonEmptyText(d, 'name', 40)
+        && isNonEmptyText(d, 'emoji', 16)
+        && d.code is string && d.code.matches('^[A-Z0-9]{6}$')
+        && d.hostUid is string
+        && d.focusMin in [25, 50]
+        && d.breakMin in [5, 10]
+        && d.anyoneControls is bool
+        && d.memberUids is list && d.memberUids.size() >= 1 && d.memberUids.size() <= 8
+        && d.hostUid in d.memberUids
+        && isValidRoomTimer(d.timer)
+        && d.sessionsDone is int && d.sessionsDone >= 0 && d.sessionsDone <= 10000;
+    }
+
+    function studyRoomTimerExpired(r) {
+      return r.timer.phase != 'idle'
+        && r.timer.paused == false
+        && request.time.toMillis() >= r.timer.startedAtMs + r.timer.durationSec * 1000;
+    }
+
+    match /studyRooms/{roomId} {
+      allow get, list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+      allow create: if isValidId(roomId) && isOwner(request.auth.uid)
+        && isValidStudyRoom(incoming())
+        && incoming().hostUid == request.auth.uid
+        && incoming().memberUids == [request.auth.uid]
+        && incoming().sessionsDone == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(roomId) && isRawOwner(request.auth.uid)
+        && isValidStudyRoom(incoming())
+        && incoming().code == existing().code
+        && incoming().hostUid == existing().hostUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // host: settings, timer, removing members
+          (request.auth.uid == existing().hostUid
+            && existing().memberUids.hasAll(incoming().memberUids))
+          // member: shared timer (when the host allows it, or to move on once it ran out)
+          || (request.auth.uid in existing().memberUids
+            && (existing().anyoneControls == true || studyRoomTimerExpired(existing()))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['timer', 'sessionsDone', 'updatedAt'])
+            && incoming().sessionsDone <= existing().sessionsDone + 1
+            && incoming().sessionsDone >= existing().sessionsDone)
+          // join with a code (18+ accounts only)
+          || (!(request.auth.uid in existing().memberUids)
+            && isAdultProfile(request.auth.uid)
+            && incoming().memberUids == existing().memberUids.concat([request.auth.uid])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+          // leave
+          || (request.auth.uid in existing().memberUids
+            && request.auth.uid != existing().hostUid
+            && incoming().memberUids == existing().memberUids.removeAll([request.auth.uid])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+        );
+      allow delete: if isRawOwner(request.auth.uid) && request.auth.uid == existing().hostUid;
+
+      match /members/{memberUid} {
+        allow read: if isStudyRoomMember(roomId);
+        allow create, update: if isValidId(memberUid) && isRawOwner(memberUid) && isStudyRoomMember(roomId)
+          && incoming().keys().hasAll(['name', 'status', 'workingOn', 'focusMinutes', 'lastSeenMs', 'updatedAt'])
+          && incoming().keys().hasOnly(['name', 'status', 'workingOn', 'focusMinutes', 'lastSeenMs', 'updatedAt'])
+          && isNonEmptyText(incoming(), 'name', 40)
+          && incoming().status in ['focusing', 'break', 'idle', 'away']
+          && incoming().workingOn is string && incoming().workingOn.size() <= 80
+          && incoming().focusMinutes is int && incoming().focusMinutes >= 0 && incoming().focusMinutes <= 1000000
+          && incoming().lastSeenMs is int
+          && incoming().updatedAt == request.time;
+        allow delete: if isRawOwner(memberUid)
+          || (isSignedIn() && request.auth.uid == get(/databases/$(database)/documents/studyRooms/$(roomId)).data.hostUid);
+      }
+
+      match /messages/{msgId} {
+        allow read: if isStudyRoomMember(roomId);
+        allow create: if isValidId(msgId) && isRawOwner(request.auth.uid) && isStudyRoomMember(roomId)
+          && incoming().keys().hasAll(['uid', 'name', 'text', 'createdAt'])
+          && incoming().keys().hasOnly(['uid', 'name', 'text', 'createdAt'])
+          && incoming().uid == request.auth.uid
+          && isNonEmptyText(incoming(), 'name', 40)
+          && isNonEmptyText(incoming(), 'text', 200)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && (resource.data.uid == request.auth.uid
+            || request.auth.uid == get(/databases/$(database)/documents/studyRooms/$(roomId)).data.hostUid);
+      }
+    }
+
+    // Invite codes: looked up one at a time by exact code, never listed.
+    match /studyRoomCodes/{code} {
+      allow get: if isSignedIn() && code.matches('^[A-Z0-9]{6}$');
+      allow list: if false;
+      allow create: if code.matches('^[A-Z0-9]{6}$') && isOwner(request.auth.uid)
+        && incoming().keys().hasAll(['roomId', 'hostUid', 'createdAt'])
+        && incoming().keys().hasOnly(['roomId', 'hostUid', 'createdAt'])
+        && incoming().hostUid == request.auth.uid
+        && isValidId(incoming().roomId)
+        && get(/databases/$(database)/documents/studyRooms/$(incoming().roomId)).data.hostUid == request.auth.uid
+        && get(/databases/$(database)/documents/studyRooms/$(incoming().roomId)).data.code == code
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.hostUid == request.auth.uid;
+    }
   }
 }

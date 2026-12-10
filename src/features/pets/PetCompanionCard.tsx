@@ -67,6 +67,9 @@ export const PetCompanionCard: React.FC<PetCompanionCardProps> = ({
     sleepQuietWindow,
   ]);
 
+  // Pet turned off in settings: hide the card everywhere (turn back on in Settings).
+  if (petCtx && !petCtx.settings.enabled) return null;
+
   if (!pet) {
     if (compact) {
       return (
@@ -268,6 +271,24 @@ export const PetCompanionCard: React.FC<PetCompanionCardProps> = ({
         >
           pets &amp; gear
         </button>
+        {petCtx && (
+          <button
+            type="button"
+            onClick={() => {
+              if (
+                window.confirm(
+                  `hide ${pet.name}? you can turn your pet back on anytime in settings → study pet companion.`
+                )
+              ) {
+                void petCtx.updateSettings({ enabled: false });
+              }
+            }}
+            aria-label="turn off pet"
+            className="neo-btn bg-white text-[#3F292B] px-3.5 py-2 font-bold text-[0.875rem] cursor-pointer hover:bg-[#FEFFAF]"
+          >
+            turn off pet
+          </button>
+        )}
       </div>
     </section>
   );
