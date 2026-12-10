@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Edit3, Pin, Plus, Trash2 } from 'lucide-react';
+import { Edit3, Pin, Plus, Trash2, X } from 'lucide-react';
 import type {
+  GoalStep,
   Habit,
   HabitLog,
   ManifestGoal,
@@ -13,6 +14,7 @@ import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
 import { GOAL_CATEGORIES } from './manifestPacks';
 import { computeGoalProgress } from './useManifest';
+import { usePetContext } from '../pets/PetContext';
 
 interface GoalsProgressPanelProps {
   goals: ManifestGoal[];
@@ -45,6 +47,8 @@ interface GoalsProgressPanelProps {
     >
   ) => Promise<void>;
   onDeleteGoal: (goalId: string) => Promise<void>;
+  onSetGoalAchieved?: (goalId: string, achieved: boolean) => Promise<void>;
+  onSetGoalSteps?: (goalId: string, steps: GoalStep[]) => Promise<void>;
   onPinToVisionBoard: (input: {
     kind: VisionItemKind;
     title: string;
@@ -69,8 +73,11 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
   onAddGoal,
   onUpdateGoal,
   onDeleteGoal,
+  onSetGoalAchieved,
+  onSetGoalSteps,
   onPinToVisionBoard,
 }) => {
+  const petCtx = usePetContext();
   const [formOpen, setFormOpen] = useState(false);
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
@@ -368,15 +375,46 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {goals.map((g) => {
+          {[...goals]
+            .sort((a, b) => Number(Boolean(a.achievedAt)) - Number(Boolean(b.achievedAt)))
+            .map((g) => {
             const stats = computeGoalProgress(g, tasks, habits, habitLogs, todayKey);
+            const achieved = Boolean(g.achievedAt);
+            const achievedLabel = (() => {
+              try {
+                return g.achievedAt?.toDate?.().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) ?? '';
+              } catch {
+                return '';
+              }
+            })();
             const catMeta =
               GOAL_CATEGORIES.find((c) => c.id === g.category) ?? GOAL_CATEGORIES[0];
 
             return (
-              <div key={g.id} className="neo-card p-5 sm:p-6 space-y-4 bg-white">
+              <div key={g.id} className={`neo-card p-5 sm:p-6 space-y-4 ${achieved ? 'bg-[#CAD183]' : 'bg-white'}`}>
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
+                  {onSetGoalAchieved && (
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={achieved}
+                      aria-label={achieved ? `mark "${g.title}" as not achieved` : `mark "${g.title}" as achieved`}
+                      title={achieved ? 'achieved — tap to undo' : 'tick when you achieve this goal'}
+                      onClick={() => {
+                        if (!achieved) {
+                          setPinnedMsg(`🏆 goal achieved: "${g.title}" — so proud of you!`);
+                          petCtx?.triggerCelebrate(`goal achieved: ${g.title}! 🏆`);
+                        }
+                        void onSetGoalAchieved(g.id, !achieved);
+                      }}
+                      className={`mt-0.5 w-9 h-9 shrink-0 rounded-[12px] border-[3px] border-[#3F292B] flex items-center justify-center text-[1.125rem] font-extrabold cursor-pointer transition-colors ${
+                        achieved ? 'bg-[#004F49] text-[#FFFDD0]' : 'bg-white text-[#3F292B]/25 hover:bg-[#FEFFAF] hover:text-[#3F292B]/60'
+                      }`}
+                    >
+                      ✓
+                    </button>
+                  )}
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 mb-1.5">
                       <span
                         className="neo-pill px-3 py-0.5 text-[0.8125rem] inline-flex items-center gap-1"
@@ -392,10 +430,29 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
                         </span>
                       )}
                     </div>
-                    <h3 className="font-display text-[1.125rem] font-bold text-[#3F292B] leading-snug flex items-center gap-2">
+                    <h3 className="font-display text-[1.125rem] font-bold text-[#3F292B] leading-snug flex items-center gap-2 min-w-0">
                       <Emoji emoji={g.emoji} size={22} />
-                      <span>{g.title}</span>
+                      <span className={`break-words min-w-0 ${achieved ? 'line-through decoration-2' : ''}`}>{g.title}</span>
                     </h3>
+                    {achieved ? (
+                      <p className="mt-1 font-mono-label text-[0.8125rem] font-bold text-[#004F49]">
+                        🏆 achieved{achievedLabel ? ` on ${achievedLabel}` : ''}
+                      </p>
+                    ) : (
+                      onSetGoalAchieved && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPinnedMsg(`🏆 goal achieved: "${g.title}" — so proud of you!`);
+                            petCtx?.triggerCelebrate(`goal achieved: ${g.title}! 🏆`);
+                            void onSetGoalAchieved(g.id, true);
+                          }}
+                          className="mt-1.5 neo-pill bg-[#FEFFAF] text-[#3F292B] px-3 py-1 text-[0.75rem] font-bold cursor-pointer hover:bg-[#CAD183]"
+                        >
+                          ✓ mark goal as achieved
+                        </button>
+                      )
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -444,26 +501,158 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between font-mono-label text-[0.875rem] font-bold text-[#3F292B]">
                     <span>
-                      {stats.tasksTotal === 0 && stats.habitsTotal === 0
-                        ? 'no tasks or habits linked yet'
-                        : `${stats.tasksDone}/${stats.tasksTotal} tasks · ${stats.habitsDoneToday}/${stats.habitsTotal} habits today`}
+                      {stats.tasksTotal === 0 && stats.habitsTotal === 0 && stats.stepsTotal === 0
+                        ? 'no steps, tasks or habits linked yet'
+                        : [
+                            stats.stepsTotal > 0 ? `${stats.stepsDone}/${stats.stepsTotal} steps` : null,
+                            stats.tasksTotal > 0 ? `${stats.tasksDone}/${stats.tasksTotal} tasks` : null,
+                            stats.habitsTotal > 0 ? `${stats.habitsDoneToday}/${stats.habitsTotal} habits today` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                     </span>
-                    <span className="tabular-nums text-[1rem]">{stats.percent}%</span>
+                    <span className="tabular-nums text-[1rem]">{achieved ? 100 : stats.percent}%</span>
                   </div>
                   <div className="h-4 rounded-full border-2 border-[#3F292B] bg-[#FFFDD0] overflow-hidden">
                     <div
                       className="h-full transition-all duration-300"
                       style={{
-                        width: `${stats.percent}%`,
+                        width: `${achieved ? 100 : stats.percent}%`,
                         backgroundColor: g.accentHex,
                       }}
                     />
                   </div>
                 </div>
+
+                {onSetGoalSteps && (
+                  <GoalStepsList
+                    goal={g}
+                    achieved={achieved}
+                    onChange={(steps) => onSetGoalSteps(g.id, steps)}
+                    onAllDone={
+                      onSetGoalAchieved && !achieved
+                        ? () => {
+                            setPinnedMsg(`🏆 goal achieved: "${g.title}" — so proud of you!`);
+                            petCtx?.triggerCelebrate(`goal achieved: ${g.title}! 🏆`);
+                            void onSetGoalAchieved(g.id, true);
+                          }
+                        : undefined
+                    }
+                  />
+                )}
               </div>
             );
           })}
         </div>
+      )}
+    </div>
+  );
+};
+
+/** Optional steps towards a goal, each with its own tick. */
+const GoalStepsList: React.FC<{
+  goal: ManifestGoal;
+  achieved: boolean;
+  onChange: (steps: GoalStep[]) => Promise<void>;
+  onAllDone?: () => void;
+}> = ({ goal, achieved, onChange, onAllDone }) => {
+  const steps = Array.isArray(goal.steps) ? goal.steps : [];
+  const [open, setOpen] = useState(steps.length > 0);
+  const [draft, setDraft] = useState('');
+  const allDone = steps.length > 0 && steps.every((st) => st.done);
+
+  const addStep = () => {
+    const text = draft.trim().slice(0, 120);
+    if (!text || steps.length >= 25) return;
+    const id = `st_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    void onChange([...steps, { id, text, done: false }]);
+    setDraft('');
+  };
+
+  if (!open && steps.length === 0) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="neo-pill bg-white text-[#3F292B] px-3 py-1.5 text-[0.8125rem] font-bold cursor-pointer hover:bg-[#FEFFAF] inline-flex items-center gap-1.5"
+      >
+        <Plus className="w-3.5 h-3.5" /> add steps to reach this goal (optional)
+      </button>
+    );
+  }
+
+  return (
+    <div className="rounded-[16px] border-2 border-[#3F292B] bg-[#FFFDD0] p-3 space-y-2">
+      <p className="font-mono-label text-[0.75rem] uppercase tracking-wider text-[#3F292B]/70">
+        steps {steps.length > 0 ? `· ${steps.filter((st) => st.done).length}/${steps.length} done` : ''}
+      </p>
+      {steps.length > 0 && (
+        <ul className="space-y-1.5">
+          {steps.map((st) => (
+            <li key={st.id} className="flex items-start gap-2 min-w-0">
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={st.done}
+                aria-label={st.done ? `untick ${st.text}` : `tick ${st.text}`}
+                onClick={() => void onChange(steps.map((x) => (x.id === st.id ? { ...x, done: !x.done } : x)))}
+                className={`mt-0.5 w-6 h-6 shrink-0 rounded-[8px] border-2 border-[#3F292B] flex items-center justify-center text-[0.8125rem] font-extrabold cursor-pointer ${
+                  st.done ? 'bg-[#004F49] text-[#FFFDD0]' : 'bg-white text-[#3F292B]/25'
+                }`}
+              >
+                ✓
+              </button>
+              <span
+                className={`min-w-0 flex-1 break-words text-[0.9375rem] font-semibold text-[#3F292B] ${
+                  st.done ? 'line-through opacity-60' : ''
+                }`}
+              >
+                {st.text}
+              </span>
+              <button
+                type="button"
+                aria-label={`delete step ${st.text}`}
+                onClick={() => void onChange(steps.filter((x) => x.id !== st.id))}
+                className="w-6 h-6 shrink-0 rounded-[8px] flex items-center justify-center text-[#3F292B]/50 hover:text-[#670626] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {steps.length < 25 && (
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            addStep();
+          }}
+        >
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value.slice(0, 120))}
+            placeholder={steps.length === 0 ? 'first step, e.g. finish unit 1 notes' : 'next step…'}
+            aria-label="new step"
+            className="neo-input flex-1 min-w-0 bg-white px-3 py-1.5 text-[0.875rem] text-[#3F292B]"
+          />
+          <button
+            type="submit"
+            disabled={!draft.trim()}
+            className="neo-btn bg-[#670626] text-[#FFFDD0] px-3 py-1.5 text-[0.8125rem] font-bold cursor-pointer disabled:opacity-40"
+          >
+            add
+          </button>
+        </form>
+      )}
+      {allDone && !achieved && onAllDone && (
+        <button
+          type="button"
+          onClick={onAllDone}
+          className="w-full neo-btn bg-[#004F49] text-[#FFFDD0] px-3 py-2 text-[0.875rem] font-bold cursor-pointer"
+        >
+          🎉 all steps done — mark the goal as achieved?
+        </button>
       )}
     </div>
   );
