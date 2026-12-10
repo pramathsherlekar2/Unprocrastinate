@@ -20,6 +20,7 @@ import { FocusFullscreenModal } from '../focus/FocusFullscreenModal';
 import { useFocus } from '../focus/useFocus';
 import { formatReminderTime, getNowInTimezone } from '../habits/habitUtils';
 import { useHabitReminders } from '../habits/useHabitReminders';
+import { usePushScheduler } from '../notifications/usePushScheduler';
 import { useHabits } from '../habits/useHabits';
 import { HomeView } from '../home/HomeView';
 import { computeDeadlineRisk } from '../home/deadlineRisk';
@@ -529,6 +530,7 @@ export const AppShell: React.FC = () => {
     tasks,
     events,
     subscriptions: subscriptionsApi.subscriptions,
+    timetableSlots,
     habitLogs: logs,
     dueFlashcards,
     streak: profile?.currentStreak ?? 0,
@@ -725,6 +727,32 @@ export const AppShell: React.FC = () => {
       focus.fullscreenOpen ||
       snoozingTask !== null,
   });
+
+  const pushScheduler = usePushScheduler({
+    uid: user?.uid,
+    ready: !loading && !eventsLoading && !habitsLoading && !subscriptionsApi.loading && Boolean(profile),
+    timezone: userTimezone,
+    gentle: gentleActive,
+    settings: smartNotifications.settings,
+    upcoming: smartNotifications.upcoming,
+    habits,
+    habitLogs: logs,
+    tasks,
+    streak: profile?.currentStreak ?? 0,
+    dueFlashcards,
+    subscriptions: subscriptionsApi.subscriptions,
+    sleepQuietWindow: sleepSupport.sleepQuietWindow,
+    windDown: {
+      enabled: Boolean(sleepSupport.sleepEnabled && sleepSupport.settings.windDownNotify),
+      startHhmm: sleepSupport.derived.windDownStart || null,
+    },
+    hype: {
+      enabled: Boolean(hypeWall.settings?.notificationsEnabled),
+      times: hypeWall.settings?.reminderTimes ?? [],
+    },
+  });
+  void pushScheduler;
+
 
   const deadlineRisk = useMemo(
     () =>
@@ -2057,6 +2085,7 @@ export const AppShell: React.FC = () => {
             onChange={smartNotifications.updateSettings}
             onRequestPermission={requestNotificationPermission}
             onTest={smartNotifications.sendTestNotification}
+            uid={user?.uid ?? null}
           />
         }
       />

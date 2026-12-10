@@ -31,6 +31,7 @@ import type {
   SleepSettings,
   WorryNote,
 } from '../../types';
+import { showAppNotification } from '../../lib/notify';
 
 export function useSleepSupport(
   supportSleepEnabled: boolean,
@@ -371,14 +372,11 @@ export function useSleepSupport(
     try {
       if (window.localStorage.getItem(notifKey) === '1') return;
       window.localStorage.setItem(notifKey, '1');
-      const n = new Notification('time to wind down 🌙', {
+      showAppNotification('time to wind down 🌙', {
         body: `wind-down started at ${derived.windDownStart}. tap to park tomorrow's worries.`,
         tag: `winddown-${todayKey}`,
+        scheduled: true,
       });
-      n.onclick = () => {
-        window.focus();
-        n.close();
-      };
     } catch {
       // ignore storage/notification errors
     }

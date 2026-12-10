@@ -31,6 +31,7 @@ import type {
 } from '../../types';
 import { useAuth } from '../auth/AuthContext';
 import { getNowInTimezone } from '../habits/habitUtils';
+import { showAppNotification } from '../../lib/notify';
 
 export interface GoalProgressStats {
   percent: number;
@@ -340,7 +341,7 @@ export function useManifest(params: {
       if (notifiedLetterIdsRef.current.has(letter.id)) continue;
       notifiedLetterIdsRef.current.add(letter.id);
       try {
-        new Notification(`💌 future letter unlocked: ${letter.title}`, {
+        showAppNotification(`💌 future letter unlocked: ${letter.title}`, {
           body: 'a message from your past self is ready to read in Manifest mode ✨',
         });
       } catch {

@@ -2035,5 +2035,60 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if isSignedIn() && resource.data.hostUid == request.auth.uid;
     }
+    // ---------- Closed-app notifications (Web Push) ----------
+    // The server signs in as this one dedicated "push bot" account (created by the
+    // owner in Firebase Authentication) and may only read/delete these two collections.
+    function isPushBot() {
+      return request.auth != null
+        && request.auth.token.email == 'pushbot.u98z0i@unprocrastinate-bot.app'
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+
+    match /pushDevices/{deviceId} {
+      allow get, list: if isPushBot() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(deviceId) && isOwner(request.auth.uid)
+        && deviceId.matches('^' + request.auth.uid + '_[a-zA-Z0-9]+$')
+        && incoming().keys().hasAll(['uid', 'endpoint', 'p256dh', 'auth', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'endpoint', 'p256dh', 'auth', 'updatedAt'])
+        && incoming().uid == request.auth.uid
+        && incoming().endpoint is string && incoming().endpoint.size() <= 1000 && incoming().endpoint.matches('^https://.+')
+        && isNonEmptyText(incoming(), 'p256dh', 200)
+        && isNonEmptyText(incoming(), 'auth', 100)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(deviceId) && isRawOwner(request.auth.uid)
+        && existing().uid == request.auth.uid
+        && incoming().keys().hasAll(['uid', 'endpoint', 'p256dh', 'auth', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'endpoint', 'p256dh', 'auth', 'updatedAt'])
+        && incoming().uid == request.auth.uid
+        && incoming().endpoint is string && incoming().endpoint.size() <= 1000 && incoming().endpoint.matches('^https://.+')
+        && isNonEmptyText(incoming(), 'p256dh', 200)
+        && isNonEmptyText(incoming(), 'auth', 100)
+        && incoming().updatedAt == request.time;
+      allow delete: if isPushBot() || (isSignedIn() && resource.data.uid == request.auth.uid);
+    }
+
+    function isValidPushItem(d) {
+      return d.keys().hasAll(['uid', 'title', 'body', 'tag', 'url', 'sendAtMs', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'title', 'body', 'tag', 'url', 'sendAtMs', 'updatedAt'])
+        && d.uid == request.auth.uid
+        && isNonEmptyText(d, 'title', 120)
+        && d.body is string && d.body.size() <= 240
+        && d.tag is string && d.tag.size() <= 120
+        && d.url is string && d.url.size() <= 200 && d.url.matches('^/.*')
+        && d.sendAtMs is int
+        && d.sendAtMs <= request.time.toMillis() + 8 * 24 * 60 * 60 * 1000
+        && d.updatedAt == request.time;
+    }
+
+    match /pushQueue/{itemId} {
+      allow get, list: if isPushBot() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(itemId) && isRawOwner(request.auth.uid)
+        && itemId.matches('^' + request.auth.uid + '_[a-zA-Z0-9]+$')
+        && isValidPushItem(incoming());
+      allow update: if isValidId(itemId) && isRawOwner(request.auth.uid)
+        && existing().uid == request.auth.uid
+        && isValidPushItem(incoming());
+      allow delete: if isPushBot() || (isSignedIn() && resource.data.uid == request.auth.uid);
+    }
   }
 }
