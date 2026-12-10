@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { disablePush, enablePush, getPushState, type PushState } from '../../lib/push';
 import { Emoji } from '../../components/Emoji';
 import { usePetContext } from '../pets/PetContext';
 import { PetSvg } from '../pets/PetSvg';
@@ -132,6 +133,7 @@ interface NotificationSettingsPanelProps {
   onChange: (patch: Partial<NotificationSettings>) => void;
   onRequestPermission: () => Promise<void> | void;
   onTest: () => void;
+  uid?: string | null;
 }
 
 const TOGGLES: { key: keyof Pick<NotificationSettings, 'tasks' | 'events' | 'subscriptions' | 'streak' | 'study' | 'loreDrop'>; emoji: string; label: string }[] = [
@@ -155,8 +157,36 @@ export const NotificationSettingsPanel: React.FC<NotificationSettingsPanelProps>
   onChange,
   onRequestPermission,
   onTest,
+  uid = null,
 }) => {
   const tone = TONES.find((t) => t.id === settings.tone) ?? TONES[1];
+  const [pushState, setPushState] = useState<PushState | 'loading'>('loading');
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getPushState(uid).then((st) => !cancelled && setPushState(st));
+    return () => {
+      cancelled = true;
+    };
+  }, [uid, permission]);
+
+  const togglePush = async () => {
+    if (!uid) return;
+    setPushBusy(true);
+    setPushError(null);
+    try {
+      const next = pushState === 'on' ? await disablePush(uid) : await enablePush(uid);
+      setPushState(next);
+      window.dispatchEvent(new Event('unp-push-changed'));
+      if (next === 'blocked') setPushError('notifications are blocked for this site — allow them in browser settings first.');
+    } catch {
+      setPushError("couldn't turn it on here. on iPhone, add the app to your Home Screen first.");
+    } finally {
+      setPushBusy(false);
+    }
+  };
   return (
     <div className="neo-card-sm bg-white p-5 space-y-4">
       <h3 className="font-display text-[1.125rem] font-bold inline-flex items-center gap-2">
@@ -184,6 +214,36 @@ export const NotificationSettingsPanel: React.FC<NotificationSettingsPanelProps>
           send a test
         </button>
       </div>
+
+      {pushState !== 'not-configured' && pushState !== 'loading' && (
+        <div className="rounded-[16px] border-2 border-[#3F292B] bg-[#CDBDFF] p-3.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 font-bold text-[0.9375rem] text-[#3F292B]">
+              <Emoji emoji="📲" size={20} />
+              notifications even when the app is closed
+            </span>
+            {pushState === 'unsupported' ? (
+              <span className="neo-pill bg-white px-3 py-1 text-[0.75rem]">not supported in this browser</span>
+            ) : (
+              <button
+                type="button"
+                disabled={pushBusy || !uid}
+                onClick={() => void togglePush()}
+                className={`neo-btn px-4 py-1.5 font-bold text-[0.875rem] cursor-pointer disabled:opacity-50 ${
+                  pushState === 'on' ? 'bg-[#004F49] text-[#FFFDD0]' : 'bg-[#670626] text-[#FFFDD0]'
+                }`}
+              >
+                {pushBusy ? '…' : pushState === 'on' ? 'on ✓ · turn off' : 'turn on for this device'}
+              </button>
+            )}
+          </div>
+          <p className="text-[0.8125rem] font-medium text-[#3F292B]/80">
+            tasks, events, habits, subscriptions, streak, wind-down & hype wall — delivered by our server at the right time.
+            turn it on separately on each phone or laptop. on iPhone, add the app to your Home Screen first.
+          </p>
+          {pushError && <p className="text-[0.8125rem] font-bold text-[#670626]">{pushError}</p>}
+        </div>
+      )}
 
       <div className="space-y-2">
         {TOGGLES.map((t) => (

@@ -175,8 +175,8 @@ export const HabitTrackerView: React.FC<HabitTrackerViewProps> = ({
       {phoneRemindersOpen && hasAnyReminderTime && (
         <div className="neo-card bg-[#CDBDFF] p-5 space-y-3">
           <p className="text-[0.9375rem] font-semibold text-[#3F292B]">
-            app notifications only arrive while Unprocrastinate is open or in the background. to get habit reminders even when
-            it&apos;s fully closed, add them to your phone&apos;s calendar — it rings at the reminder time on the days you picked.
+            best option: turn on <b>notifications even when the app is closed</b> in profile → notifications. or add your
+            habits to your phone&apos;s calendar below — it rings at the reminder time on the days you picked.
           </p>
           {notificationPermission === 'denied' && (
             <p className="text-[0.8125rem] font-bold text-[#670626]">

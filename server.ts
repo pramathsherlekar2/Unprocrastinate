@@ -9,6 +9,7 @@ import { getApp, getApps, initializeApp as initializeAdminApp } from 'firebase-a
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import JSZip from 'jszip';
 import { z } from 'zod';
+import { registerPushRoutes } from './pushServer.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,6 +17,7 @@ const __dirname = path.dirname(__filename);
 interface FirebaseClientConfig {
   apiKey?: string;
   projectId?: string;
+  firestoreDatabaseId?: string;
 }
 
 function loadFirebaseConfig(): FirebaseClientConfig {
@@ -1468,6 +1470,9 @@ async function startServer() {
 
   // Global API rate limit + route-scoped JSON body size limits
   app.use('/api', rateLimitGlobalApi);
+
+  // Closed-app notifications (Web Push) — see pushServer.ts
+  registerPushRoutes(app, firebaseConfig);
 
   const largeJsonParser = express.json({ limit: '15mb' });
   const defaultJsonParser = express.json({ limit: '256kb' });

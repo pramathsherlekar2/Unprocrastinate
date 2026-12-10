@@ -386,7 +386,7 @@ export function useSmartNotifications(params: {
       firedRef.current[c.id] = nowMs;
       if (!quiet && permission === 'granted' && 'Notification' in window) {
         try {
-          showAppNotification(c.title, { body: c.body, tag: c.id, requireInteraction: Boolean(c.urgent) });
+          showAppNotification(c.title, { body: c.body, tag: c.id, requireInteraction: Boolean(c.urgent), scheduled: true });
         } catch {
           // Some browsers (e.g. iOS outside an installed app) block page notifications
         }
@@ -435,5 +435,14 @@ export function useSmartNotifications(params: {
     ]);
   }, [permission, settings.tone]);
 
-  return { alerts, dismissAlert, settings, updateSettings, sendTestNotification };
+  /** Future task / event / deadline reminders, for closed-app push scheduling. */
+  const upcoming = useMemo(
+    () =>
+      candidates
+        .filter((c) => (c.kind === 'task' || c.kind === 'event' || c.kind === 'deadline') && c.fireAt > nowMs)
+        .map((c) => ({ key: c.id, title: c.title, body: c.body, sendAtMs: c.fireAt, urgent: Boolean(c.urgent) })),
+    [candidates, nowMs]
+  );
+
+  return { alerts, dismissAlert, settings, updateSettings, sendTestNotification, upcoming };
 }

@@ -375,6 +375,7 @@ export function useSleepSupport(
       showAppNotification('time to wind down 🌙', {
         body: `wind-down started at ${derived.windDownStart}. tap to park tomorrow's worries.`,
         tag: `winddown-${todayKey}`,
+        scheduled: true,
       });
     } catch {
       // ignore storage/notification errors

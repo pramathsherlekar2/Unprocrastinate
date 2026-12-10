@@ -21,20 +21,36 @@ export function registerNotificationWorker(): Promise<ServiceWorkerRegistration 
   return registrationPromise;
 }
 
+function closedAppPushActive(): boolean {
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith('unp_push_on_') && window.localStorage.getItem(k) === '1') return true;
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
 export function notificationsAllowed(): boolean {
   return typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted';
 }
 
 export function showAppNotification(
   title: string,
-  options: NotificationOptions & { requireInteraction?: boolean } = {}
+  options: NotificationOptions & { requireInteraction?: boolean; scheduled?: boolean } = {}
 ): void {
   if (!notificationsAllowed()) return;
+  const { scheduled, ...rest } = options;
+  // Reminders that are also queued for closed-app push are delivered by the
+  // server on this device, so don't show them twice.
+  if (scheduled && closedAppPushActive()) return;
   const opts: NotificationOptions = {
     icon: '/icon-192.png',
     badge: '/favicon-32.png',
-    ...options,
-    data: { url: '/', ...(options.data as object | undefined) },
+    ...rest,
+    data: { url: '/', ...(rest.data as object | undefined) },
   };
   const fallback = () => {
     try {

@@ -218,6 +218,7 @@ export function useHypeWall(params: {
       try {
         showAppNotification(`💬 hype wall · ${pick.reasonLabel || 'daily boost'}`, {
           body: `"${pick.quote.text}"`,
+          scheduled: true,
         });
       } catch {
         // Ignore browser notification errors

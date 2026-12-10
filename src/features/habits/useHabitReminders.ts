@@ -89,6 +89,7 @@ export function useHabitReminders(
       showAppNotification(`${h.emoji} habit reminder: ${h.name}`, {
         body: `scheduled for ${formatReminderTime(h.reminderTime)} — keep your streak alive!`,
         tag: `habit-${h.id}-${zonedNow.dateKey}`,
+        scheduled: true,
       });
     }
   }, [activeReminders, zonedNow, notificationPermission, isSleepQuietNow]);

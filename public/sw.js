@@ -15,3 +15,23 @@ self.addEventListener('notificationclick', (event) => {
     })
   );
 });
+
+// Closed-app reminders sent by the Unprocrastinate server (Web Push).
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch (e) {
+    data = { title: 'Unprocrastinate', body: event.data ? event.data.text() : '' };
+  }
+  const title = data.title || 'Unprocrastinate';
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || '',
+      tag: data.tag || undefined,
+      icon: '/icon-192.png',
+      badge: '/favicon-32.png',
+      data: { url: data.url || '/' },
+    })
+  );
+});
