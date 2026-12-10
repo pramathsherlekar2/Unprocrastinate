@@ -1078,7 +1078,8 @@ service cloud.firestore {
 
         function isValidManifestGoal(data) {
           return data.keys().hasAll(['title', 'emoji', 'category', 'targetDate', 'linkedTaskIds', 'linkedHabitIds', 'accentHex', 'createdAt', 'updatedAt'])
-            && data.keys().hasOnly(['title', 'emoji', 'category', 'targetDate', 'linkedTaskIds', 'linkedHabitIds', 'accentHex', 'createdAt', 'updatedAt'])
+            && data.keys().hasOnly(['title', 'emoji', 'category', 'targetDate', 'linkedTaskIds', 'linkedHabitIds', 'accentHex', 'achievedAt', 'createdAt', 'updatedAt'])
+            && (!('achievedAt' in data) || data.achievedAt == null || data.achievedAt is timestamp)
             && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
             && data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 16
             && data.category in ['academic', 'career', 'health', 'personal']
@@ -1101,7 +1102,7 @@ service cloud.firestore {
             && isValidManifestGoal(incoming())
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'emoji', 'category', 'targetDate', 'linkedTaskIds', 'linkedHabitIds', 'accentHex', 'updatedAt']);
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'emoji', 'category', 'targetDate', 'linkedTaskIds', 'linkedHabitIds', 'accentHex', 'achievedAt', 'updatedAt']);
           allow delete: if isValidId(uid) && isValidId(goalId) && isOwner(uid);
         }
 

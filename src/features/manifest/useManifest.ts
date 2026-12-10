@@ -10,6 +10,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType, reportListenerError } from '../../lib/firebase';
@@ -63,7 +64,11 @@ export function computeGoalProgress(
 
   const totalUnits = tasksTotal + habitsTotal;
   const completedUnits = tasksDone + habitsDoneToday;
-  const percent = totalUnits > 0 ? Math.round((completedUnits / totalUnits) * 100) : 0;
+  const percent = goal.achievedAt
+    ? 100
+    : totalUnits > 0
+    ? Math.round((completedUnits / totalUnits) * 100)
+    : 0;
 
   return {
     percent,
@@ -462,6 +467,30 @@ export function useManifest(params: {
     [uid]
   );
 
+  const setGoalAchieved = useCallback(
+    async (goalId: string, achieved: boolean) => {
+      if (!uid) return;
+      const path = `users/${uid}/manifest/main/goals/${goalId}`;
+      const before = goals.find((g) => g.id === goalId)?.achievedAt ?? null;
+      // Instant tick in the UI; the snapshot confirms it.
+      setGoals((prev) =>
+        prev.map((g) => (g.id === goalId ? { ...g, achievedAt: achieved ? Timestamp.now() : null } : g))
+      );
+      try {
+        await updateDoc(doc(db, 'users', uid, 'manifest', 'main', 'goals', goalId), {
+          achievedAt: achieved ? serverTimestamp() : null,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        setGoals((prev) =>
+          prev.map((g) => (g.id === goalId ? { ...g, achievedAt: before } : g))
+        );
+        handleFirestoreError(err, OperationType.UPDATE, path);
+      }
+    },
+    [uid, goals]
+  );
+
   // CRUD: Vision Board
   const addVisionItem = useCallback(
     async (input: {
@@ -774,6 +803,7 @@ export function useManifest(params: {
     addGoal,
     updateGoal,
     deleteGoal,
+    setGoalAchieved,
     addVisionItem,
     moveVisionItem,
     deleteVisionItem,

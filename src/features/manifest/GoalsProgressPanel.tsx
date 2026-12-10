@@ -13,6 +13,7 @@ import { Emoji } from '../../components/Emoji';
 import { EmptyState } from '../../components/EmptyState';
 import { GOAL_CATEGORIES } from './manifestPacks';
 import { computeGoalProgress } from './useManifest';
+import { usePetContext } from '../pets/PetContext';
 
 interface GoalsProgressPanelProps {
   goals: ManifestGoal[];
@@ -45,6 +46,7 @@ interface GoalsProgressPanelProps {
     >
   ) => Promise<void>;
   onDeleteGoal: (goalId: string) => Promise<void>;
+  onSetGoalAchieved?: (goalId: string, achieved: boolean) => Promise<void>;
   onPinToVisionBoard: (input: {
     kind: VisionItemKind;
     title: string;
@@ -69,8 +71,10 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
   onAddGoal,
   onUpdateGoal,
   onDeleteGoal,
+  onSetGoalAchieved,
   onPinToVisionBoard,
 }) => {
+  const petCtx = usePetContext();
   const [formOpen, setFormOpen] = useState(false);
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
@@ -368,15 +372,46 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {goals.map((g) => {
+          {[...goals]
+            .sort((a, b) => Number(Boolean(a.achievedAt)) - Number(Boolean(b.achievedAt)))
+            .map((g) => {
             const stats = computeGoalProgress(g, tasks, habits, habitLogs, todayKey);
+            const achieved = Boolean(g.achievedAt);
+            const achievedLabel = (() => {
+              try {
+                return g.achievedAt?.toDate?.().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) ?? '';
+              } catch {
+                return '';
+              }
+            })();
             const catMeta =
               GOAL_CATEGORIES.find((c) => c.id === g.category) ?? GOAL_CATEGORIES[0];
 
             return (
-              <div key={g.id} className="neo-card p-5 sm:p-6 space-y-4 bg-white">
+              <div key={g.id} className={`neo-card p-5 sm:p-6 space-y-4 ${achieved ? 'bg-[#CAD183]' : 'bg-white'}`}>
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
+                  {onSetGoalAchieved && (
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={achieved}
+                      aria-label={achieved ? `mark "${g.title}" as not achieved` : `mark "${g.title}" as achieved`}
+                      title={achieved ? 'achieved — tap to undo' : 'tick when you achieve this goal'}
+                      onClick={() => {
+                        if (!achieved) {
+                          setPinnedMsg(`🏆 goal achieved: "${g.title}" — so proud of you!`);
+                          petCtx?.triggerCelebrate(`goal achieved: ${g.title}! 🏆`);
+                        }
+                        void onSetGoalAchieved(g.id, !achieved);
+                      }}
+                      className={`mt-0.5 w-9 h-9 shrink-0 rounded-[12px] border-[3px] border-[#3F292B] flex items-center justify-center text-[1.125rem] font-extrabold cursor-pointer transition-colors ${
+                        achieved ? 'bg-[#004F49] text-[#FFFDD0]' : 'bg-white text-transparent hover:bg-[#FEFFAF] hover:text-[#3F292B]/40'
+                      }`}
+                    >
+                      ✓
+                    </button>
+                  )}
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 mb-1.5">
                       <span
                         className="neo-pill px-3 py-0.5 text-[0.8125rem] inline-flex items-center gap-1"
@@ -392,10 +427,15 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
                         </span>
                       )}
                     </div>
-                    <h3 className="font-display text-[1.125rem] font-bold text-[#3F292B] leading-snug flex items-center gap-2">
+                    <h3 className="font-display text-[1.125rem] font-bold text-[#3F292B] leading-snug flex items-center gap-2 min-w-0">
                       <Emoji emoji={g.emoji} size={22} />
-                      <span>{g.title}</span>
+                      <span className={`break-words min-w-0 ${achieved ? 'line-through decoration-2' : ''}`}>{g.title}</span>
                     </h3>
+                    {achieved && (
+                      <p className="mt-1 font-mono-label text-[0.8125rem] font-bold text-[#004F49]">
+                        🏆 achieved{achievedLabel ? ` on ${achievedLabel}` : ''}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -448,13 +488,13 @@ export const GoalsProgressPanel: React.FC<GoalsProgressPanelProps> = ({
                         ? 'no tasks or habits linked yet'
                         : `${stats.tasksDone}/${stats.tasksTotal} tasks · ${stats.habitsDoneToday}/${stats.habitsTotal} habits today`}
                     </span>
-                    <span className="tabular-nums text-[1rem]">{stats.percent}%</span>
+                    <span className="tabular-nums text-[1rem]">{achieved ? 100 : stats.percent}%</span>
                   </div>
                   <div className="h-4 rounded-full border-2 border-[#3F292B] bg-[#FFFDD0] overflow-hidden">
                     <div
                       className="h-full transition-all duration-300"
                       style={{
-                        width: `${stats.percent}%`,
+                        width: `${achieved ? 100 : stats.percent}%`,
                         backgroundColor: g.accentHex,
                       }}
                     />

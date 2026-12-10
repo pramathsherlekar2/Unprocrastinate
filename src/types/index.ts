@@ -1129,6 +1129,8 @@ export interface ManifestGoal {
   linkedTaskIds: string[];
   linkedHabitIds: string[];
   accentHex: string;
+  /** Set when the student ticks the goal as achieved. */
+  achievedAt?: Timestamp | null;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
