@@ -649,6 +649,7 @@ export interface NavItem {
 
 export const DESKTOP_NAV_ITEMS: NavItem[] = [
   { id: 'home', emoji: '🏠', label: 'Home', tagline: 'your daily command center' },
+  { id: 'todo', emoji: '📝', label: 'To-do list', tagline: 'all your tasks, by date or priority' },
   { id: 'habits', emoji: '🔥', label: 'Habit tracker', tagline: 'daily loops & streak reports' },
   { id: 'calendar', emoji: '📅', label: 'Event calendar', tagline: 'exams, hackathons & clashes' },
   { id: 'subscriptions', emoji: '💳', label: 'Subscriptions', tagline: 'autopays, renewals & trials' },

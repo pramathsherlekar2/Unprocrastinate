@@ -50,10 +50,8 @@ import { SnoozeModal } from '../snooze/SnoozeModal';
 import { useFutureNotes } from '../snooze/useFutureNotes';
 import { useStudyLab } from '../studyLab/useStudyLab';
 import { useTimetable } from '../timetable/useTimetable';
-import { MobileTodoView } from '../todos/MobileTodoView';
+import { TodoPageView } from '../todos/TodoPageView';
 import { TaskModal } from '../todos/TaskModal';
-import { TodoComposer } from '../todos/TodoComposer';
-import { TodoSidebarPanel } from '../todos/TodoSidebarPanel';
 import { useTasks, type TaskInput } from '../todos/useTasks';
 import { ambientAudio } from '../focus/AmbientAudioEngine';
 import { GentleModeProvider } from '../../lib/gentleMode';
@@ -916,8 +914,8 @@ export const AppShell: React.FC = () => {
     }
   };
 
-  const desktopSection: NavSection =
-    activeSection === 'todo' ? 'home' : activeSection;
+  const desktopSection: NavSection = activeSection;
+  const openTaskCount = tasks.filter((t) => !t.completed).length;
 
   const renderSettingsButton = () => {
     const pendingCount = workspaceSync.pendingGmailItems.length;
@@ -1132,7 +1130,16 @@ export const AppShell: React.FC = () => {
                     }`}
                   >
                     <Emoji emoji={item.emoji} size={24} />
-                    <span className="truncate">{item.label}</span>
+                    <span className="truncate flex-1">{item.label}</span>
+                    {item.id === 'todo' && openTaskCount > 0 && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[0.75rem] font-extrabold tabular-nums leading-none ${
+                          active ? 'bg-[#FFFDD0] text-[#3F292B]' : 'bg-[#670626] text-[#FFFDD0]'
+                        }`}
+                      >
+                        {openTaskCount}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -1163,28 +1170,17 @@ export const AppShell: React.FC = () => {
               onOpenUnlock={() => setPetUnlockOpen(true)}
             />
 
-            {/* Embedded To-do List (scrolls with nav inside sidebar-scroll) */}
-            <TodoSidebarPanel
-              tasks={listTasks}
-              headerSlot={todoHeaderSlot}
-              loading={loading}
-              hideComposer
-              ttsRate={accessibility.settings.ttsRate}
-              onAdd={addTaskWithPet}
-              onToggle={handleToggleTask}
-              onEdit={openEditTaskModal}
-              onOpenNewModal={openNewTaskModal}
-              onDelete={deleteTask}
-              onSnooze={setSnoozingTask}
-              onReorderPair={reorderPair}
-              hasMoreTasks={hasMoreTasks}
-              onLoadMoreTasks={loadMoreTasks}
-            />
           </div>
 
-          {/* Sticky Bottom Add Task Composer */}
+          {/* Quick new task (the full list lives on the To-do list page) */}
           <div className="shrink-0 px-4 pb-4 pt-2.5 bg-[#FFBDC5] border-t-2 border-dashed border-[#3F292B]/30">
-            <TodoComposer compact onAdd={addTaskWithPet} />
+            <button
+              type="button"
+              onClick={() => openNewTaskModal('q1')}
+              className="neo-btn w-full bg-[#670626] text-[#FFFDD0] px-4 py-2.5 font-bold text-[0.9375rem] inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" strokeWidth={2.75} /> new task
+            </button>
           </div>
         </aside>
 
@@ -1322,7 +1318,23 @@ export const AppShell: React.FC = () => {
               </div>
             )}
 
-            {desktopSection === 'home' ? (
+            {desktopSection === 'todo' ? (
+              <TodoPageView
+                tasks={listTasks}
+                headerSlot={todoHeaderSlot}
+                loading={loading}
+                ttsRate={accessibility.settings.ttsRate}
+                onAdd={addTaskWithPet}
+                onToggle={handleToggleTask}
+                onEdit={openEditTaskModal}
+                onOpenNewModal={openNewTaskModal}
+                onDelete={deleteTask}
+                onSnooze={setSnoozingTask}
+                onReorderPair={reorderPair}
+                hasMoreTasks={hasMoreTasks}
+                onLoadMoreTasks={loadMoreTasks}
+              />
+            ) : desktopSection === 'home' ? (
               <HomeView
                 firstName={firstName}
                 profile={profile}
@@ -1685,7 +1697,7 @@ export const AppShell: React.FC = () => {
           )}
 
           {activeSection === 'todo' && (
-            <MobileTodoView
+            <TodoPageView
               tasks={listTasks}
               headerSlot={todoHeaderSlot}
               loading={loading}
@@ -2244,7 +2256,7 @@ export const AppShell: React.FC = () => {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-3 space-y-1.5">
-              {[{ id: 'todo' as NavSection, emoji: '📝', label: 'To-do list' }, ...DESKTOP_NAV_ITEMS].map((item) => {
+              {DESKTOP_NAV_ITEMS.map((item) => {
                 const active = activeSection === item.id;
                 return (
                   <button
