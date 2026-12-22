@@ -55,8 +55,13 @@ type FsValue = {
 const STALE_AFTER_MS = 3 * 60 * 60 * 1000; // don't deliver reminders more than 3 h late
 const MAX_PER_TICK = 300;
 
+// Not a secret: the same address is written in firestore.rules (isPushBot).
+const DEFAULT_PUSH_BOT_EMAIL = 'pushbot.u98z0i@unprocrastinate-bot.app';
+
 function env(name: string): string {
-  return (process.env[name] ?? '').trim();
+  const value = (process.env[name] ?? '').trim();
+  if (!value && name === 'PUSH_BOT_EMAIL') return DEFAULT_PUSH_BOT_EMAIL;
+  return value;
 }
 
 function pushConfigured(): boolean {
