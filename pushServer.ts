@@ -227,7 +227,15 @@ export function registerPushRoutes(app: Express, cfg: PushConfig): void {
   // Public key for the browser to subscribe with (safe to share).
   app.get('/api/push/config', (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ enabled: pushConfigured(), publicKey: pushConfigured() ? env('VAPID_PUBLIC_KEY') : null });
+    // Names only (never values), so setup problems are easy to spot.
+    const missing = ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'PUSH_BOT_EMAIL', 'PUSH_BOT_PASSWORD', 'PUSH_CRON_KEY'].filter(
+      (n) => !env(n)
+    );
+    res.json({
+      enabled: pushConfigured(),
+      publicKey: pushConfigured() ? env('VAPID_PUBLIC_KEY') : null,
+      ...(missing.length ? { missing } : {}),
+    });
   });
 
   let ticking = false;
