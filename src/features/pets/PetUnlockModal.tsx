@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { Emoji } from '../../components/Emoji';
 import type { PetSpeciesId } from '../../types';
-import { PET_RARITY_META, pickThreePetChoices } from './petCatalog';
+import { PET_RARITY_META, pickThreePetChoices, type CompanionKind } from './petCatalog';
 import { PetSvg } from './PetSvg';
 
 interface PetUnlockModalProps {
@@ -11,6 +11,10 @@ interface PetUnlockModalProps {
   ownedSpecies: PetSpeciesId[];
   onClose: () => void;
   onAdopt: (species: PetSpeciesId, name: string) => Promise<void>;
+  /** Which companions to offer first. */
+  initialKind?: CompanionKind;
+  /** The free starter hero: heroes only, and doesn't use a level unlock. */
+  starterHero?: boolean;
 }
 
 export const PetUnlockModal: React.FC<PetUnlockModalProps> = ({
@@ -19,11 +23,14 @@ export const PetUnlockModal: React.FC<PetUnlockModalProps> = ({
   ownedSpecies,
   onClose,
   onAdopt,
+  initialKind = 'both',
+  starterHero = false,
 }) => {
   const [seed, setSeed] = useState(() => Date.now());
+  const [kind, setKind] = useState<CompanionKind>(starterHero ? 'hero' : initialKind);
   const choices = useMemo(
-    () => pickThreePetChoices(userLevel, ownedSpecies, seed),
-    [userLevel, ownedSpecies, seed]
+    () => pickThreePetChoices(Math.max(userLevel, 1), ownedSpecies, seed, starterHero ? 'hero' : kind),
+    [userLevel, ownedSpecies, seed, kind, starterHero]
   );
   const [selectedSpecies, setSelectedSpecies] = useState<PetSpeciesId>(
     choices[0]?.species ?? 'study_cat'
@@ -33,16 +40,21 @@ export const PetUnlockModal: React.FC<PetUnlockModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    const nextSeed = Date.now() + userLevel * 97 + ownedSpecies.length * 31;
-    setSeed(nextSeed);
-    const nextChoices = pickThreePetChoices(userLevel, ownedSpecies, nextSeed);
-    if (nextChoices[0]) {
-      setSelectedSpecies(nextChoices[0].species);
-      setPetName(nextChoices[0].defaultName);
+    setKind(starterHero ? 'hero' : initialKind);
+    setSeed(Date.now() + userLevel * 97 + ownedSpecies.length * 31);
+  }, [isOpen, userLevel, ownedSpecies, starterHero, initialKind]);
+
+  // Select the first choice whenever the offered set changes.
+  useEffect(() => {
+    if (choices[0]) {
+      setSelectedSpecies(choices[0].species);
+      setPetName(choices[0].defaultName);
     }
-  }, [isOpen, userLevel, ownedSpecies]);
+  }, [choices]);
 
   if (!isOpen) return null;
+
+  const isHeroChoice = selectedSpecies.startsWith('hero_');
 
   const handleChoose = async () => {
     setSaving(true);
@@ -69,11 +81,11 @@ export const PetUnlockModal: React.FC<PetUnlockModalProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="font-mono-label text-[0.8125rem] text-[#670626]">
-              level {userLevel} pet unlock!
+              {starterHero ? 'free starter hero!' : `level ${userLevel} companion unlock!`}
             </p>
             <h2 className="font-display text-[1.375rem] sm:text-[1.625rem] font-bold text-[#3F292B] inline-flex items-center gap-2 mt-0.5">
-              <Emoji emoji="🎁" size={26} />
-              <span>pick 1 of 3 study companions</span>
+              <Emoji emoji={starterHero || kind === 'hero' ? '🦸' : '🎁'} size={26} />
+              <span>{starterHero ? 'recruit your first study hero' : 'pick 1 of 3 study companions'}</span>
             </h2>
           </div>
           <button
@@ -85,6 +97,31 @@ export const PetUnlockModal: React.FC<PetUnlockModalProps> = ({
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {!starterHero && (
+          <div className="inline-flex rounded-[14px] border-2 border-[#3F292B] bg-white p-1" role="tablist" aria-label="companion type">
+            {(
+              [
+                { id: 'both', label: '✨ surprise me' },
+                { id: 'pet', label: '🐾 pets' },
+                { id: 'hero', label: '🦸 heroes' },
+              ] as const
+            ).map((k) => (
+              <button
+                key={k.id}
+                type="button"
+                role="tab"
+                aria-selected={kind === k.id}
+                onClick={() => setKind(k.id)}
+                className={`px-3 py-1.5 rounded-[10px] text-[0.8125rem] font-bold cursor-pointer ${
+                  kind === k.id ? 'bg-[#3F292B] text-[#FFFDD0]' : 'text-[#3F292B] hover:bg-[#FEFFAF]'
+                }`}
+              >
+                {k.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           {choices.map((c) => {
@@ -119,6 +156,9 @@ export const PetUnlockModal: React.FC<PetUnlockModalProps> = ({
                   <p className="text-[0.8125rem] font-medium text-[#3F292B]/80 mt-1 leading-snug">
                     {c.personality}
                   </p>
+                  {c.helpsWith && (
+                    <p className="font-mono-label text-[0.6875rem] text-[#670626] mt-1">helps with: {c.helpsWith}</p>
+                  )}
                 </div>
               </button>
             );
@@ -157,7 +197,11 @@ export const PetUnlockModal: React.FC<PetUnlockModalProps> = ({
             onClick={() => void handleChoose()}
             className="neo-btn bg-[#670626] text-[#FFFDD0] px-6 font-bold cursor-pointer disabled:opacity-60"
           >
-            {saving ? 'adopting…' : `adopt ${petName.trim() || 'pet'} ✨`}
+            {saving
+              ? 'saving…'
+              : isHeroChoice
+              ? `recruit ${petName.trim() || 'hero'} 🦸`
+              : `adopt ${petName.trim() || 'pet'} ✨`}
           </button>
         </div>
       </div>

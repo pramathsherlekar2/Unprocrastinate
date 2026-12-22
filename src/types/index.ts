@@ -1434,7 +1434,28 @@ export type PetSpeciesId =
   | 'dragon_chick'
   | 'ghost'
   | 'cloud_sheep'
-  | 'tiny_robot';
+  | 'tiny_robot'
+  // Study heroes (original characters)
+  | 'hero_captain_deadline'
+  | 'hero_zap_sprint'
+  | 'hero_stella_notes'
+  | 'hero_shadow_scholar'
+  | 'hero_steel_focus'
+  | 'hero_ember_rush'
+  | 'hero_dr_orbit'
+  | 'hero_inkblade'
+  | 'hero_tidal_calm'
+  | 'hero_sprout'
+  | 'hero_mindmap'
+  | 'hero_frostmind'
+  | 'hero_sunrise'
+  | 'hero_goal_getter'
+  | 'hero_loop'
+  | 'hero_rhythm'
+  | 'hero_gearhead'
+  | 'hero_watchwise'
+  | 'hero_heartlight'
+  | 'hero_captain_checkmark';
 
 export type PetAccessoryId =
   | 'none'
