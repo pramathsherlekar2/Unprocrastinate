@@ -352,7 +352,7 @@ const PropLayer: React.FC<{ prop: PetProp; signText?: string }> = ({ prop, signT
  * only the eyes change with the companion's mood. Drawn 6px higher so the
  * boots sit on the pets' ground shadow.
  */
-const HeroFigure: React.FC<{ species: PetSpeciesId; mood?: PetMood }> = ({ species, mood = 'cozy' }) => {
+const HeroFigure: React.FC<{ species: PetSpeciesId; mood?: PetMood }> = React.memo(function HeroFigure({ species, mood = 'cozy' }) {
   const art = HERO_ART[species];
   if (!art) return null;
   const eyeY = 54;
@@ -395,7 +395,7 @@ const HeroFigure: React.FC<{ species: PetSpeciesId; mood?: PetMood }> = ({ speci
       </g>
     </g>
   );
-};
+});
 
 export const PetSvg: React.FC<PetSvgProps> = ({
   species,
