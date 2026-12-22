@@ -866,7 +866,7 @@ service cloud.firestore {
 
         function isValidStudySubject(data) {
           return data.keys().hasAll(['name', 'linkedEventId', 'sourceFileName', 'sourceType', 'rawExcerpt', 'units', 'topicStats', 'createdAt', 'updatedAt'])
-            && data.keys().hasOnly(['name', 'linkedEventId', 'sourceFileName', 'sourceType', 'rawExcerpt', 'units', 'topicStats', 'createdAt', 'updatedAt'])
+            && data.keys().hasOnly(['name', 'linkedEventId', 'sourceFileName', 'sourceType', 'rawExcerpt', 'units', 'topicStats', 'topicChecks', 'createdAt', 'updatedAt'])
             && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
             && (data.linkedEventId == null || (data.linkedEventId is string && isValidId(data.linkedEventId)))
             && (data.sourceFileName == null || (data.sourceFileName is string && data.sourceFileName.size() <= 200))
@@ -874,6 +874,7 @@ service cloud.firestore {
             && data.rawExcerpt is string && data.rawExcerpt.size() <= 4000
             && data.units is list && data.units.size() <= 30
             && data.topicStats is map
+            && (!('topicChecks' in data) || (data.topicChecks is map && data.topicChecks.size() <= 600))
             && data.createdAt is timestamp
             && data.updatedAt is timestamp;
         }
@@ -889,7 +890,7 @@ service cloud.firestore {
             && isValidStudySubject(incoming())
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'linkedEventId', 'units', 'topicStats', 'updatedAt']);
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'linkedEventId', 'units', 'topicStats', 'topicChecks', 'updatedAt']);
           allow delete: if isValidId(uid) && isValidId(subjectId) && isOwner(uid);
         }
 

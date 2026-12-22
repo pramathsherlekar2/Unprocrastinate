@@ -975,6 +975,8 @@ export interface StudySubject {
   rawExcerpt: string;
   units: StudyUnit[];
   topicStats: Record<string, TopicPerformance>;
+  /** Syllabus checklist: topicId (or unitId for units without topics) → time it was ticked (ms). */
+  topicChecks: Record<string, number>;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }

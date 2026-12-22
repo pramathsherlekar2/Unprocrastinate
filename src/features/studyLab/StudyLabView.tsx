@@ -19,6 +19,7 @@ import { StudyUploadModal } from './StudyUploadModal';
 import { StudyExportModal } from './StudyExportModal';
 import { StudyBuilderChat } from './StudyBuilderChat';
 import { FriendsStudyRoomsPanel } from './FriendsStudyRoomsPanel';
+import { SyllabusChecklistPanel } from './SyllabusChecklistPanel';
 import type { ExportKind } from './studyExport';
 import type { useStudyLab } from './useStudyLab';
 
@@ -77,7 +78,7 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
   onOpenQuietRooms,
 }) => {
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [labMode, setLabMode] = useState<'solo' | 'friends'>(inviteRoomCode ? 'friends' : 'solo');
+  const [labMode, setLabMode] = useState<'solo' | 'checklist' | 'friends'>(inviteRoomCode ? 'friends' : 'solo');
   const [exportOpen, setExportOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
 
@@ -216,6 +217,7 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
         {(
           [
             { id: 'solo', emoji: '🧪', label: 'my study lab' },
+            { id: 'checklist', emoji: '✅', label: 'syllabus checklist' },
             { id: 'friends', emoji: '👥', label: 'study with friends' },
           ] as const
         ).map((m) => (
@@ -235,7 +237,11 @@ export const StudyLabView: React.FC<StudyLabViewProps> = ({
         ))}
       </div>
 
-      {labMode === 'friends' ? (
+      {labMode === 'checklist' ? (
+        <div className="neo-card p-4 sm:p-6">
+          <SyllabusChecklistPanel studyLab={studyLab} onUploadSyllabus={() => setUploadOpen(true)} />
+        </div>
+      ) : labMode === 'friends' ? (
         <div className="neo-card p-4 sm:p-6">
           <FriendsStudyRoomsPanel initialCode={inviteRoomCode} onOpenQuietRooms={onOpenQuietRooms} />
         </div>
