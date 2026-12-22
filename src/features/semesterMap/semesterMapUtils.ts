@@ -113,7 +113,11 @@ export function buildWorlds(params: {
 
         let status: LevelStatus = 'todo';
         let why = 'not revised yet';
-        if (mastered) {
+        const ticked = Boolean(subject.topicChecks?.[topic.id]);
+        if (ticked) {
+          status = 'done';
+          why = 'ticked in syllabus checklist';
+        } else if (mastered) {
           status = 'done';
           why = 'flashcards mastered';
         } else if (scorePct !== null && scorePct >= 70) {

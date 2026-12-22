@@ -113,6 +113,10 @@ export function useStudyLab(enabled = true) {
                   data.topicStats && typeof data.topicStats === 'object'
                     ? (data.topicStats as Record<string, TopicPerformance>)
                     : {},
+                topicChecks:
+                  data.topicChecks && typeof data.topicChecks === 'object'
+                    ? (data.topicChecks as Record<string, number>)
+                    : {},
                 createdAt: data.createdAt ?? null,
                 updatedAt: data.updatedAt ?? null,
               };
@@ -396,6 +400,66 @@ export function useStudyLab(enabled = true) {
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, path);
+      }
+    },
+    [uid, subjects]
+  );
+
+  /** Creates a subject typed in by hand (no syllabus upload or AI needed). */
+  const createManualSubject = useCallback(
+    async (name: string, units: StudyUnit[]): Promise<string | null> => {
+      if (!uid) return null;
+      const path = `users/${uid}/studyLab/main/subjects`;
+      try {
+        const refDoc = await addDoc(collection(db, path), {
+          name: name.trim().slice(0, 160) || 'My subject',
+          linkedEventId: null,
+          sourceFileName: null,
+          sourceType: 'text',
+          rawExcerpt: '',
+          units: units.slice(0, 30),
+          topicStats: {},
+          topicChecks: {},
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return refDoc.id;
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, path);
+        return null;
+      }
+    },
+    [uid]
+  );
+
+  /** Ticks / unticks topics in the syllabus checklist (several at once for "whole unit"). */
+  const setTopicsChecked = useCallback(
+    async (subjectId: string, topicIds: string[], checked: boolean) => {
+      if (!uid || topicIds.length === 0) return;
+      const existing = subjects.find((s) => s.id === subjectId);
+      if (!existing) return;
+      const next: Record<string, number> = { ...existing.topicChecks };
+      const now = Date.now();
+      for (const id of topicIds) {
+        if (checked) next[id] = next[id] ?? now;
+        else delete next[id];
+      }
+      // Drop ticks for topics that no longer exist in the syllabus.
+      const valid = new Set<string>();
+      existing.units.forEach((u) => {
+        valid.add(u.id);
+        u.topics.forEach((t) => valid.add(t.id));
+      });
+      Object.keys(next).forEach((k) => {
+        if (!valid.has(k)) delete next[k];
+      });
+      setSubjects((prev) => prev.map((s) => (s.id === subjectId ? { ...s, topicChecks: next } : s)));
+      const path = `users/${uid}/studyLab/main/subjects/${subjectId}`;
+      try {
+        await updateDoc(doc(db, path), { topicChecks: next, updatedAt: serverTimestamp() });
+      } catch (err) {
+        setSubjects((prev) => prev.map((s) => (s.id === subjectId ? { ...s, topicChecks: existing.topicChecks } : s)));
         handleFirestoreError(err, OperationType.UPDATE, path);
       }
     },
@@ -919,6 +983,8 @@ export function useStudyLab(enabled = true) {
     uploadAndParseSyllabus,
     updateSubject,
     deleteSubject,
+    createManualSubject,
+    setTopicsChecked,
     generateMaterial,
     rateFlashcard,
     deleteFlashcard,
