@@ -28,29 +28,36 @@ export const PetUnlockModal: React.FC<PetUnlockModalProps> = ({
 }) => {
   const [seed, setSeed] = useState(() => Date.now());
   const [kind, setKind] = useState<CompanionKind>(starterHero ? 'hero' : initialKind);
+  // The parent passes a new array on every render, so compare by content.
+  const ownedKey = ownedSpecies.join(',');
+  const effectiveKind: CompanionKind = starterHero ? 'hero' : kind;
   const choices = useMemo(
-    () => pickThreePetChoices(Math.max(userLevel, 1), ownedSpecies, seed, starterHero ? 'hero' : kind),
-    [userLevel, ownedSpecies, seed, kind, starterHero]
+    () => pickThreePetChoices(Math.max(userLevel, 1), ownedKey ? (ownedKey.split(',') as PetSpeciesId[]) : [], seed, effectiveKind),
+    [userLevel, ownedKey, seed, effectiveKind]
   );
+  const choicesKey = choices.map((c) => c.species).join(',');
   const [selectedSpecies, setSelectedSpecies] = useState<PetSpeciesId>(
     choices[0]?.species ?? 'study_cat'
   );
   const [petName, setPetName] = useState(choices[0]?.defaultName ?? 'Mochi');
   const [saving, setSaving] = useState(false);
 
+  // New shuffle only when the window opens (not on every app re-render).
   useEffect(() => {
     if (!isOpen) return;
     setKind(starterHero ? 'hero' : initialKind);
-    setSeed(Date.now() + userLevel * 97 + ownedSpecies.length * 31);
-  }, [isOpen, userLevel, ownedSpecies, starterHero, initialKind]);
+    setSeed(Date.now());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, starterHero, initialKind]);
 
-  // Select the first choice whenever the offered set changes.
+  // Select the first choice only when the offered companions actually change.
   useEffect(() => {
     if (choices[0]) {
       setSelectedSpecies(choices[0].species);
       setPetName(choices[0].defaultName);
     }
-  }, [choices]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [choicesKey]);
 
   if (!isOpen) return null;
 
