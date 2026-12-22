@@ -297,6 +297,7 @@ export const AppShell: React.FC = () => {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [rewardsOpen, setRewardsOpen] = useState(false);
   const [petUnlockOpen, setPetUnlockOpen] = useState(false);
+  const [starterHeroOpen, setStarterHeroOpen] = useState(false);
   const [petCollectionOpen, setPetCollectionOpen] = useState(false);
   const [petCollectionTab, setPetCollectionTab] = useState<'companions' | 'room' | 'journal'>(
     'companions'
@@ -2170,10 +2171,14 @@ export const AppShell: React.FC = () => {
       />
 
       <PetUnlockModal
-        isOpen={petUnlockOpen}
+        isOpen={petUnlockOpen || starterHeroOpen}
+        starterHero={starterHeroOpen}
         userLevel={levelProgress.level}
         ownedSpecies={petsApi.pets.map((p) => p.species)}
-        onClose={() => setPetUnlockOpen(false)}
+        onClose={() => {
+          setPetUnlockOpen(false);
+          setStarterHeroOpen(false);
+        }}
         onAdopt={async (species, name) => {
           await petsApi.adoptPet(species, name);
         }}
@@ -2192,6 +2197,8 @@ export const AppShell: React.FC = () => {
         onRename={petsApi.renamePet}
         onEquipAccessory={petsApi.equipAccessory}
         onOpenUnlock={() => setPetUnlockOpen(true)}
+        canRecruitStarterHero={petsApi.canRecruitStarterHero}
+        onRecruitStarterHero={() => setStarterHeroOpen(true)}
       />
 
       {/* ================= SETTINGS: CLASSROOM & GMAIL SYNC ================= */}

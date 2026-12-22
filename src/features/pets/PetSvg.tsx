@@ -7,7 +7,8 @@ import type {
   PetProp,
   PetSpeciesId,
 } from '../../types';
-import { getEvolutionMeta, getPetSpeciesMeta } from './petCatalog';
+import { getEvolutionMeta, getPetSpeciesMeta, isHeroSpecies } from './petCatalog';
+import { HERO_ART } from './heroArt';
 
 export interface PetSvgProps {
   species: PetSpeciesId;
@@ -346,6 +347,56 @@ const PropLayer: React.FC<{ prop: PetProp; signText?: string }> = ({ prop, signT
   }
 };
 
+/**
+ * A study hero (original character). The art is static SVG we made ourselves;
+ * only the eyes change with the companion's mood. Drawn 6px higher so the
+ * boots sit on the pets' ground shadow.
+ */
+const HeroFigure: React.FC<{ species: PetSpeciesId; mood?: PetMood }> = ({ species, mood = 'cozy' }) => {
+  const art = HERO_ART[species];
+  if (!art) return null;
+  const eyeY = 54;
+  let eyes: React.ReactNode = null;
+  if (!art.visor) {
+    if (mood === 'sleepy') {
+      eyes = [57, 83].map((x) => (
+        <path key={x} d={`M ${x - 4} ${eyeY} Q ${x} ${eyeY + 4} ${x + 4} ${eyeY}`} stroke={INK} strokeWidth="2.8" fill="none" strokeLinecap="round" />
+      ));
+    } else if (mood === 'happy' || mood === 'cheering' || (mood === 'cozy' && art.baseMood === 'happy')) {
+      eyes = [57, 83].map((x) => (
+        <path key={x} d={`M ${x - 4} ${eyeY + 1} Q ${x} ${eyeY - 5} ${x + 4} ${eyeY + 1}`} stroke={INK} strokeWidth="2.8" fill="none" strokeLinecap="round" />
+      ));
+    } else {
+      eyes = (
+        <>
+          {[57, 83].map((x) => (
+            <g key={x}>
+              <ellipse cx={x} cy={eyeY} rx={3.9} ry={4.4} fill={INK} />
+              <circle cx={x - 1.2} cy={eyeY - 1.6} r={1.4} fill="#FFFDD0" />
+            </g>
+          ))}
+          {art.baseMood === 'determined' && mood !== 'comforting' && (
+            <>
+              <path d={`M 51 ${eyeY - 8} L 62 ${eyeY - 5}`} stroke={INK} strokeWidth="2.6" strokeLinecap="round" />
+              <path d={`M 89 ${eyeY - 8} L 78 ${eyeY - 5}`} stroke={INK} strokeWidth="2.6" strokeLinecap="round" />
+            </>
+          )}
+        </>
+      );
+    }
+  }
+  return (
+    <g transform="translate(0, -6)">
+      <g className="pet-torso" dangerouslySetInnerHTML={{ __html: art.torso }} />
+      <g className="pet-head">
+        <g dangerouslySetInnerHTML={{ __html: art.headBefore }} />
+        <g className="pet-eyes">{eyes}</g>
+        <g dangerouslySetInnerHTML={{ __html: art.headAfter }} />
+      </g>
+    </g>
+  );
+};
+
 export const PetSvg: React.FC<PetSvgProps> = ({
   species,
   accessory = 'none',
@@ -417,6 +468,7 @@ export const PetSvg: React.FC<PetSvgProps> = ({
   };
 
   const renderCreature = () => {
+    if (isHeroSpecies(species)) return <HeroFigure species={species} mood={mood} />;
     switch (species) {
       case 'study_cat':
         return (
@@ -784,7 +836,7 @@ export const PetSvg: React.FC<PetSvgProps> = ({
       height={size}
       viewBox="0 0 140 150"
       role="img"
-      aria-label={`${meta.speciesLabel} mascot`}
+      aria-label={`${meta.speciesLabel} ${isHeroSpecies(species) ? 'study hero' : 'mascot'}`}
       className={`${animate ? 'pet-root' : ''} ${poseClass} ${className}`.trim()}
     >
       {/* Ground shadow */}

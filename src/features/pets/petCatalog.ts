@@ -10,6 +10,7 @@ import type {
   SleepQuietWindow,
 } from '../../types';
 import { getNowInTimezone } from '../habits/habitUtils';
+import { HERO_META } from './heroArt';
 
 export interface PetSpeciesMeta {
   species: PetSpeciesId;
@@ -21,6 +22,11 @@ export interface PetSpeciesMeta {
   primaryHex: string;
   secondaryHex: string;
   accentHex: string;
+  /** 'hero' for the study superheroes; pets leave this out. */
+  kind?: 'pet' | 'hero';
+  /** Heroes only: their power and what they help with. */
+  power?: string;
+  helpsWith?: string;
 }
 
 export const DEFAULT_PET_SETTINGS: PetSettings = {
@@ -30,7 +36,8 @@ export const DEFAULT_PET_SETTINGS: PetSettings = {
   hideDuringFocus: false,
 };
 
-export const PET_CATALOG: PetSpeciesMeta[] = [
+/** The 16 animal pets. */
+export const ANIMAL_PET_CATALOG: PetSpeciesMeta[] = [
   {
     species: 'study_cat',
     speciesLabel: 'Study Cat',
@@ -208,6 +215,29 @@ export const PET_CATALOG: PetSpeciesMeta[] = [
     accentHex: '#004F49',
   },
 ];
+
+export const HERO_CATALOG: PetSpeciesMeta[] = HERO_META.map((h) => ({
+  species: h.id as PetSpeciesId,
+  speciesLabel: h.name,
+  defaultName: h.name,
+  rarity: h.rarity,
+  personality: `${h.power} — ${h.tagline}.`,
+  cardBgHex: '#FFFDD0',
+  primaryHex: h.suit,
+  secondaryHex: h.accent,
+  accentHex: '#3F292B',
+  kind: 'hero',
+  power: h.power,
+  helpsWith: h.study,
+}));
+
+/** Every study companion: the 16 pets, then the 20 heroes. */
+export const PET_CATALOG: PetSpeciesMeta[] = [...ANIMAL_PET_CATALOG, ...HERO_CATALOG];
+
+/** Pets first, then heroes. Every unlock / collection list uses this. */
+export function isHeroSpecies(species: string | null | undefined): boolean {
+  return typeof species === 'string' && species.startsWith('hero_');
+}
 
 export const PET_RARITY_META: Record<PetRarity, { label: string; bgHex: string; textHex: string }> = {
   common: { label: 'common', bgHex: '#CAD183', textHex: '#3F292B' },
@@ -400,14 +430,19 @@ export function getUnlockedAccessoriesForLevel(level: number): PetAccessoryId[] 
  * Picks 3 distinct pet species to offer on level-up.
  * Rarity scales with user level while prioritizing unowned species.
  */
+export type CompanionKind = 'pet' | 'hero' | 'both';
+
 export function pickThreePetChoices(
   userLevel: number,
   ownedSpecies: PetSpeciesId[],
-  seed = Date.now()
+  seed = Date.now(),
+  kind: CompanionKind = 'both'
 ): PetSpeciesMeta[] {
   const ownedSet = new Set(ownedSpecies);
-  const unowned = PET_CATALOG.filter((p) => !ownedSet.has(p.species));
-  const pool = unowned.length >= 3 ? unowned : PET_CATALOG;
+  const source =
+    kind === 'hero' ? HERO_CATALOG : kind === 'pet' ? ANIMAL_PET_CATALOG : PET_CATALOG;
+  const unowned = source.filter((p) => !ownedSet.has(p.species));
+  const pool = unowned.length >= 3 ? unowned : source;
 
   const weightFor = (r: PetRarity): number => {
     if (userLevel <= 2) {

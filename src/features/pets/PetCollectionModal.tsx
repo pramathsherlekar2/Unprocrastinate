@@ -7,6 +7,8 @@ import {
   getEvolutionStage,
   getPetSpeciesMeta,
   PET_ACCESSORIES,
+  ANIMAL_PET_CATALOG,
+  HERO_CATALOG,
   PET_CATALOG,
   PET_RARITY_META,
 } from './petCatalog';
@@ -27,6 +29,9 @@ interface PetCollectionModalProps {
   onRename: (petId: string, name: string) => Promise<void>;
   onEquipAccessory: (petId: string, accessory: PetAccessoryId) => Promise<void>;
   onOpenUnlock: () => void;
+  /** Free starter hero (everyone gets one). */
+  canRecruitStarterHero?: boolean;
+  onRecruitStarterHero?: () => void;
 }
 
 export const PetCollectionModal: React.FC<PetCollectionModalProps> = ({
@@ -42,6 +47,8 @@ export const PetCollectionModal: React.FC<PetCollectionModalProps> = ({
   onRename,
   onEquipAccessory,
   onOpenUnlock,
+  canRecruitStarterHero = false,
+  onRecruitStarterHero,
 }) => {
   const petCtx = usePetContext();
   const activePet = pets.find((p) => p.id === activePetId) ?? pets[0] ?? null;
@@ -184,10 +191,28 @@ export const PetCollectionModal: React.FC<PetCollectionModalProps> = ({
           </div>
         )}
 
+        {canRecruitStarterHero && onRecruitStarterHero && (
+          <div className="rounded-[20px] border-2 border-[#3F292B] bg-[#CDBDFF] p-4 flex flex-wrap items-center justify-between gap-3 shadow-[3px_3px_0_#3F292B]">
+            <p className="font-bold text-[0.9375rem] text-[#3F292B]">
+              🦸 new: study heroes! recruit your first one free — they level up just like pets.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onRecruitStarterHero();
+              }}
+              className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 font-bold text-[0.875rem] cursor-pointer"
+            >
+              recruit a hero
+            </button>
+          </div>
+        )}
+
         {pendingUnlocks > 0 && (
           <div className="rounded-[20px] border-2 border-[#3F292B] bg-[#FEFFAF] p-4 flex flex-wrap items-center justify-between gap-3 shadow-[3px_3px_0_#3F292B]">
             <p className="font-bold text-[0.9375rem] text-[#3F292B]">
-              🎁 you have {pendingUnlocks} pet unlock{pendingUnlocks === 1 ? '' : 's'} waiting!
+              🎁 you have {pendingUnlocks} companion unlock{pendingUnlocks === 1 ? '' : 's'} waiting!
             </p>
             <button
               type="button"
@@ -197,7 +222,7 @@ export const PetCollectionModal: React.FC<PetCollectionModalProps> = ({
               }}
               className="neo-btn bg-[#670626] text-[#FFFDD0] px-4 py-2 font-bold text-[0.875rem] cursor-pointer"
             >
-              choose new pet
+              choose pet or hero
             </button>
           </div>
         )}
@@ -380,43 +405,50 @@ export const PetCollectionModal: React.FC<PetCollectionModalProps> = ({
               </div>
             )}
 
-            {/* Full 16-species field guide */}
-            <div className="space-y-2.5">
-              <h3 className="font-mono-label text-[0.875rem] text-[#3F292B]">
-                all 16 study pet species
-              </h3>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {PET_CATALOG.map((spec) => {
-                  const owned = ownedSpeciesSet.has(spec.species);
-                  const rarity = PET_RARITY_META[spec.rarity];
-                  return (
-                    <div
-                      key={spec.species}
-                      className={`rounded-[16px] border-2 border-[#3F292B] p-2.5 flex flex-col items-center text-center gap-1 ${
-                        owned ? 'bg-white' : 'bg-white/60 opacity-75'
-                      }`}
-                    >
-                      <PetSvg
-                        species={spec.species}
-                        mood={owned ? 'happy' : 'cozy'}
-                        animate={false}
-                        size={56}
-                        className={owned ? '' : 'grayscale opacity-65'}
-                      />
-                      <p className="font-bold text-[0.8125rem] text-[#3F292B] leading-tight">
-                        {spec.speciesLabel}
-                      </p>
-                      <span
-                        className="neo-pill px-2 py-0.5 text-[0.6875rem]"
-                        style={{ backgroundColor: rarity.bgHex, color: rarity.textHex }}
+            {/* Field guide: all pets and heroes */}
+            {(
+              [
+                { title: `all ${ANIMAL_PET_CATALOG.length} study pets`, list: ANIMAL_PET_CATALOG },
+                { title: `all ${HERO_CATALOG.length} study heroes`, list: HERO_CATALOG },
+              ] as const
+            ).map((section) => (
+              <div key={section.title} className="space-y-2.5">
+                <h3 className="font-mono-label text-[0.875rem] text-[#3F292B]">{section.title}</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {section.list.map((spec) => {
+                    const owned = ownedSpeciesSet.has(spec.species);
+                    const rarity = PET_RARITY_META[spec.rarity];
+                    return (
+                      <div
+                        key={spec.species}
+                        title={spec.power ? `${spec.power} · helps with ${spec.helpsWith}` : spec.personality}
+                        className={`rounded-[16px] border-2 border-[#3F292B] p-2.5 flex flex-col items-center text-center gap-1 ${
+                          owned ? 'bg-white' : 'bg-white/60 opacity-75'
+                        }`}
                       >
-                        {owned ? 'owned ✓' : rarity.label}
-                      </span>
-                    </div>
-                  );
-                })}
+                        <PetSvg
+                          species={spec.species}
+                          mood={owned ? 'happy' : 'cozy'}
+                          animate={false}
+                          size={56}
+                          className={owned ? '' : 'grayscale opacity-65'}
+                        />
+                        <p className="font-bold text-[0.8125rem] text-[#3F292B] leading-tight">{spec.speciesLabel}</p>
+                        {spec.power && (
+                          <p className="font-mono-label text-[0.625rem] text-[#670626] leading-tight">{spec.power}</p>
+                        )}
+                        <span
+                          className="neo-pill px-2 py-0.5 text-[0.6875rem]"
+                          style={{ backgroundColor: rarity.bgHex, color: rarity.textHex }}
+                        >
+                          {owned ? 'owned ✓' : rarity.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            ))}
           </>
         )}
       </div>

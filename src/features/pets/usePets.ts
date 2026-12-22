@@ -24,6 +24,7 @@ import {
   computePetUnlocks,
   getEvolutionStage,
   getPetSpeciesMeta,
+  isHeroSpecies,
   PET_CATALOG,
   type PetUnlocksInput,
 } from './petCatalog';
@@ -114,7 +115,11 @@ export function usePets(unlockInputs?: Omit<PetUnlocksInput, 'userLevel'>) {
 
   const userLevel = profile?.level ?? 0;
   const maxUnlockablePets = Math.min(PET_CATALOG.length, Math.max(0, userLevel));
-  const pendingPetUnlocks = Math.max(0, maxUnlockablePets - pets.length);
+  // Everyone gets one free study hero on top of their level unlocks, so the
+  // first hero they own doesn't use up a level unlock.
+  const ownsHero = pets.some((p) => isHeroSpecies(p.species));
+  const pendingPetUnlocks = Math.max(0, maxUnlockablePets - (pets.length - (ownsHero ? 1 : 0)));
+  const canRecruitStarterHero = !loading && Boolean(uid) && isAdult && !ownsHero;
 
   const unlocks = useMemo(
     () =>
@@ -298,6 +303,7 @@ export function usePets(unlockInputs?: Omit<PetUnlocksInput, 'userLevel'>) {
     activePet,
     loading,
     pendingPetUnlocks,
+    canRecruitStarterHero,
     unlockedAccessories,
     unlockedTricks: unlocks.tricks,
     unlockedRoomItems: unlocks.roomItems,
