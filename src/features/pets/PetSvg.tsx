@@ -386,14 +386,16 @@ const HeroFigure: React.FC<{ species: PetSpeciesId; mood?: PetMood }> = React.me
     }
   }
   return (
-    <g transform="translate(0, -6)">
+    // A nested <svg> gives the hero its own coordinate system, so each arm and
+    // leg can turn around its shoulder / hip (set inline in the art) during tricks.
+    <svg x={0} y={-6} width={140} height={150} viewBox="0 0 140 150" overflow="visible">
       <g className="pet-torso" dangerouslySetInnerHTML={{ __html: art.torso }} />
       <g className="pet-head">
         <g dangerouslySetInnerHTML={{ __html: art.headBefore }} />
         <g className="pet-eyes">{eyes}</g>
         <g dangerouslySetInnerHTML={{ __html: art.headAfter }} />
       </g>
-    </g>
+    </svg>
   );
 });
 
