@@ -3,6 +3,7 @@ import { Timestamp } from 'firebase/firestore';
 import { Emoji } from '../../components/Emoji';
 import { VoiceMicButton } from '../../components/VoiceMicButton';
 import {
+  DEFAULT_EVENT_REMINDERS_MIN,
   EVENT_TYPES,
   type CalendarEvent,
   type CalendarEventType,
@@ -59,6 +60,25 @@ function toTimeInput(d: Date): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+const REMINDER_PRESETS: { min: number; label: string }[] = [
+  { min: 0, label: 'at start' },
+  { min: 5, label: '5 min before' },
+  { min: 15, label: '15 min before' },
+  { min: 30, label: '30 min before' },
+  { min: 60, label: '1 hour before' },
+  { min: 120, label: '2 hours before' },
+  { min: 1440, label: '1 day before' },
+  { min: 2880, label: '2 days before' },
+  { min: 10080, label: '1 week before' },
+];
+
+function offsetLabel(min: number): string {
+  if (min === 0) return 'at start';
+  if (min % 1440 === 0) return `${min / 1440} day${min === 1440 ? '' : 's'} before`;
+  if (min % 60 === 0) return `${min / 60} hour${min === 60 ? '' : 's'} before`;
+  return `${min} min before`;
+}
+
 export const EventModal: React.FC<EventModalProps> = ({
   isOpen,
   initialEvent,
@@ -82,6 +102,9 @@ export const EventModal: React.FC<EventModalProps> = ({
   const [notes, setNotes] = useState('');
   const [source, setSource] = useState<EventSource>('manual');
   const [createPrepTasks, setCreatePrepTasks] = useState(true);
+  const [reminders, setReminders] = useState<number[]>(DEFAULT_EVENT_REMINDERS_MIN);
+  const [customAmount, setCustomAmount] = useState('');
+  const [customUnit, setCustomUnit] = useState<'min' | 'hour' | 'day'>('hour');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -108,6 +131,7 @@ export const EventModal: React.FC<EventModalProps> = ({
       setNotes(initialEvent.notes ?? '');
       setSource(initialEvent.source);
       setCreatePrepTasks(false);
+      setReminders(Array.isArray(initialEvent.reminderOffsetsMin) ? initialEvent.reminderOffsetsMin : DEFAULT_EVENT_REMINDERS_MIN);
     } else if (prefill) {
       setTitle(prefill.title);
       setType(prefill.type);
@@ -120,6 +144,7 @@ export const EventModal: React.FC<EventModalProps> = ({
       setVenueOrLink(prefill.venueOrLink || '');
       setNotes(prefill.notes || '');
       setSource(prefill.source ?? 'poster_scan');
+      setReminders(DEFAULT_EVENT_REMINDERS_MIN);
       setCreatePrepTasks(prefill.type === 'exam' || prefill.type === 'hackathon');
     } else {
       setTitle('');
@@ -134,7 +159,9 @@ export const EventModal: React.FC<EventModalProps> = ({
       setNotes('');
       setSource('manual');
       setCreatePrepTasks(true);
+      setReminders(DEFAULT_EVENT_REMINDERS_MIN);
     }
+    setCustomAmount('');
     setError(null);
   }, [isOpen, initialEvent, prefill, defaultDate]);
 
@@ -177,6 +204,7 @@ export const EventModal: React.FC<EventModalProps> = ({
         venueOrLink: venueOrLink.trim() || null,
         notes: notes.trim() || null,
         source,
+        reminderOffsetsMin: reminders,
       });
 
       if (isPrepEligible && createPrepTasks && onCreatePrepTasks) {
@@ -407,6 +435,84 @@ export const EventModal: React.FC<EventModalProps> = ({
                 onChange={(e) => setRegDeadlineTime(e.target.value)}
                 className="w-full min-h-[42px] px-3 rounded-[14px] border-2 border-[#3F292B] bg-[#FFFDD0]/60 font-mono-label text-[0.875rem] font-medium disabled:opacity-50"
               />
+            </div>
+          </div>
+
+          {/* Reminders */}
+          <div>
+            <p className="block font-mono-label text-[0.875rem] font-medium mb-1.5">remind me</p>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="event reminders">
+              {REMINDER_PRESETS.map((p) => {
+                const on = reminders.includes(p.min);
+                return (
+                  <button
+                    key={p.min}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() =>
+                      setReminders((cur) => (cur.includes(p.min) ? cur.filter((m) => m !== p.min) : [...cur, p.min].slice(-8)))
+                    }
+                    className={`neo-pill px-3 py-1.5 text-[0.8125rem] font-bold cursor-pointer ${
+                      on ? 'bg-[#670626] text-[#FFFDD0]' : 'bg-white text-[#3F292B] hover:bg-[#FEFFAF]'
+                    }`}
+                  >
+                    {on ? '✓ ' : ''}
+                    {p.label}
+                  </button>
+                );
+              })}
+              {reminders
+                .filter((m) => !REMINDER_PRESETS.some((p) => p.min === m))
+                .map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-label={`remove reminder ${offsetLabel(m)}`}
+                    onClick={() => setReminders((cur) => cur.filter((x) => x !== m))}
+                    className="neo-pill px-3 py-1.5 text-[0.8125rem] font-bold cursor-pointer bg-[#670626] text-[#FFFDD0]"
+                  >
+                    ✓ {offsetLabel(m)} ✕
+                  </button>
+                ))}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="text-[0.8125rem] font-semibold text-[#3F292B]/80">custom:</span>
+              <input
+                type="number"
+                min={1}
+                max={customUnit === 'day' ? 30 : customUnit === 'hour' ? 720 : 1440}
+                value={customAmount}
+                onChange={(e) => setCustomAmount(e.target.value)}
+                placeholder="3"
+                aria-label="custom reminder amount"
+                className="neo-input w-20 min-h-[40px] px-2.5 text-[0.875rem] font-bold"
+              />
+              <select
+                value={customUnit}
+                onChange={(e) => setCustomUnit(e.target.value as 'min' | 'hour' | 'day')}
+                aria-label="custom reminder unit"
+                className="neo-input min-h-[40px] px-2 text-[0.875rem] font-bold bg-white"
+              >
+                <option value="min">minutes before</option>
+                <option value="hour">hours before</option>
+                <option value="day">days before</option>
+              </select>
+              <button
+                type="button"
+                disabled={!(Number(customAmount) > 0) || reminders.length >= 8}
+                onClick={() => {
+                  const n = Math.round(Number(customAmount));
+                  const mins = customUnit === 'day' ? n * 1440 : customUnit === 'hour' ? n * 60 : n;
+                  if (mins > 0 && mins <= 43200) setReminders((cur) => (cur.includes(mins) ? cur : [...cur, mins]));
+                  setCustomAmount('');
+                }}
+                className="neo-btn bg-white text-[#3F292B] px-3 py-1.5 text-[0.8125rem] font-bold cursor-pointer disabled:opacity-40"
+              >
+                + add
+              </button>
+              {reminders.length === 0 && (
+                <span className="text-[0.8125rem] font-bold text-[#670626]">no reminders for this event</span>
+              )}
             </div>
           </div>
 

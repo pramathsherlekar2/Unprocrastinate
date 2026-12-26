@@ -34,6 +34,15 @@ export interface CalendarEventInput {
   source?: EventSource;
   externalId?: string | null;
   googleEventId?: string | null;
+  /** Minutes before start; null/undefined = default reminders, [] = none. */
+  reminderOffsetsMin?: number[] | null;
+}
+
+function cleanOffsets(v: number[] | null | undefined): number[] | null {
+  if (!Array.isArray(v)) return null;
+  return [...new Set(v.map((n) => Math.round(n)).filter((n) => Number.isFinite(n) && n >= 0 && n <= 60 * 24 * 30))]
+    .sort((a, b) => b - a)
+    .slice(0, 8);
 }
 
 export function useEvents() {
@@ -86,6 +95,9 @@ export function useEvents() {
               externalId: typeof data.externalId === 'string' ? data.externalId : null,
               googleEventId:
                 typeof data.googleEventId === 'string' ? data.googleEventId : null,
+              reminderOffsetsMin: Array.isArray(data.reminderOffsetsMin)
+                ? (data.reminderOffsetsMin as unknown[]).filter((n): n is number => typeof n === 'number')
+                : null,
               createdAt: data.createdAt ?? null,
               updatedAt: data.updatedAt ?? null,
             };
@@ -136,6 +148,7 @@ export function useEvents() {
           source: input.source ?? 'manual',
           externalId: input.externalId?.slice(0, 256) || null,
           googleEventId: input.googleEventId?.slice(0, 256) || null,
+          ...(input.reminderOffsetsMin !== undefined ? { reminderOffsetsMin: cleanOffsets(input.reminderOffsetsMin) } : {}),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -170,6 +183,7 @@ export function useEvents() {
           regDeadline: input.regDeadline ?? null,
           venueOrLink: input.venueOrLink?.trim().slice(0, 300) || null,
           notes: input.notes?.trim().slice(0, 1000) || null,
+          ...(input.reminderOffsetsMin !== undefined ? { reminderOffsetsMin: cleanOffsets(input.reminderOffsetsMin) } : {}),
           updatedAt: serverTimestamp(),
         });
       } catch (err) {

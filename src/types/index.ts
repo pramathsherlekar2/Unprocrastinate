@@ -691,9 +691,14 @@ export interface CalendarEvent {
   source: EventSource;
   externalId?: string | null;
   googleEventId: string | null;
+  /** Minutes before the start to remind (0 = at start). null = default reminders. */
+  reminderOffsetsMin?: number[] | null;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
+
+/** Default event reminders: 1 week, 1 day, 1 hour, 15 min before, and at the start. */
+export const DEFAULT_EVENT_REMINDERS_MIN = [10080, 1440, 60, 15, 0];
 
 export interface EventTypeMeta {
   id: CalendarEventType;

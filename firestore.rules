@@ -538,7 +538,7 @@ service cloud.firestore {
             'title', 'type', 'customTypeLabel', 'startAt', 'endAt',
             'regDeadline', 'venueOrLink', 'notes', 'outcome', 'outcomeNotes',
             'certificateUrl', 'certificateName', 'source', 'externalId', 'googleEventId',
-            'createdAt', 'updatedAt'
+            'reminderOffsetsMin', 'createdAt', 'updatedAt'
           ])
           && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
           && data.type in ['exam', 'hackathon', 'quiz', 'tech_event', 'function', 'custom']
@@ -556,6 +556,7 @@ service cloud.firestore {
           && data.source in ['manual', 'poster_scan', 'google_calendar', 'gmail']
           && (!('externalId' in data) || data.externalId == null || (data.externalId is string && data.externalId.size() <= 256))
           && (data.googleEventId == null || (data.googleEventId is string && data.googleEventId.size() <= 256))
+          && (!('reminderOffsetsMin' in data) || data.reminderOffsetsMin == null || (data.reminderOffsetsMin is list && data.reminderOffsetsMin.size() <= 8))
           && data.createdAt is timestamp
           && data.updatedAt is timestamp;
       }
@@ -599,7 +600,7 @@ service cloud.firestore {
           && (
             (incoming().diff(existing()).affectedKeys().hasOnly([
               'title', 'type', 'customTypeLabel', 'startAt', 'endAt',
-              'regDeadline', 'venueOrLink', 'notes', 'updatedAt'
+              'regDeadline', 'venueOrLink', 'notes', 'reminderOffsetsMin', 'updatedAt'
             ])) ||
             (incoming().diff(existing()).affectedKeys().hasOnly([
               'outcome', 'outcomeNotes', 'certificateUrl', 'certificateName', 'updatedAt'

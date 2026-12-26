@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CalendarEvent, HabitLog, SleepQuietWindow, SubscriptionItem, TaskItem, TimetableSlot } from '../../types';
+import { DEFAULT_EVENT_REMINDERS_MIN } from '../../types';
 import { zonedTimeToMs } from '../../lib/zonedTime';
 import { getNowInTimezone } from '../habits/habitUtils';
 import { daysUntilDate, formatMoney, formatRelativeDays } from '../subscriptions/subscriptionUtils';
@@ -116,7 +117,9 @@ function whenLabel(msUntil: number): string {
   if (msUntil <= 2 * MIN) return 'now';
   if (msUntil < HOUR) return `in ${Math.round(msUntil / MIN)} min`;
   if (msUntil < DAY) return `in ${Math.round(msUntil / HOUR)} h`;
-  return `in ${Math.round(msUntil / DAY)} days`;
+  const days = Math.round(msUntil / DAY);
+  if (days === 7) return 'in 1 week';
+  return days === 1 ? 'tomorrow' : `in ${days} days`;
 }
 
 interface Candidate extends SmartAlert {
@@ -219,7 +222,10 @@ export function useSmartNotifications(params: {
       for (const e of events) {
         const start = toMs(e.startAt);
         if (start != null) {
-          for (const off of [7 * DAY, DAY, HOUR, 15 * MIN, 0]) {
+          const offsets = (Array.isArray(e.reminderOffsetsMin) ? e.reminderOffsetsMin : DEFAULT_EVENT_REMINDERS_MIN).map(
+            (m) => m * MIN
+          );
+          for (const off of offsets) {
             list.push({
               id: `event:${e.id}:${start}:${off}`,
               kind: 'event',
